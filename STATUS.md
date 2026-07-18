@@ -5,18 +5,21 @@ history see `CHANGELOG.md`.
 
 ## Active change
 
-`scaffold-project` (in progress): buildable single-process SwiftUI app shell with the
-three surfaces (Record, Notes, Settings), a test harness, and repository conventions.
+`capture-meetings` (in progress): detect an active meeting in Zoom, WebEx, or Slack,
+capture its live transcript text via Accessibility, manage the session lifecycle, and
+write one raw transcript file per meeting. Proposal, design, specs, and tasks are
+complete and validated (`--strict`).
 
 ## Next action
 
-`scaffold-project` is built, tested (2 tests passing), and validated (`--strict`).
-Next: archive it (`openspec archive scaffold-project`), then begin `capture-meetings`.
+Implement the `capture-meetings` tasks, starting with the pure-logic core (session
+lifecycle, transcript diffing, filename, title hygiene) and its unit tests, then the
+Accessibility integration per platform.
 
 ## Phase sequence
 
-1. `scaffold-project` (active): app shell, package, tests, conventions.
-2. `capture-meetings`: Accessibility capture of Zoom, WebEx, and Slack.
+1. `scaffold-project` (done, archived): app shell, package, tests, conventions.
+2. `capture-meetings` (active): Accessibility capture of Zoom, WebEx, and Slack.
 3. `process-transcripts`: preprocess and deduplicate transcripts.
 4. `summarize-transcripts`: pluggable providers (Bedrock primary, Apple FoundationModels backup, plus OpenAI-compatible, Anthropic Messages, and OpenRouter adapters).
 5. `notes-vault`: Obsidian-compatible markdown notes and an index.

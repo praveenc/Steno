@@ -12,11 +12,20 @@ complete and validated (`--strict`).
 
 ## Next action
 
-The pure-logic capture core (session lifecycle, transcript diffing, filename, title
-hygiene) is implemented and unit tested (19 capture tests passing). Next: the
-Accessibility integration (Task Group 2), transcript file output (Group 3), Record
-surface UI (Group 4), and app bundling (Group 5). Group 2 and Group 5 need a signing
-decision and a live meeting to verify, so they are the next checkpoint.
+Everything except the three live-meeting Accessibility sources is implemented and
+tested (29 tests passing). Done so far: the pure-logic capture core, the Accessibility
+permission layer, the transcript store and writer, the polling capture engine, the
+Record surface (needs-permission, idle, and capturing states), and the `.app` bundling
+script with signing docs.
+
+Remaining is one checkpoint that needs a live meeting on this machine:
+
+- Tasks 2.2, 2.3, 2.4: the AX-based `MeetingSource` for Zoom, WebEx, and Slack. These
+  require reading real caption view hierarchies with Accessibility Inspector, so they
+  are tuned together against a running meeting. Until then a `NullMeetingSource` stands
+  in and the engine, store, and UI are exercised through a fake source in tests.
+- Task 6.3: the manual end-to-end check (grant Accessibility, join a Zoom meeting with
+  live captions, confirm one transcript file is written and grows).
 
 ## Phase sequence
 

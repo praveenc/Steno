@@ -1,6 +1,142 @@
 import SwiftUI
 
-/// Record surface. Placeholder until the capture-meetings change lands.
+/// Record surface. Drives the capture engine and reflects its three phases:
+/// needs permission, idle (watching), and capturing.
 struct RecordView: View {
-    var body: some View { SurfacePlaceholder(surface: .record) }
+    @State private var engine = CaptureEngine.makeDefault()
+
+    var body: some View {
+        VStack {
+            switch engine.phase {
+            case .needsPermission:
+                permission
+            case .idle:
+                idle
+            case .capturing:
+                capturing
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(32)
+        .navigationTitle(Surface.record.title)
+        .onAppear { engine.refreshPermission() }
+        .onDisappear { engine.stopPolling() }
+    }
+
+    // MARK: - Needs permission
+
+    private var permission: some View {
+        VStack(spacing: 16) {
+            Image(systemName: "lock.shield")
+                .font(.system(size: 48))
+                .foregroundStyle(.secondary)
+            Text("Accessibility access needed")
+                .font(.title2.weight(.semibold))
+            Text("""
+            Steno reads meeting captions through macOS Accessibility. \
+            Grant access, then return here.
+            """)
+            .font(.callout)
+            .foregroundStyle(.secondary)
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: 380)
+
+            HStack(spacing: 12) {
+                Button("Grant Access") { engine.requestPermission() }
+                    .buttonStyle(.borderedProminent)
+                Button("Open System Settings") { engine.openSettings() }
+                Button("Recheck") { engine.refreshPermission() }
+            }
+        }
+    }
+
+    // MARK: - Idle
+
+    private var idle: some View {
+        VStack(spacing: 16) {
+            Image(systemName: engine.isPolling ? "dot.radiowaves.left.and.right" : "record.circle")
+                .font(.system(size: 48))
+                .foregroundStyle(engine.isPolling ? .blue : .secondary)
+            Text(engine.isPolling ? "Watching for a meeting" : "Ready to record")
+                .font(.title2.weight(.semibold))
+            Text(engine.isPolling
+                 ? "Steno will start capturing when a Zoom, WebEx, or Slack meeting begins."
+                 : "Start watching, then join a meeting. Steno captures the captions to a transcript file.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: 420)
+
+            if engine.isPolling {
+                Button("Stop") { engine.stopCapture() }
+                    .buttonStyle(.bordered)
+            } else {
+                Button("Start Watching") { engine.startPolling() }
+                    .buttonStyle(.borderedProminent)
+            }
+
+            if let error = engine.lastError {
+                Text(error)
+                    .font(.footnote)
+                    .foregroundStyle(.red)
+            }
+        }
+    }
+
+    // MARK: - Capturing
+
+    private var capturing: some View {
+        VStack(spacing: 20) {
+            HStack(spacing: 8) {
+                Circle()
+                    .fill(.red)
+                    .frame(width: 12, height: 12)
+                Text("Recording")
+                    .font(.title2.weight(.semibold))
+            }
+
+            if let session = engine.activeSession {
+                VStack(spacing: 6) {
+                    Text(session.title)
+                        .font(.title3.weight(.medium))
+                    Text(session.platform.displayName)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
+
+                TimelineView(.periodic(from: session.startedAt, by: 1)) { context in
+                    Text(elapsed(from: session.startedAt, to: context.date))
+                        .font(.system(.largeTitle, design: .monospaced))
+                        .contentTransition(.numericText())
+                }
+            }
+
+            Text("\(engine.capturedLineCount) lines captured")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+
+            Button("Stop") { engine.stopCapture() }
+                .buttonStyle(.borderedProminent)
+                .tint(.red)
+
+            if let error = engine.lastError {
+                Text(error)
+                    .font(.footnote)
+                    .foregroundStyle(.red)
+            }
+        }
+    }
+
+    // MARK: - Helpers
+
+    private func elapsed(from start: Date, to now: Date) -> String {
+        let total = max(0, Int(now.timeIntervalSince(start)))
+        let hours = total / 3600
+        let minutes = (total % 3600) / 60
+        let seconds = total % 60
+        if hours > 0 {
+            return String(format: "%d:%02d:%02d", hours, minutes, seconds)
+        }
+        return String(format: "%02d:%02d", minutes, seconds)
+    }
 }

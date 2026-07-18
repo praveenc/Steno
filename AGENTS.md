@@ -60,6 +60,20 @@ never on the host. The container pins the correct identity and credentials.
 - Never use `git add -f`. Never add an agent co-author trailer.
 - Run a sensitive-file check before every commit (no secrets, credentials, `.env`, tokens).
 
+## Accessibility and the app bundle
+
+Capture reads meeting text through the macOS Accessibility API, which grants
+permission to an installed app bundle, not a bare `swift run` binary. Package a
+signed bundle with `Scripts/bundle.sh` (writes `dist/Steno.app`), copy it to
+`/Applications`, and grant access once in System Settings > Privacy & Security >
+Accessibility. Keep exactly one installed bundle.
+
+The script ad-hoc signs with a fixed identifier (`dev.steno.Steno`). Ad-hoc
+signatures are content-derived, so they change on rebuild and the Accessibility
+grant can drop, requiring re-approval. For a grant that survives rebuilds, sign
+with a self-signed or Developer ID certificate (see README, "Signing and
+Accessibility").
+
 ## Style
 
 No em dashes or en dashes in any docs, comments, commit messages, or specs. Use commas,

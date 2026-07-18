@@ -1,0 +1,242 @@
+import Foundation
+import Testing
+@testable import StenoCore
+
+// MARK: - Test support
+
+/// A scripted MeetingSource for tests: returns each queued observation in turn.
+final class FakeMeetingSource: MeetingSource {
+    private var queue: [MeetingObservation?]
+    init(_ queue: [MeetingObservation?]) { self.queue = queue }
+
+    func currentObservation() -> MeetingObservation? {
+        queue.isEmpty ? nil : queue.removeFirst()
+    }
+}
+
+private func utcCalendar() -> Calendar {
+    var c = Calendar(identifier: .gregorian)
+    c.timeZone = TimeZone(identifier: "UTC")!
+    return c
+}
+
+private func obs(
+    _ platform: MeetingPlatform = .zoom,
+    id: String = "m-1",
+    title: String = "Weekly sync",
+    text: String = ""
+) -> MeetingObservation {
+    MeetingObservation(platform: platform, meetingId: id, rawTitle: title, transcriptText: text)
+}
+
+// MARK: - Title hygiene
+
+@Suite("Title hygiene")
+struct TitleHygieneTests {
+    @Test("Meaningful titles pass through trimmed")
+    func meaningful() {
+        #expect(TitleHygiene.clean("  Weekly sync  ") == "Weekly sync")
+    }
+
+    @Test("Empty becomes the safe default")
+    func empty() {
+        #expect(TitleHygiene.clean("   ") == TitleHygiene.fallback)
+    }
+
+    @Test("Generic labels become the safe default, case-insensitively")
+    func junk() {
+        #expect(TitleHygiene.clean("Meeting, selected") == TitleHygiene.fallback)
+        #expect(TitleHygiene.clean("SCREEN SHARE PREVIEW") == TitleHygiene.fallback)
+        #expect(TitleHygiene.clean("Zoom Meeting") == TitleHygiene.fallback)
+    }
+}
+
+// MARK: - Filename
+
+@Suite("Transcript filename")
+struct TranscriptFileNameTests {
+    private let cal = utcCalendar()
+    private let epoch = Date(timeIntervalSinceReferenceDate: 0) // 2001-01-01 00:00:00 UTC
+
+    @Test("Follows the platform_id_timestamp convention")
+    func convention() {
+        let name = TranscriptFileName.make(platform: .zoom, meetingId: "abc123", start: epoch, calendar: cal)
+        #expect(name == "Zoom_abc123_2001-01-01_00-00-00.txt")
+    }
+
+    @Test("Empty id becomes unknown")
+    func emptyId() {
+        let name = TranscriptFileName.make(platform: .slack, meetingId: "", start: epoch, calendar: cal)
+        #expect(name == "Slack_unknown_2001-01-01_00-00-00.txt")
+    }
+
+    @Test("Hostile characters in the id are sanitized")
+    func sanitized() {
+        let name = TranscriptFileName.make(platform: .webex, meetingId: "a/b c:d", start: epoch, calendar: cal)
+        #expect(name == "WebEx_a-b-c-d_2001-01-01_00-00-00.txt")
+    }
+}
+
+// MARK: - Transcript accumulation
+
+@Suite("Transcript accumulator")
+struct TranscriptAccumulatorTests {
+    @Test("First ingest captures every visible line")
+    func first() {
+        var acc = TranscriptAccumulator()
+        let added = acc.ingest(visibleText: "Alice: hi\nBob: hello")
+        #expect(added == ["Alice: hi", "Bob: hello"])
+        #expect(acc.lines == ["Alice: hi", "Bob: hello"])
+    }
+
+    @Test("Unchanged visible text appends nothing")
+    func unchanged() {
+        var acc = TranscriptAccumulator()
+        acc.ingest(visibleText: "A\nB\nC")
+        let added = acc.ingest(visibleText: "A\nB\nC")
+        #expect(added.isEmpty)
+        #expect(acc.lines == ["A", "B", "C"])
+    }
+
+    @Test("A scrolling window appends only the new tail")
+    func scrolling() {
+        var acc = TranscriptAccumulator()
+        acc.ingest(visibleText: "A\nB\nC")
+        let added = acc.ingest(visibleText: "B\nC\nD")   // A scrolled off, D is new
+        #expect(added == ["D"])
+        #expect(acc.lines == ["A", "B", "C", "D"])
+    }
+
+    @Test("A full turnover with no overlap appends all visible lines")
+    func turnover() {
+        var acc = TranscriptAccumulator()
+        acc.ingest(visibleText: "A\nB")
+        let added = acc.ingest(visibleText: "D\nE")
+        #expect(added == ["D", "E"])
+        #expect(acc.lines == ["A", "B", "D", "E"])
+    }
+
+    @Test("Blank lines are ignored")
+    func blanks() {
+        var acc = TranscriptAccumulator()
+        let added = acc.ingest(visibleText: "A\n\n  \nB")
+        #expect(added == ["A", "B"])
+    }
+}
+
+// MARK: - Session coordinator
+
+@Suite("Session coordinator")
+struct SessionCoordinatorTests {
+    private let t0 = Date(timeIntervalSinceReferenceDate: 1_000_000)
+
+    @Test("Starts a session on the first active observation")
+    func starts() {
+        var coord = SessionCoordinator(graceWindow: 90)
+        let outcome = coord.advance(obs(id: "m-1", title: "Weekly sync"), now: t0)
+        guard case let .started(session) = outcome else {
+            Issue.record("expected .started, got \(outcome)")
+            return
+        }
+        #expect(session.meetingId == "m-1")
+        #expect(session.title == "Weekly sync")
+        #expect(coord.current == session)
+    }
+
+    @Test("Continues while the same meeting id is observed")
+    func continues() {
+        var coord = SessionCoordinator()
+        _ = coord.advance(obs(id: "m-1"), now: t0)
+        let outcome = coord.advance(obs(id: "m-1"), now: t0.addingTimeInterval(2))
+        #expect({ if case .continued = outcome { return true } else { return false } }())
+    }
+
+    @Test("An empty id is a continuation, never a switch")
+    func emptyIdContinues() {
+        var coord = SessionCoordinator()
+        _ = coord.advance(obs(id: "m-1"), now: t0)
+        let outcome = coord.advance(obs(id: ""), now: t0.addingTimeInterval(2))
+        #expect({ if case .continued = outcome { return true } else { return false } }())
+        #expect(coord.current?.meetingId == "m-1")
+    }
+
+    @Test("A different non-empty id switches sessions")
+    func switches() {
+        var coord = SessionCoordinator()
+        _ = coord.advance(obs(id: "m-1"), now: t0)
+        let outcome = coord.advance(obs(id: "m-2", title: "Other call"), now: t0.addingTimeInterval(5))
+        guard case let .switched(ended, started) = outcome else {
+            Issue.record("expected .switched, got \(outcome)")
+            return
+        }
+        #expect(ended.meetingId == "m-1")
+        #expect(started.meetingId == "m-2")
+        #expect(coord.current == started)
+    }
+
+    @Test("A brief leave and rejoin within grace stays one session")
+    func rejoinWithinGrace() {
+        var coord = SessionCoordinator(graceWindow: 90)
+        let started = coord.advance(obs(id: "m-1"), now: t0)
+        guard case let .started(session) = started else { Issue.record("no start"); return }
+
+        let gap = coord.advance(nil, now: t0.addingTimeInterval(30))
+        #expect(gap == .idle)
+        #expect(coord.current == session)   // preserved during grace
+
+        let back = coord.advance(obs(id: "m-1"), now: t0.addingTimeInterval(40))
+        #expect({ if case .continued = back { return true } else { return false } }())
+        #expect(coord.current == session)
+    }
+
+    @Test("No meeting past the grace window ends the session")
+    func endsAfterGrace() {
+        var coord = SessionCoordinator(graceWindow: 90)
+        let started = coord.advance(obs(id: "m-1"), now: t0)
+        guard case let .started(session) = started else { Issue.record("no start"); return }
+
+        let outcome = coord.advance(nil, now: t0.addingTimeInterval(91))
+        #expect(outcome == .ended(session))
+        #expect(coord.current == nil)
+    }
+
+    @Test("Idle when there is no meeting and no session")
+    func idle() {
+        var coord = SessionCoordinator()
+        #expect(coord.advance(nil, now: t0) == .idle)
+    }
+}
+
+// MARK: - End to end through the fake source
+
+@Suite("Capture flow (fake source)")
+struct CaptureFlowTests {
+    @Test("A scripted meeting produces a session and an ordered transcript")
+    func scriptedFlow() {
+        let source = FakeMeetingSource([
+            obs(id: "m-9", title: "Design review", text: "A\nB"),
+            obs(id: "m-9", title: "Design review", text: "B\nC"),
+            obs(id: "m-9", title: "Design review", text: "C\nD"),
+            nil
+        ])
+        var coord = SessionCoordinator(graceWindow: 90)
+        var acc = TranscriptAccumulator()
+        let base = Date(timeIntervalSinceReferenceDate: 2_000_000)
+        var ended: CaptureSession?
+
+        for i in 0..<4 {
+            let now = base.addingTimeInterval(Double(i) * 2)
+            let observation = source.currentObservation()
+            let outcome = coord.advance(observation, now: now)
+            if let observation { acc.ingest(visibleText: observation.transcriptText) }
+            if case let .ended(session) = outcome { ended = session }
+        }
+
+        // The transcript reconstructs in order despite the scrolling window.
+        #expect(acc.lines == ["A", "B", "C", "D"])
+        // The session ends once observations stop past the grace window is not
+        // reached here (only one nil), so it should still be active.
+        #expect(ended == nil)
+        #expect(coord.current?.title == "Design review")
+    }
+}

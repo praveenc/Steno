@@ -12,9 +12,11 @@ complete and validated (`--strict`).
 
 ## Next action
 
-Implement the `capture-meetings` tasks, starting with the pure-logic core (session
-lifecycle, transcript diffing, filename, title hygiene) and its unit tests, then the
-Accessibility integration per platform.
+The pure-logic capture core (session lifecycle, transcript diffing, filename, title
+hygiene) is implemented and unit tested (19 capture tests passing). Next: the
+Accessibility integration (Task Group 2), transcript file output (Group 3), Record
+surface UI (Group 4), and app bundling (Group 5). Group 2 and Group 5 need a signing
+decision and a live meeting to verify, so they are the next checkpoint.
 
 ## Phase sequence
 

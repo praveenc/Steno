@@ -1,0 +1,26 @@
+import Foundation
+
+/// Produces a safe display title from a raw Accessibility label.
+///
+/// The prior tool frequently surfaced generic labels such as "Meeting, selected".
+/// Steno never persists those; it falls back to a safe default instead.
+enum TitleHygiene {
+    static let fallback = "Untitled meeting"
+
+    /// Generic UI strings that must never be used as a meeting title (lowercased).
+    private static let junk: Set<String> = [
+        "meeting",
+        "meeting, selected",
+        "screen share preview",
+        "zoom meeting",
+        "untitled",
+        "no title"
+    ]
+
+    static func clean(_ raw: String) -> String {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty { return fallback }
+        if junk.contains(trimmed.lowercased()) { return fallback }
+        return trimmed
+    }
+}

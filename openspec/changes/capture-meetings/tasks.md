@@ -1,10 +1,10 @@
 ## 1. Capture abstractions and pure logic
 
-- [ ] 1.1 Define a `MeetingSource` protocol (is a meeting active, platform, stable identity, display title, current transcript text) in `Sources/StenoCore/Capture/`
-- [ ] 1.2 Implement the session lifecycle (start, end, leave-rejoin grace window) as pure, testable logic
-- [ ] 1.3 Implement incremental transcript diffing (append only newly appeared text)
-- [ ] 1.4 Implement filename generation (`{Platform}_{meetingId}_{YYYY-MM-DD_HH-MM-SS}.txt`) and title hygiene (safe default over generic labels)
-- [ ] 1.5 Add a fake `MeetingSource` and unit tests for lifecycle, diffing, filename, and title hygiene
+- [x] 1.1 Define a `MeetingSource` protocol (is a meeting active, platform, stable identity, display title, current transcript text) in `Sources/StenoCore/Capture/`
+- [x] 1.2 Implement the session lifecycle (start, end, leave-rejoin grace window) as pure, testable logic
+- [x] 1.3 Implement incremental transcript diffing (append only newly appeared text)
+- [x] 1.4 Implement filename generation (`{Platform}_{meetingId}_{YYYY-MM-DD_HH-MM-SS}.txt`) and title hygiene (safe default over generic labels)
+- [x] 1.5 Add a fake `MeetingSource` and unit tests for lifecycle, diffing, filename, and title hygiene
 
 ## 2. Accessibility integration
 

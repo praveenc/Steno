@@ -34,7 +34,7 @@
 
 - [x] 6.1 Run `swift build` and `swift test` (pure-logic tests pass)
 - [x] 6.2 Run `openspec validate capture-meetings --strict`
-- [ ] 6.3 Manual check: grant Accessibility, join a Zoom meeting with live captions on, confirm one transcript file is written and grows
+- [x] 6.3 Manual check: grant Accessibility, join a Zoom meeting with live captions on, confirm one transcript file is written and grows
 
 ## 7. Caption dedupe and capture notifications
 

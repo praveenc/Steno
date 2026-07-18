@@ -31,7 +31,13 @@ struct TranscriptStore {
     }
 }
 
-/// Appends transcript lines to a single session file, in order.
+/// Writes a single session's transcript file.
+///
+/// Two modes: `append` adds lines to the end, and `rewrite` replaces the whole
+/// file from the deduplicated transcript state. The capture engine uses
+/// `rewrite` because progressive-build collapse can replace a line in place, so
+/// the file must always mirror the current deduplicated state rather than being
+/// an append-only log.
 final class TranscriptWriter {
     let url: URL
     private let handle: FileHandle
@@ -51,6 +57,15 @@ final class TranscriptWriter {
         if let data = text.data(using: .utf8) {
             try handle.write(contentsOf: data)
         }
+    }
+
+    /// Replace the entire file with `text` (a trailing newline is added when
+    /// non-empty). Truncates any leftover from a previously longer transcript.
+    func rewrite(_ text: String) throws {
+        let payload = text.isEmpty ? Data() : Data((text + "\n").utf8)
+        try handle.seek(toOffset: 0)
+        try handle.write(contentsOf: payload)
+        try handle.truncate(atOffset: UInt64(payload.count))
     }
 
     func close() {

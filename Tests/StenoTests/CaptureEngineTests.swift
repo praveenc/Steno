@@ -17,6 +17,19 @@ struct AlwaysUntrustedAuthorizer: AccessibilityAuthorizing {
     func openSettings() {}
 }
 
+/// Records capture lifecycle callbacks so tests can assert on them.
+final class SpyNotifier: CaptureNotifying, @unchecked Sendable {
+    private(set) var prepared = 0
+    private(set) var started: [String] = []
+    private(set) var saved: [(title: String, count: Int)] = []
+
+    func prepare() { prepared += 1 }
+    func recordingStarted(title: String, platform: String) { started.append(title) }
+    func transcriptSaved(title: String, lineCount: Int, fileURL: URL) {
+        saved.append((title: title, count: lineCount))
+    }
+}
+
 private func makeObs(
     id: String = "m-1",
     title: String = "Weekly sync",
@@ -74,6 +87,27 @@ struct TranscriptWriterTests {
         let text = try String(contentsOf: writer.url, encoding: .utf8)
         #expect(text.isEmpty)
     }
+
+    @Test("Rewrite replaces the whole file and truncates leftover content")
+    func rewriteTruncates() throws {
+        let dir = tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let store = TranscriptStore(directory: dir)
+        let session = CaptureSession(
+            platform: .webex,
+            meetingId: "rw",
+            title: "Roadmap",
+            startedAt: Date(timeIntervalSinceReferenceDate: 0)
+        )
+        let writer = try store.makeWriter(for: session)
+        try writer.rewrite("A: one\nB: two\nC: three")
+        try writer.rewrite("A: one\nB: two")
+        writer.close()
+
+        let text = try String(contentsOf: writer.url, encoding: .utf8)
+        #expect(text == "A: one\nB: two\n")
+    }
+
 }
 
 // MARK: - Capture engine
@@ -189,5 +223,35 @@ struct CaptureEngineTests {
         eng.stopCapture()
         #expect(eng.phase == .idle)
         #expect(eng.activeSession == nil)
+    }
+
+    @Test("Notifies on recording start and once on transcript save")
+    func notifiesLifecycle() {
+        let dir = tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let spy = SpyNotifier()
+        let source = FakeMeetingSource([
+            makeObs(id: "m-1", title: "Weekly sync", text: "A\nB"),
+            makeObs(id: "m-1", title: "Weekly sync", text: "B\nC"),
+            nil
+        ])
+        let eng = CaptureEngine(
+            source: source,
+            store: TranscriptStore(directory: dir),
+            authorizer: AlwaysTrustedAuthorizer(),
+            notifier: spy,
+            graceWindow: 90,
+            calendar: .current
+        )
+        let base = Date(timeIntervalSinceReferenceDate: 4_000_000)
+
+        eng.tick(now: base)
+        eng.tick(now: base.addingTimeInterval(2))
+        eng.tick(now: base.addingTimeInterval(200))   // past grace: session ends, transcript saved
+
+        #expect(spy.started == ["Weekly sync"])
+        #expect(spy.saved.count == 1)
+        #expect(spy.saved.first?.title == "Weekly sync")
+        #expect(spy.saved.first?.count == 3)          // A, B, C
     }
 }

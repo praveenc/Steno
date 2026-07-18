@@ -24,7 +24,7 @@ struct WebexMeetingSource: MeetingSource {
             platform: .webex,
             meetingId: "",   // read-only path exposes no stable id; coordinator treats "" as a continuation
             rawTitle: Self.readTitle(window),
-            transcriptText: renderTranscript(lines)
+            captions: lines
         )
     }
 

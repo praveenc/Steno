@@ -2,8 +2,8 @@ import Foundation
 import Observation
 
 /// Orchestrates capture: polls a MeetingSource, advances the session
-/// coordinator, accumulates transcript lines, and writes them to the session
-/// file. Publishes observable state for the Record surface.
+/// coordinator, accumulates deduplicated transcript lines, and writes them to
+/// the session file. Publishes observable state for the Record surface.
 ///
 /// The per-poll logic lives in `tick(now:)`, which is pure enough to unit test
 /// with a fake source and a temporary store; the timer only calls it.
@@ -17,10 +17,15 @@ final class CaptureEngine {
     private(set) var capturedLineCount = 0
     private(set) var isPolling = false
     private(set) var lastError: String?
+    /// The most recently saved transcript file, for a "last saved" affordance.
+    private(set) var lastSavedURL: URL?
+    /// A short human summary of the last save, for example "Weekly sync (12 lines)".
+    private(set) var lastSavedSummary: String?
 
     private let source: MeetingSource
     private let store: TranscriptStore
     private let authorizer: AccessibilityAuthorizing
+    private let notifier: CaptureNotifying
     private let pollInterval: TimeInterval
     private let calendar: Calendar
 
@@ -29,10 +34,14 @@ final class CaptureEngine {
     private var writer: TranscriptWriter?
     private var pollTask: Task<Void, Never>?
 
+    /// Where transcript files are written, for reveal-in-Finder affordances.
+    var transcriptsDirectory: URL { store.directory }
+
     init(
         source: MeetingSource,
         store: TranscriptStore,
         authorizer: AccessibilityAuthorizing,
+        notifier: CaptureNotifying = SilentCaptureNotifier(),
         graceWindow: TimeInterval = 90,
         pollInterval: TimeInterval = 1.5,
         calendar: Calendar = .current
@@ -40,14 +49,16 @@ final class CaptureEngine {
         self.source = source
         self.store = store
         self.authorizer = authorizer
+        self.notifier = notifier
         self.pollInterval = pollInterval
         self.calendar = calendar
         self.coordinator = SessionCoordinator(graceWindow: graceWindow)
         self.phase = authorizer.isTrusted ? .idle : .needsPermission
     }
 
-    /// Wire the production dependencies: null source (until AX sources land),
-    /// the default capture directory, and the system Accessibility authorizer.
+    /// Wire the production dependencies: the composite Accessibility source, the
+    /// default capture directory, the system Accessibility authorizer, and the
+    /// system notifier.
     static func makeDefault() -> CaptureEngine {
         let dir = (try? TranscriptStore.defaultDirectory())
             ?? URL(fileURLWithPath: NSTemporaryDirectory())
@@ -55,11 +66,15 @@ final class CaptureEngine {
         return CaptureEngine(
             source: CompositeMeetingSource(),
             store: TranscriptStore(directory: dir),
-            authorizer: SystemAccessibilityAuthorizer()
+            authorizer: SystemAccessibilityAuthorizer(),
+            notifier: SystemCaptureNotifier()
         )
     }
 
     // MARK: - Controls
+
+    /// Ask for notification permission (call once when the UI appears).
+    func prepareNotifications() { notifier.prepare() }
 
     func startPolling() {
         guard authorizer.isTrusted else { phase = .needsPermission; return }
@@ -144,22 +159,30 @@ final class CaptureEngine {
         }
         activeSession = session
         phase = .capturing
+        notifier.recordingStarted(title: session.title, platform: session.platform.displayName)
         ingest(observation)
     }
 
     private func ingest(_ observation: MeetingObservation?) {
-        guard let text = observation?.transcriptText, !text.isEmpty else { return }
-        let added = accumulator.ingest(visibleText: text)
-        guard !added.isEmpty else { return }
+        guard let captions = observation?.captions, !captions.isEmpty else { return }
+        let changed = accumulator.ingest(visible: captions)
+        guard !changed.isEmpty else { return }
         capturedLineCount = accumulator.lines.count
         do {
-            try writer?.append(added)
+            try writer?.rewrite(accumulator.transcriptText)
         } catch {
             lastError = "Could not write transcript: \(error.localizedDescription)"
         }
     }
 
     private func finalize() {
+        if let writer, let session = activeSession, accumulator.lines.count > 0 {
+            let count = accumulator.lines.count
+            let lineWord = count == 1 ? "line" : "lines"
+            lastSavedURL = writer.url
+            lastSavedSummary = "\(session.title) (\(count) \(lineWord))"
+            notifier.transcriptSaved(title: session.title, lineCount: count, fileURL: writer.url)
+        }
         writer?.close()
         writer = nil
         activeSession = nil

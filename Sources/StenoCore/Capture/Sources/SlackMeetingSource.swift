@@ -18,7 +18,7 @@ struct SlackMeetingSource: MeetingSource {
             platform: .slack,
             meetingId: "",   // Slack huddles expose no stable id; the coordinator treats "" as a continuation
             rawTitle: Self.readTitle(window),
-            transcriptText: renderTranscript(lines)
+            captions: lines
         )
     }
 

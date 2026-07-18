@@ -26,11 +26,25 @@ Keep a Changelog, and this project aims to follow Semantic Versioning.
   active meeting. The caption, title, and detection readers are distilled from proven
   production capture code; every path is read-only (no synthesized clicks, menu
   automation, or clipboard access). The pure parsing and classification logic is unit
-  tested (51 tests total).
+  tested (57 tests total).
 - Record surface with needs-permission, idle (watching), and capturing states,
   including an elapsed timer and a Stop control.
 - `Scripts/bundle.sh`: packages `Steno.app` with a fixed bundle identifier
   (`dev.steno.Steno`) and an ad-hoc signature, for the one-time Accessibility grant.
+- Caption dedupe in the transcript accumulator, ported from proven production
+  capture: exact-duplicate suppression over a bounded rolling window (a still-visible
+  line is captured once, but a short repeated utterance can recur after the window
+  rolls), progressive-build collapse (a growing line replaces its shorter partial in
+  place), and reverse-containment skip. The session file is rewritten from the
+  deduplicated state on each change rather than appended, so it always mirrors the
+  current transcript.
+- Capture lifecycle notifications behind a `CaptureNotifying` protocol: a
+  "Recording started" notification when a meeting is detected and a "Transcript saved"
+  notification (with title, line count, and file name) when a session ends. Silent by
+  default; posts system notifications through `UserNotifications` when Steno runs from
+  the app bundle. The Record surface shows a continuous-save hint with a
+  "Show in Finder" link while capturing, and a "last saved" chip with a reveal button
+  when idle.
 - Repository conventions: OpenSpec spec-driven workflow, Conventional Commits, and a
   container-only git workflow.
 - Tracking files: README, AGENTS, STATUS, and this changelog; MIT license.

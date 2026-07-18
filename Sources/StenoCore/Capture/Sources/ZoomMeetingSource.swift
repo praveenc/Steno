@@ -23,7 +23,7 @@ struct ZoomMeetingSource: MeetingSource {
             platform: .zoom,
             meetingId: Self.readMeetingId(main),
             rawTitle: Self.readTitle(main),
-            transcriptText: renderTranscript(lines)
+            captions: lines
         )
     }
 

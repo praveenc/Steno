@@ -81,12 +81,16 @@ struct TranscriptFileNameTests {
 
 @Suite("Transcript accumulator")
 struct TranscriptAccumulatorTests {
+    private func cap(_ speaker: String, _ text: String) -> CapturedLine {
+        CapturedLine(speaker: speaker, text: text)
+    }
+
     @Test("First ingest captures every visible line")
     func first() {
         var acc = TranscriptAccumulator()
         let added = acc.ingest(visibleText: "Alice: hi\nBob: hello")
-        #expect(added == ["Alice: hi", "Bob: hello"])
-        #expect(acc.lines == ["Alice: hi", "Bob: hello"])
+        #expect(added.map(\.text) == ["Alice: hi", "Bob: hello"])
+        #expect(acc.lines.map(\.text) == ["Alice: hi", "Bob: hello"])
     }
 
     @Test("Unchanged visible text appends nothing")
@@ -95,7 +99,7 @@ struct TranscriptAccumulatorTests {
         acc.ingest(visibleText: "A\nB\nC")
         let added = acc.ingest(visibleText: "A\nB\nC")
         #expect(added.isEmpty)
-        #expect(acc.lines == ["A", "B", "C"])
+        #expect(acc.lines.map(\.text) == ["A", "B", "C"])
     }
 
     @Test("A scrolling window appends only the new tail")
@@ -103,8 +107,8 @@ struct TranscriptAccumulatorTests {
         var acc = TranscriptAccumulator()
         acc.ingest(visibleText: "A\nB\nC")
         let added = acc.ingest(visibleText: "B\nC\nD")   // A scrolled off, D is new
-        #expect(added == ["D"])
-        #expect(acc.lines == ["A", "B", "C", "D"])
+        #expect(added.map(\.text) == ["D"])
+        #expect(acc.lines.map(\.text) == ["A", "B", "C", "D"])
     }
 
     @Test("A full turnover with no overlap appends all visible lines")
@@ -112,15 +116,72 @@ struct TranscriptAccumulatorTests {
         var acc = TranscriptAccumulator()
         acc.ingest(visibleText: "A\nB")
         let added = acc.ingest(visibleText: "D\nE")
-        #expect(added == ["D", "E"])
-        #expect(acc.lines == ["A", "B", "D", "E"])
+        #expect(added.map(\.text) == ["D", "E"])
+        #expect(acc.lines.map(\.text) == ["A", "B", "D", "E"])
     }
 
     @Test("Blank lines are ignored")
     func blanks() {
         var acc = TranscriptAccumulator()
         let added = acc.ingest(visibleText: "A\n\n  \nB")
-        #expect(added == ["A", "B"])
+        #expect(added.map(\.text) == ["A", "B"])
+    }
+
+    @Test("A caption growing in place collapses to one line")
+    func progressiveGrowth() {
+        var acc = TranscriptAccumulator()
+        acc.ingest(visible: [cap("Alice", "Can you")])
+        acc.ingest(visible: [cap("Alice", "Can you hear")])
+        acc.ingest(visible: [cap("Alice", "Can you hear me now")])
+        #expect(acc.lines == [cap("Alice", "Can you hear me now")])
+    }
+
+    @Test("Interleaved in-place growth across sentences stays clean")
+    func interleavedGrowth() {
+        var acc = TranscriptAccumulator()
+        let s = "Praveen"
+        acc.ingest(visible: [cap(s, "Can you hear me")])
+        acc.ingest(visible: [cap(s, "Can you hear me? Well, this is a good test")])
+        acc.ingest(visible: [
+            cap(s, "Can you hear me? Well, this is a good test"),
+            cap(s, "And I'm really"),
+        ])
+        acc.ingest(visible: [
+            cap(s, "Can you hear me? Well, this is a good test"),
+            cap(s, "And I'm really testing if my Steno app will work"),
+        ])
+        acc.ingest(visible: [
+            cap(s, "And I'm really testing if my Steno app will work"),
+            cap(s, "within the meeting"),
+        ])
+        #expect(acc.lines.map(\.text) == [
+            "Can you hear me? Well, this is a good test",
+            "And I'm really testing if my Steno app will work",
+            "within the meeting",
+        ])
+    }
+
+    @Test("A shorter re-read of a captured line is ignored")
+    func shorterReread() {
+        var acc = TranscriptAccumulator()
+        acc.ingest(visible: [cap("Bob", "This is the whole sentence")])
+        let added = acc.ingest(visible: [cap("Bob", "This is the")])
+        #expect(added.isEmpty)
+        #expect(acc.lines == [cap("Bob", "This is the whole sentence")])
+    }
+
+    @Test("A short utterance may recur once the rolling window rolls past it")
+    func recurAfterWindow() {
+        var acc = TranscriptAccumulator()
+        acc.ingest(visible: [cap("Alice", "Yes")])
+        acc.ingest(visible: [cap("Alice", "Yes")])   // still visible, not double counted
+        #expect(acc.lines.count == 1)
+        for i in 0..<TranscriptAccumulator.keyWindow {
+            acc.ingest(visible: [cap("Speaker\(i)", "line number \(i)")])
+        }
+        acc.ingest(visible: [cap("Alice", "Yes")])   // window has rolled past the first
+        #expect(acc.lines.last == cap("Alice", "Yes"))
+        #expect(acc.lines.filter { $0 == cap("Alice", "Yes") }.count == 2)
     }
 }
 
@@ -233,7 +294,7 @@ struct CaptureFlowTests {
         }
 
         // The transcript reconstructs in order despite the scrolling window.
-        #expect(acc.lines == ["A", "B", "C", "D"])
+        #expect(acc.lines.map(\.text) == ["A", "B", "C", "D"])
         // The session ends once observations stop past the grace window is not
         // reached here (only one nil), so it should still be active.
         #expect(ended == nil)

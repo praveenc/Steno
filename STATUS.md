@@ -12,22 +12,30 @@ complete and validated (`--strict`).
 
 ## Next action
 
-All implementation tasks are done and unit tested (51 tests passing). The three
+All implementation tasks are done and unit tested (57 tests passing). The three
 Accessibility meeting sources (Zoom, WebEx, Slack) are implemented and wired into the
 capture engine through a `CompositeMeetingSource` that probes each platform in order.
 Their readers are distilled from proven production capture code, so the AX hierarchy
 handling is faithful rather than guessed.
 
+Captions now flow through the engine as structured `(speaker, text)` lines and the
+accumulator ports the proven caption dedupe: exact-duplicate suppression over a bounded
+rolling window, progressive-build collapse (a growing line replaces its shorter partial
+in place), and reverse-containment skip. The transcript file is rewritten from the
+deduplicated state on each change, so a still-visible or in-place caption is captured
+once rather than double-appended. This closes the earlier floating-caption limitation.
+
+Capture lifecycle notifications are in: a "Recording started" notification when a
+meeting is detected and a "Transcript saved" notification when a session ends, behind a
+`CaptureNotifying` protocol (silent by default, system notifications when bundled). The
+Record surface shows a continuous-save hint with a "Show in Finder" link while
+capturing, and a "last saved" chip with a reveal button when idle.
+
 Remaining is one checkpoint that needs a live meeting on this machine:
 
 - Task 6.3: the manual end-to-end check. Grant Accessibility to the built `Steno.app`,
   join a Zoom, WebEx, or Slack meeting with live captions on, and confirm one transcript
-  file is written and grows.
-
-Known limitation to watch during that check: sources that expose only a floating,
-in-place caption element (rather than a finalized panel or table) may double-append text
-as the caption grows, because the accumulator diffs by whole lines and does not collapse
-a growing prefix. The common panel and table paths return finalized lines and are clean.
+  file is written, grows, and contains no duplicated caption lines.
 
 ## Phase sequence
 

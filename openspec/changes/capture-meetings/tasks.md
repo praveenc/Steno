@@ -35,3 +35,10 @@
 - [x] 6.1 Run `swift build` and `swift test` (pure-logic tests pass)
 - [x] 6.2 Run `openspec validate capture-meetings --strict`
 - [ ] 6.3 Manual check: grant Accessibility, join a Zoom meeting with live captions on, confirm one transcript file is written and grows
+
+## 7. Caption dedupe and capture notifications
+
+- [x] 7.1 Carry captions through the engine as structured (speaker, text) lines
+- [x] 7.2 Port caption dedupe into the accumulator (bounded-window exact-dup suppression, progressive-build collapse, reverse-containment skip) and rewrite the file from the deduplicated state
+- [x] 7.3 Add a CaptureNotifying protocol with silent and system notifiers; fire on recording start and on transcript save
+- [x] 7.4 Surface capture lifecycle in the Record UI (continuous-save hint plus Show in Finder while capturing, last-saved chip with reveal when idle)

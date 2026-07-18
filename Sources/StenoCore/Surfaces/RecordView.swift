@@ -1,4 +1,5 @@
 import SwiftUI
+import AppKit
 
 /// Record surface. Drives the capture engine and reflects its three phases:
 /// needs permission, idle (watching), and capturing.
@@ -19,7 +20,10 @@ struct RecordView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding(32)
         .navigationTitle(Surface.record.title)
-        .onAppear { engine.refreshPermission() }
+        .onAppear {
+            engine.refreshPermission()
+            engine.prepareNotifications()
+        }
         .onDisappear { engine.stopPolling() }
     }
 
@@ -75,12 +79,38 @@ struct RecordView: View {
                     .buttonStyle(.borderedProminent)
             }
 
+            if let summary = engine.lastSavedSummary {
+                lastSaved(summary: summary)
+            }
+
             if let error = engine.lastError {
                 Text(error)
                     .font(.footnote)
                     .foregroundStyle(.red)
             }
         }
+    }
+
+    /// A chip shown after a session ends, confirming the transcript was stored.
+    private func lastSaved(summary: String) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: "checkmark.circle.fill")
+                .foregroundStyle(.green)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Last transcript saved")
+                    .font(.callout.weight(.medium))
+                Text(summary)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 12)
+            Button("Reveal") { revealLastTranscript() }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+        }
+        .padding(12)
+        .frame(maxWidth: 420)
+        .background(.quaternary, in: RoundedRectangle(cornerRadius: 10))
     }
 
     // MARK: - Capturing
@@ -115,6 +145,15 @@ struct RecordView: View {
                 .font(.callout)
                 .foregroundStyle(.secondary)
 
+            HStack(spacing: 6) {
+                Image(systemName: "square.and.arrow.down")
+                Text("Saving continuously to your transcripts folder")
+                Button("Show in Finder") { revealTranscriptsFolder() }
+                    .buttonStyle(.link)
+            }
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+
             Button("Stop") { engine.stopCapture() }
                 .buttonStyle(.borderedProminent)
                 .tint(.red)
@@ -128,6 +167,20 @@ struct RecordView: View {
     }
 
     // MARK: - Helpers
+
+    private func revealTranscriptsFolder() {
+        let dir = engine.transcriptsDirectory
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        NSWorkspace.shared.activateFileViewerSelecting([dir])
+    }
+
+    private func revealLastTranscript() {
+        if let url = engine.lastSavedURL, FileManager.default.fileExists(atPath: url.path) {
+            NSWorkspace.shared.activateFileViewerSelecting([url])
+        } else {
+            revealTranscriptsFolder()
+        }
+    }
 
     private func elapsed(from start: Date, to now: Date) -> String {
         let total = max(0, Int(now.timeIntervalSince(start)))

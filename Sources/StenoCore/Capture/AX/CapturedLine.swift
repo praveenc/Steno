@@ -3,7 +3,7 @@ import Foundation
 /// One caption line read from a meeting UI: an optional speaker and the text.
 /// Steno writes plain transcript lines, so the speaker is folded into the
 /// rendered line rather than stored structurally.
-struct CapturedLine: Equatable {
+struct CapturedLine: Equatable, Sendable {
     var speaker: String
     var text: String
 
@@ -20,9 +20,8 @@ struct CapturedLine: Equatable {
     }
 }
 
-/// Render caption lines into the single transcript-text blob that a
-/// MeetingObservation carries. The TranscriptAccumulator then diffs this blob
-/// against the prior poll and appends only newly appeared lines.
+/// Render caption lines into a single transcript-text blob. Empty rendered
+/// lines are dropped so blank captions never leave stray newlines.
 func renderTranscript(_ lines: [CapturedLine]) -> String {
     lines.map(\.rendered).filter { !$0.isEmpty }.joined(separator: "\n")
 }

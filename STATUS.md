@@ -12,20 +12,22 @@ complete and validated (`--strict`).
 
 ## Next action
 
-Everything except the three live-meeting Accessibility sources is implemented and
-tested (29 tests passing). Done so far: the pure-logic capture core, the Accessibility
-permission layer, the transcript store and writer, the polling capture engine, the
-Record surface (needs-permission, idle, and capturing states), and the `.app` bundling
-script with signing docs.
+All implementation tasks are done and unit tested (51 tests passing). The three
+Accessibility meeting sources (Zoom, WebEx, Slack) are implemented and wired into the
+capture engine through a `CompositeMeetingSource` that probes each platform in order.
+Their readers are distilled from proven production capture code, so the AX hierarchy
+handling is faithful rather than guessed.
 
 Remaining is one checkpoint that needs a live meeting on this machine:
 
-- Tasks 2.2, 2.3, 2.4: the AX-based `MeetingSource` for Zoom, WebEx, and Slack. These
-  require reading real caption view hierarchies with Accessibility Inspector, so they
-  are tuned together against a running meeting. Until then a `NullMeetingSource` stands
-  in and the engine, store, and UI are exercised through a fake source in tests.
-- Task 6.3: the manual end-to-end check (grant Accessibility, join a Zoom meeting with
-  live captions, confirm one transcript file is written and grows).
+- Task 6.3: the manual end-to-end check. Grant Accessibility to the built `Steno.app`,
+  join a Zoom, WebEx, or Slack meeting with live captions on, and confirm one transcript
+  file is written and grows.
+
+Known limitation to watch during that check: sources that expose only a floating,
+in-place caption element (rather than a finalized panel or table) may double-append text
+as the caption grows, because the accumulator diffs by whole lines and does not collapse
+a growing prefix. The common panel and table paths return finalized lines and are clean.
 
 ## Phase sequence
 

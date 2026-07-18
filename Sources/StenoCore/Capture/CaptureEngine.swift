@@ -53,7 +53,7 @@ final class CaptureEngine {
             ?? URL(fileURLWithPath: NSTemporaryDirectory())
                 .appendingPathComponent("Steno/transcripts", isDirectory: true)
         return CaptureEngine(
-            source: NullMeetingSource(),
+            source: CompositeMeetingSource(),
             store: TranscriptStore(directory: dir),
             authorizer: SystemAccessibilityAuthorizer()
         )

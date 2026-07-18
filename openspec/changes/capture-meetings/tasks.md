@@ -9,9 +9,9 @@
 ## 2. Accessibility integration
 
 - [x] 2.1 Add an Accessibility permission check plus a prompt and a deep link to the Accessibility settings pane
-- [ ] 2.2 Implement the AX-based `MeetingSource` for Zoom
-- [ ] 2.3 Implement the AX-based `MeetingSource` for Cisco WebEx
-- [ ] 2.4 Implement the AX-based `MeetingSource` for Slack
+- [x] 2.2 Implement the AX-based `MeetingSource` for Zoom
+- [x] 2.3 Implement the AX-based `MeetingSource` for Cisco WebEx
+- [x] 2.4 Implement the AX-based `MeetingSource` for Slack
 - [x] 2.5 Wire a debounced poller: read the source, advance the session, append captured text
 
 ## 3. Transcript output

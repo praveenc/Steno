@@ -21,6 +21,12 @@ Keep a Changelog, and this project aims to follow Semantic Versioning.
   `~/Library/Application Support/Steno/transcripts/`).
 - Polling capture engine that reads a source, advances the session, and appends
   captured lines, with a testable per-poll step.
+- Accessibility meeting sources for Zoom, WebEx, and Slack, plus a
+  `CompositeMeetingSource` that probes each platform in order and returns the first
+  active meeting. The caption, title, and detection readers are distilled from proven
+  production capture code; every path is read-only (no synthesized clicks, menu
+  automation, or clipboard access). The pure parsing and classification logic is unit
+  tested (51 tests total).
 - Record surface with needs-permission, idle (watching), and capturing states,
   including an elapsed timer and a Stop control.
 - `Scripts/bundle.sh`: packages `Steno.app` with a fixed bundle identifier

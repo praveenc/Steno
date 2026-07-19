@@ -4,16 +4,16 @@ import Testing
 
 @Suite("Summarization settings")
 struct SummarizationSettingsTests {
-    @Test("Defaults are Bedrock Mantle in us-west-2 with the Claude Sonnet profile on the Anthropic Messages API")
+    @Test("Defaults are the Bedrock runtime SigV4 provider in us-west-2 with the Claude Sonnet model and AWS profile 001")
     func defaults() {
         let d = SummarizationSettings.defaults
         #expect(d.enabled)
-        #expect(d.providerFamily == .anthropicMessages)
-        #expect(d.endpointBaseURL.absoluteString == "https://bedrock-mantle.us-west-2.api.aws/anthropic/v1")
+        #expect(d.providerFamily == .bedrockRuntimeSigV4)
+        #expect(d.endpointBaseURL.absoluteString == "https://bedrock-runtime.us-west-2.amazonaws.com")
         #expect(d.model == "global.anthropic.claude-sonnet-4-6")
         #expect(d.reasoningEffort == .high)
         #expect(d.authScheme == .bearer)
-        #expect(d.keyReference == .environment("AWS_BEARER_TOKEN_BEDROCK"))
+        #expect(d.keyReference == .awsProfile("001"))
         #expect(d.automaticOnEnd)
         #expect(d.minimumTranscriptCharacters == 200)
     }
@@ -51,20 +51,34 @@ struct SummarizationSettingsTests {
         #expect(loaded.reasoningEffort == .high)
         #expect(loaded.endpointBaseURL == SummarizationSettings.defaults.endpointBaseURL)
     }
-    @Test("normalized rewrites a Claude-on-OpenAI-path Mantle config to the Anthropic Messages API")
-    func normalizeRewritesClaudeOnOpenAIPath() {
+    @Test("normalized rewrites a Claude Bedrock Mantle config to the SigV4 runtime provider")
+    func normalizeRewritesClaudeToSigV4() {
         var s = SummarizationSettings.defaults
-        s.providerFamily = .openAICompatible
-        s.endpointBaseURL = URL(string: "https://bedrock-mantle.us-west-2.api.aws/v1")!
+        s.providerFamily = .anthropicMessages
+        s.endpointBaseURL = URL(string: "https://bedrock-mantle.us-west-2.api.aws/anthropic/v1")!
         s.model = "global.anthropic.claude-sonnet-4-6"
-        s.authScheme = .bearer
+        s.keyReference = .environment("AWS_BEARER_TOKEN_BEDROCK")
         let n = s.normalized()
-        #expect(n.providerFamily == .anthropicMessages)
-        #expect(n.endpointBaseURL.absoluteString == "https://bedrock-mantle.us-west-2.api.aws/anthropic/v1")
-        #expect(n.authScheme == .bearer)
+        #expect(n.providerFamily == .bedrockRuntimeSigV4)
+        #expect(n.endpointBaseURL.absoluteString == "https://bedrock-runtime.us-west-2.amazonaws.com")
+        // A non-profile key reference is pointed at the default AWS profile.
+        #expect(n.keyReference == .awsProfile("001"))
         // Untouched fields survive.
         #expect(n.model == "global.anthropic.claude-sonnet-4-6")
         #expect(n.enabled == s.enabled)
+    }
+
+    @Test("normalized preserves an already-configured AWS profile during migration")
+    func normalizeKeepsConfiguredProfile() {
+        var s = SummarizationSettings.defaults
+        s.providerFamily = .anthropicMessages
+        s.endpointBaseURL = URL(string: "https://bedrock-runtime.eu-west-1.amazonaws.com")!
+        s.model = "global.anthropic.claude-sonnet-4-6"
+        s.keyReference = .awsProfile("dev")
+        let n = s.normalized()
+        #expect(n.providerFamily == .bedrockRuntimeSigV4)
+        #expect(n.endpointBaseURL.absoluteString == "https://bedrock-runtime.eu-west-1.amazonaws.com")
+        #expect(n.keyReference == .awsProfile("dev"))
     }
 
     @Test("normalized leaves an OpenAI gpt-oss Mantle config unchanged")
@@ -111,9 +125,10 @@ struct SummarizationSettingsTests {
         """
         try Data(oldShape.utf8).write(to: url)
         let loaded = SummarizationSettings.load(from: url)
-        #expect(loaded.providerFamily == .anthropicMessages)
-        #expect(loaded.endpointBaseURL.absoluteString == "https://bedrock-mantle.us-west-2.api.aws/anthropic/v1")
+        #expect(loaded.providerFamily == .bedrockRuntimeSigV4)
+        #expect(loaded.endpointBaseURL.absoluteString == "https://bedrock-runtime.us-west-2.amazonaws.com")
         #expect(loaded.model == "global.anthropic.claude-sonnet-4-6")
+        #expect(loaded.keyReference == .awsProfile("001"))
     }
 }
 

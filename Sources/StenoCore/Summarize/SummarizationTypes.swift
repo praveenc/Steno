@@ -23,6 +23,9 @@ enum AuthScheme: String, Codable, Sendable {
 enum ProviderFamily: String, Codable, Sendable, CaseIterable {
     case openAICompatible
     case anthropicMessages
+    /// Amazon Bedrock runtime InvokeModel, signed with AWS SigV4. The default:
+    /// no long-lived key, credentials resolved from an AWS profile at call time.
+    case bedrockRuntimeSigV4
 }
 
 /// Where the bearer token is read from. The secret itself is never stored here
@@ -30,6 +33,10 @@ enum ProviderFamily: String, Codable, Sendable, CaseIterable {
 enum KeyReference: Codable, Sendable, Equatable {
     case environment(String)
     case keychain(service: String, account: String)
+    /// A named AWS profile (from ~/.aws/config or ~/.aws/credentials) used by the
+    /// SigV4 provider. Not a bearer token: it points at where credentials are
+    /// resolved, and an empty name means the default profile.
+    case awsProfile(String)
 }
 
 /// Errors surfaced by the summarization path. The coordinator catches all of

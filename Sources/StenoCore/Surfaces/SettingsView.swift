@@ -58,6 +58,9 @@ struct SettingsView: View {
         case .environment(let name):
             Label("Using environment variable \(name)", systemImage: "terminal")
                 .foregroundStyle(.secondary)
+        case .awsProfile(let name):
+            Label("Using AWS profile \(name)", systemImage: "person.badge.key")
+                .foregroundStyle(.secondary)
         case .none:
             Label("No key configured", systemImage: "key")
                 .foregroundStyle(.orange)
@@ -70,6 +73,7 @@ private extension ProviderFamily {
         switch self {
         case .openAICompatible: "OpenAI-compatible"
         case .anthropicMessages: "Anthropic Messages"
+        case .bedrockRuntimeSigV4: "Amazon Bedrock (SigV4)"
         }
     }
 }

@@ -93,6 +93,11 @@ struct KeyResolver: Sendable {
             return nonEmpty(environment[name])
         case .keychain(let service, let account):
             return nonEmpty(secrets.value(service: service, account: account))
+        case .awsProfile(let name):
+            // SigV4 has no bearer token. Return the profile name as a non-empty
+            // sentinel so the coordinator guard passes; real credential
+            // resolution (and any failure) happens later in the provider.
+            return name.isEmpty ? "default" : name
         }
     }
 

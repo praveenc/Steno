@@ -20,6 +20,7 @@ final class SummarizationSettingsModel {
     enum KeySource: Equatable {
         case keychain
         case environment(String)
+        case awsProfile(String)
         case none
     }
 
@@ -93,7 +94,7 @@ final class SummarizationSettingsModel {
     // MARK: - Derived
 
     /// A friendly name for the active provider, derived from the endpoint host.
-    /// Phase 1 uses Amazon Bedrock through the Mantle endpoint.
+    /// The default is Amazon Bedrock through the runtime endpoint (SigV4).
     var providerDisplayName: String {
         let host = settings.endpointBaseURL.host?.lowercased() ?? ""
         if host.contains("bedrock") { return "Amazon Bedrock" }
@@ -118,6 +119,8 @@ final class SummarizationSettingsModel {
                 return .environment(name)
             }
             return .none
+        case .awsProfile(let name):
+            return .awsProfile(name.isEmpty ? "default" : name)
         }
     }
 

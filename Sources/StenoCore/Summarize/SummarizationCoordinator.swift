@@ -178,6 +178,15 @@ final class SummarizationCoordinator {
                 authScheme: settings.authScheme,
                 transport: transport
             )
+        case .bedrockRuntimeSigV4:
+            // `token` carries the AWS profile name resolved by KeyResolver, not a
+            // secret. Credentials are fetched fresh per call inside the provider.
+            return BedrockRuntimeProvider(
+                endpointBaseURL: settings.endpointBaseURL,
+                model: settings.model,
+                transport: transport,
+                credentials: AWSCredentialResolver(profile: token)
+            )
         }
     }
 

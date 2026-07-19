@@ -42,19 +42,20 @@ struct SummarizationSettings: Codable, Sendable, Equatable {
         self.summariesDirectoryPath = summariesDirectoryPath
     }
 
-    /// AWS Bedrock Mantle in us-west-2, Claude Sonnet via the Anthropic Messages
-    /// API, high reasoning, auth via the Bedrock API key environment variable,
-    /// automatic on session end. Claude models must use the Anthropic Messages
-    /// path (.../anthropic/v1/messages), not the OpenAI Responses path.
+    /// Amazon Bedrock runtime in us-west-2, Claude Sonnet signed with AWS SigV4,
+    /// high reasoning, automatic on session end. Credentials come from the AWS
+    /// profile named in `keyReference` (resolved at call time), so no long-lived
+    /// key is stored. `authScheme` is retained for the bearer-based providers and
+    /// is unused by the SigV4 path.
     static var defaults: SummarizationSettings {
         SummarizationSettings(
             enabled: true,
-            providerFamily: .anthropicMessages,
-            endpointBaseURL: URL(string: "https://bedrock-mantle.us-west-2.api.aws/anthropic/v1")!,
+            providerFamily: .bedrockRuntimeSigV4,
+            endpointBaseURL: URL(string: "https://bedrock-runtime.us-west-2.amazonaws.com")!,
             model: "global.anthropic.claude-sonnet-4-6",
             reasoningEffort: .high,
             authScheme: .bearer,
-            keyReference: .environment("AWS_BEARER_TOKEN_BEDROCK"),
+            keyReference: .awsProfile("001"),
             automaticOnEnd: true,
             minimumTranscriptCharacters: 200,
             summariesDirectoryPath: nil
@@ -84,28 +85,45 @@ struct SummarizationSettings: Codable, Sendable, Equatable {
         summariesDirectoryPath = try? c.decode(String.self, forKey: .summariesDirectoryPath)
     }
 
-    /// Self-heal a settings file that routes an Anthropic (Claude) model through
-    /// the OpenAI-compatible path on Bedrock Mantle. That combination never works:
-    /// Claude on Mantle only answers on the Anthropic Messages path
-    /// (.../anthropic/v1/messages). Rewrite it to the Anthropic Messages family
-    /// and the /anthropic/v1 base so an older on-disk file starts working with no
-    /// manual step. Any other configuration (OpenAI or gpt-oss models, non-Mantle
+    /// Self-heal an older settings file that points a Claude model at a Bedrock
+    /// endpoint through any non-SigV4 provider. Neither the Bedrock Mantle bearer
+    /// path nor the OpenAI path authenticates for Claude on Bedrock from a
+    /// pure-Swift app; only SigV4 against the Bedrock runtime does. Rewrite such a
+    /// file to the SigV4 runtime provider and the `bedrock-runtime.<region>`
+    /// endpoint (region preserved from the old host) so it starts working with no
+    /// manual step, and point a non-profile key reference at the default AWS
+    /// profile. Any other configuration (OpenAI or gpt-oss models, non-Bedrock
     /// endpoints) is left untouched.
     func normalized() -> SummarizationSettings {
         var s = self
         let host = s.endpointBaseURL.host?.lowercased() ?? ""
-        let isMantle = host.contains("bedrock-mantle")
+        let isBedrockHost = host.contains("bedrock")
         let m = s.model.lowercased()
         let isAnthropicModel = m.contains("anthropic") || m.contains("claude")
-        if isMantle, isAnthropicModel, s.providerFamily == .openAICompatible {
-            s.providerFamily = .anthropicMessages
-            s.authScheme = .bearer
-            if var comps = URLComponents(url: s.endpointBaseURL, resolvingAgainstBaseURL: false) {
-                comps.path = "/anthropic/v1"
-                if let u = comps.url { s.endpointBaseURL = u }
+        if isBedrockHost, isAnthropicModel, s.providerFamily != .bedrockRuntimeSigV4 {
+            s.providerFamily = .bedrockRuntimeSigV4
+            let region = SummarizationSettings.regionFromBedrockHost(host)
+            if let u = URL(string: "https://bedrock-runtime.\(region).amazonaws.com") {
+                s.endpointBaseURL = u
+            }
+            if case .awsProfile = s.keyReference {
+                // Keep the already-configured profile.
+            } else {
+                s.keyReference = SummarizationSettings.defaults.keyReference
             }
         }
         return s
+    }
+
+    /// Extract the region from a Bedrock host such as
+    /// `bedrock-runtime.us-west-2.amazonaws.com` or
+    /// `bedrock-mantle.us-west-2.api.aws`. Falls back to us-west-2.
+    static func regionFromBedrockHost(_ host: String) -> String {
+        let parts = host.split(separator: ".")
+        if parts.count >= 2, parts[0].hasPrefix("bedrock") {
+            return String(parts[1])
+        }
+        return "us-west-2"
     }
 
     /// Default settings file location.

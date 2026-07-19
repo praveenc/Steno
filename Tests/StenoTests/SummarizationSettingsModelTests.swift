@@ -57,12 +57,12 @@ struct SummarizationSettingsModelTests {
         let (model, _, secrets) = makeModel()
         model.saveKey("   ")
         #expect(secrets.value(service: ProviderKeyStore.service, account: ProviderKeyStore.account) == nil)
-        // Reference stays at the default environment reference.
+        // Reference stays at the default profile reference.
         #expect(model.settings.keyReference == SummarizationSettings.defaults.keyReference)
     }
 
-    @Test("removeKey deletes the value and reverts to the environment reference")
-    func removeKeyRevertsToEnvironment() {
+    @Test("removeKey deletes the value and reverts to the default profile reference")
+    func removeKeyRevertsToDefault() {
         let (model, _, secrets) = makeModel()
         model.saveKey("token")
         #expect(model.keySource == .keychain)
@@ -73,15 +73,35 @@ struct SummarizationSettingsModelTests {
         #expect(model.settings.keyReference == SummarizationSettings.defaults.keyReference)
     }
 
+    @Test("key source reflects the default AWS profile")
+    func keySourceAWSProfile() {
+        let (model, _, _) = makeModel()
+        #expect(model.keySource == .awsProfile("001"))
+    }
+
     @Test("key source reflects a present environment variable")
-    func keySourceEnvironment() {
-        let (model, _, _) = makeModel(environment: ["AWS_BEARER_TOKEN_BEDROCK": "env-token"])
+    func keySourceEnvironment() throws {
+        // The family stays SigV4 so normalized() preserves the environment
+        // reference instead of migrating it to a profile.
+        let url = summTempDir().appendingPathComponent("summarization-settings.json")
+        var settings = SummarizationSettings.defaults
+        settings.keyReference = .environment("AWS_BEARER_TOKEN_BEDROCK")
+        try settings.save(to: url)
+        let model = SummarizationSettingsModel(
+            settingsURL: url,
+            secrets: FakeSecrets(),
+            environment: ["AWS_BEARER_TOKEN_BEDROCK": "env-token"]
+        )
         #expect(model.keySource == .environment("AWS_BEARER_TOKEN_BEDROCK"))
     }
 
-    @Test("key source is none when neither Keychain nor environment has a token")
-    func keySourceNone() {
-        let (model, _, _) = makeModel(environment: [:])
+    @Test("key source is none when the configured environment reference is unset")
+    func keySourceNone() throws {
+        let url = summTempDir().appendingPathComponent("summarization-settings.json")
+        var settings = SummarizationSettings.defaults
+        settings.keyReference = .environment("AWS_BEARER_TOKEN_BEDROCK")
+        try settings.save(to: url)
+        let model = SummarizationSettingsModel(settingsURL: url, secrets: FakeSecrets(), environment: [:])
         #expect(model.keySource == SummarizationSettingsModel.KeySource.none)
     }
 
@@ -96,7 +116,7 @@ struct SummarizationSettingsModelTests {
         #expect(reloaded.automaticOnEnd == false)
     }
 
-    @Test("provider display name is Amazon Bedrock for the default Mantle endpoint")
+    @Test("provider display name is Amazon Bedrock for the default runtime endpoint")
     func providerNameBedrock() {
         let (model, _, _) = makeModel()
         #expect(model.providerDisplayName == "Amazon Bedrock")

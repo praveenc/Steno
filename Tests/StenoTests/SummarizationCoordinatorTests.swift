@@ -88,8 +88,12 @@ struct SummarizationCoordinatorTests {
         defer { try? FileManager.default.removeItem(at: dir) }
         let transcript = writeTranscript(longTranscript, in: dir)
         let summaries = dir.appendingPathComponent("summaries", isDirectory: true)
+        // The SigV4 default profile always resolves a sentinel, so exercise the
+        // not-configured guard with an environment reference that is unset.
+        var settings = SummarizationSettings.defaults
+        settings.keyReference = .environment("MISSING")
         let coordinator = makeCoordinator(
-            settings: .defaults,
+            settings: settings,
             summariesDir: summaries,
             env: [:]
         ) { _, _, _ in StubProvider(result: .success(sampleSummary())) }

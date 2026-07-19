@@ -2,9 +2,10 @@ import Foundation
 import Observation
 
 /// Backs the Capture settings section. Owns loading and persisting
-/// `CaptureSettings` and notifies an observer when the grace window changes so
-/// the running capture engine can apply it live. Kept separate from the view so
-/// it is unit testable with a temporary settings file.
+/// `CaptureSettings` and notifies observers when the grace window or the
+/// watch-on-launch toggle changes, so the running capture engine can react
+/// without a relaunch. Kept separate from the view so it is unit testable with a
+/// temporary settings file.
 @MainActor
 @Observable
 final class CaptureSettingsModel {
@@ -14,6 +15,10 @@ final class CaptureSettingsModel {
     /// Called when the grace window changes, so the capture engine can update the
     /// live session coordinator without a relaunch. The app wires this on launch.
     @ObservationIgnored var onGraceWindowChange: ((TimeInterval) -> Void)?
+
+    /// Called when the watch-on-launch toggle changes, so the app can start or
+    /// stop watching live. The app wires this on launch.
+    @ObservationIgnored var onStartWatchingChange: ((Bool) -> Void)?
 
     init(settingsURL: URL? = try? CaptureSettings.defaultURL()) {
         self.settingsURL = settingsURL
@@ -26,7 +31,12 @@ final class CaptureSettingsModel {
 
     var startWatchingOnLaunch: Bool {
         get { settings.startWatchingOnLaunch }
-        set { settings.startWatchingOnLaunch = newValue; persist() }
+        set {
+            guard newValue != settings.startWatchingOnLaunch else { return }
+            settings.startWatchingOnLaunch = newValue
+            persist()
+            onStartWatchingChange?(newValue)
+        }
     }
 
     var graceWindowSeconds: Int {

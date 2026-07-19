@@ -3,9 +3,9 @@ import Foundation
 /// The primary navigation surfaces of the app.
 ///
 /// This enum is the single source of truth for the surface set. The
-/// `app-shell` spec requires exactly these three, in this order.
+/// `app-shell` spec requires exactly these two, in this order. Capture status is
+/// no longer a surface: it lives in the always-visible sidebar indicator.
 enum Surface: String, CaseIterable, Identifiable, Hashable {
-    case record
     case notes
     case settings
 
@@ -13,7 +13,6 @@ enum Surface: String, CaseIterable, Identifiable, Hashable {
 
     var title: String {
         switch self {
-        case .record: "Record"
         case .notes: "Notes"
         case .settings: "Settings"
         }
@@ -21,7 +20,6 @@ enum Surface: String, CaseIterable, Identifiable, Hashable {
 
     var systemImage: String {
         switch self {
-        case .record: "record.circle"
         case .notes: "note.text"
         case .settings: "gearshape"
         }

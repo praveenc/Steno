@@ -3,11 +3,11 @@ import Observation
 
 /// Owns the capture and summarization lifecycle for the whole app, above the
 /// individual surfaces, so watching and summarize-on-end keep running no matter
-/// which tab is showing.
+/// which surface is showing.
 ///
-/// The Record surface reads and drives `engine`; the app wires the engine's
+/// The status indicator reads and drives `engine`; the app wires the engine's
 /// saved-transcript signal to the summarizer here, once, rather than in a view
-/// that unmounts when the user switches tabs.
+/// that unmounts when the user switches surfaces.
 @MainActor
 @Observable
 final class AppModel {
@@ -30,21 +30,34 @@ final class AppModel {
         self.capture = capture
     }
 
-    /// One-time launch wiring: check permission, prepare notifications, apply the
-    /// configured grace window, keep it applied on later changes, and start
-    /// watching when configured and permitted. Idempotent.
+    /// One-time launch wiring: prepare notifications, apply the configured grace
+    /// window, keep it applied on later changes, start or stop watching when the
+    /// launch toggle changes, and resume watching now. Idempotent.
     func start() {
         guard !didStart else { return }
         didStart = true
-        engine.refreshPermission()
         engine.prepareNotifications()
         engine.setGraceWindow(TimeInterval(capture.graceWindowSeconds))
         capture.onGraceWindowChange = { [weak engine] seconds in
             engine?.setGraceWindow(seconds)
         }
-        if capture.startWatchingOnLaunch {
-            engine.startPolling()
+        capture.onStartWatchingChange = { [weak self] enabled in
+            guard let self else { return }
+            if enabled { self.refreshAndResume() } else { self.engine.stopPolling() }
         }
+        refreshAndResume()
+    }
+
+    /// Re-check permission and resume watching if it should be running but is
+    /// not: permitted, configured to watch, and not already polling. Called on
+    /// launch and whenever the app becomes active, so a late Accessibility grant
+    /// starts watching without a relaunch.
+    func refreshAndResume() {
+        engine.refreshPermission()
+        guard capture.startWatchingOnLaunch else { return }
+        guard engine.phase != .needsPermission else { return }
+        guard !engine.isPolling else { return }
+        engine.startPolling()
     }
 
     /// Note the active session so a later summarize request has its context.

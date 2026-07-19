@@ -8,6 +8,15 @@ private func captureTempDir() -> URL {
         .appendingPathComponent("StenoCaptureTests-\(UUID().uuidString)", isDirectory: true)
 }
 
+/// An authorizer whose trust can flip between checks, for late-grant tests.
+final class ToggleAuthorizer: AccessibilityAuthorizing, @unchecked Sendable {
+    var trusted: Bool
+    init(trusted: Bool) { self.trusted = trusted }
+    var isTrusted: Bool { trusted }
+    func requestPrompt() {}
+    func openSettings() {}
+}
+
 @Suite("Capture settings")
 struct CaptureSettingsTests {
     @Test("Clamps the grace window into the allowed range")
@@ -108,6 +117,54 @@ struct AppModelTests {
         model.start()
         model.start()
         defer { engine.stopPolling() }
+        #expect(engine.isPolling == true)
+    }
+
+    @Test("A late permission grant resumes watching")
+    func resumesWatchingAfterLateGrant() {
+        let auth = ToggleAuthorizer(trusted: false)
+        let engine = CaptureEngine(
+            source: NullMeetingSource(),
+            store: TranscriptStore(directory: captureTempDir()),
+            authorizer: auth
+        )
+        let capture = CaptureSettingsModel(settingsURL: nil)   // watch on launch
+        let model = AppModel(engine: engine, summarizer: .makeDefault(), capture: capture)
+        model.start()
+        defer { engine.stopPolling() }
+        #expect(engine.isPolling == false)
+        #expect(engine.phase == .needsPermission)
+
+        auth.trusted = true
+        model.refreshAndResume()
+        #expect(engine.isPolling == true)
+        #expect(engine.phase == .idle)
+    }
+
+    @Test("Turning off start-on-launch stops watching")
+    func togglingOffStopsWatching() {
+        let engine = makeEngine(trusted: true)
+        let capture = CaptureSettingsModel(settingsURL: nil)
+        let model = AppModel(engine: engine, summarizer: .makeDefault(), capture: capture)
+        model.start()
+        defer { engine.stopPolling() }
+        #expect(engine.isPolling == true)
+
+        capture.startWatchingOnLaunch = false
+        #expect(engine.isPolling == false)
+    }
+
+    @Test("Turning on start-on-launch resumes watching")
+    func togglingOnResumesWatching() {
+        let engine = makeEngine(trusted: true)
+        let capture = CaptureSettingsModel(settingsURL: nil)
+        capture.startWatchingOnLaunch = false
+        let model = AppModel(engine: engine, summarizer: .makeDefault(), capture: capture)
+        model.start()
+        defer { engine.stopPolling() }
+        #expect(engine.isPolling == false)
+
+        capture.startWatchingOnLaunch = true
         #expect(engine.isPolling == true)
     }
 }

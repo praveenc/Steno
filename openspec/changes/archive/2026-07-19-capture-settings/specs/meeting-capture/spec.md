@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: Automatic capture on launch
-Steno SHALL begin watching for meetings automatically when it launches, without requiring the user to start capture manually, provided Accessibility permission is granted. Watching SHALL persist for the running app regardless of which surface is shown and SHALL NOT stop when the user navigates away from the Record surface. When Accessibility permission is not granted at launch, Steno SHALL remain in the needs-permission state and SHALL NOT start capturing. A setting SHALL let the user disable automatic watching on launch; it SHALL default to enabled.
+Steno SHALL begin watching for meetings automatically when it launches, without requiring the user to start capture manually, provided Accessibility permission is granted. Watching SHALL persist for the running app regardless of which surface is shown. When Accessibility permission is not granted at launch, Steno SHALL remain in the needs-permission state and SHALL NOT start capturing. A setting SHALL let the user disable automatic watching on launch; it SHALL default to enabled.
 
 #### Scenario: Watching starts on launch
 - **WHEN** Steno launches with Accessibility permission granted and automatic watching enabled
@@ -13,7 +13,7 @@ Steno SHALL begin watching for meetings automatically when it launches, without 
 
 #### Scenario: Automatic watching disabled
 - **WHEN** Steno launches with automatic watching disabled
-- **THEN** Steno does not start watching on launch and the manual start control remains available
+- **THEN** Steno does not start watching on launch
 
 #### Scenario: Watching survives surface changes
 - **WHEN** watching is active and the user switches to the Notes or Settings surface

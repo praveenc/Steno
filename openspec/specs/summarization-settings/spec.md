@@ -22,7 +22,7 @@ The Settings surface SHALL let the user remove a Keychain-stored key, after whic
 - **THEN** the Keychain item is deleted and the settings key reference reverts to the default environment variable
 
 ### Requirement: Active key source visibility
-The Settings surface SHALL show which key source is active (Keychain, a named environment variable, or none) without displaying the secret value.
+The Settings surface SHALL show which key source is active (Keychain, a named environment variable, an AWS profile, the local kiro-cli login, or none) without displaying any secret value.
 
 #### Scenario: Shows the Keychain as the source
 - **WHEN** a key is stored in the Keychain
@@ -32,12 +32,16 @@ The Settings surface SHALL show which key source is active (Keychain, a named en
 - **WHEN** no Keychain key is stored and the configured environment variable holds a token
 - **THEN** Settings indicates the key comes from that named environment variable and shows no secret value
 
+#### Scenario: Shows the kiro-cli local login as the source
+- **WHEN** the local kiro-cli provider is selected
+- **THEN** Settings indicates authentication comes from the local kiro-cli login and shows no secret value
+
 #### Scenario: Shows not configured
 - **WHEN** neither a Keychain key nor the environment variable provides a token
 - **THEN** Settings indicates no key is configured
 
 ### Requirement: Summarization controls
-The Settings surface SHALL let the user enable or disable summarization and enable or disable automatic summarization on session end, persisting both to the settings file.
+The Settings surface SHALL let the user choose how summaries are produced through a single control offering three modes: off (never summarize), manual (summarize only on demand from the Notes tab), and automatic (summarize every meeting when it ends). The choice SHALL persist to the settings file as the underlying enablement and automatic-on-end values.
 
 #### Scenario: Toggling enablement persists
 - **WHEN** the user toggles summarization off and the settings are reloaded
@@ -47,12 +51,24 @@ The Settings surface SHALL let the user enable or disable summarization and enab
 - **WHEN** the user toggles automatic summarization on session end off and the settings are reloaded
 - **THEN** automatic summarization on session end is recorded as disabled
 
+#### Scenario: Off mode disables summarization
+- **WHEN** the user selects the off mode and the settings are reloaded
+- **THEN** summarization is recorded as disabled
+
+#### Scenario: Manual mode summarizes on demand only
+- **WHEN** the user selects the manual mode and the settings are reloaded
+- **THEN** summarization is recorded as enabled and automatic summarization on session end is recorded as disabled
+
+#### Scenario: Automatic mode summarizes on session end
+- **WHEN** the user selects the automatic mode and the settings are reloaded
+- **THEN** summarization is recorded as enabled and automatic summarization on session end is recorded as enabled
+
 ### Requirement: Read-only provider configuration display
-The Settings surface SHALL display the active provider family, endpoint, model, and reasoning effort as read-only values, so the user can see how summaries will be produced while richer editing remains deferred to onboarding-setup.
+The Settings surface SHALL display the active endpoint, model, and reasoning effort as read-only values, so the user can see how summaries will be produced while richer editing remains deferred to onboarding-setup.
 
 #### Scenario: Displays the active provider configuration
 - **WHEN** the user opens Settings
-- **THEN** the active provider family, endpoint, model, and reasoning effort are shown as read-only values
+- **THEN** the active endpoint, model, and reasoning effort are shown as read-only values
 
 ### Requirement: Keychain secret store write and delete
 Steno SHALL provide a Keychain-backed secret store that can write, read, and delete a generic-password item, so the app can manage the provider key without external tools.
@@ -66,14 +82,32 @@ Steno SHALL provide a Keychain-backed secret store that can write, read, and del
 - **THEN** no value is returned
 
 ### Requirement: Active provider display name
-The Settings surface SHALL show a friendly name for the active provider, derived
-from the configured endpoint, so the user can see which provider will be used.
+The Settings surface SHALL show a friendly name for the active provider, derived from the provider family for the local kiro-cli provider and otherwise from the configured endpoint, so the user can see which provider will be used.
 
 #### Scenario: Bedrock endpoint reads as Amazon Bedrock
-- **WHEN** the configured endpoint is the Bedrock Mantle endpoint
+- **WHEN** the configured endpoint is the Bedrock endpoint
 - **THEN** Settings shows the provider as Amazon Bedrock
 
 #### Scenario: Provider name follows the endpoint
 - **WHEN** the configured endpoint host changes to another known provider
 - **THEN** Settings shows that provider's name
+
+#### Scenario: kiro-cli provider reads as Kiro CLI
+- **WHEN** the local kiro-cli provider is selected
+- **THEN** Settings shows the provider as Kiro CLI (local login)
+
+### Requirement: Provider selection
+The Settings surface SHALL let the user select the summarization provider between Amazon Bedrock (signed with SigV4) and the local kiro-cli login, with Amazon Bedrock as the default. Selecting the kiro-cli provider SHALL require no key or credential entry. The selection SHALL persist to the settings file and take effect on the next summarization.
+
+#### Scenario: Amazon Bedrock is the default provider
+- **WHEN** the user has never changed the provider
+- **THEN** Settings shows Amazon Bedrock (SigV4) as the active provider
+
+#### Scenario: Selecting kiro-cli requires no key
+- **WHEN** the user selects the local kiro-cli provider
+- **THEN** the selection persists and Settings requires no key entry for it
+
+#### Scenario: Selecting Bedrock restores the SigV4 default
+- **WHEN** the user selects Amazon Bedrock after having selected kiro-cli
+- **THEN** the settings return to the SigV4 Bedrock runtime provider and its default endpoint and model
 

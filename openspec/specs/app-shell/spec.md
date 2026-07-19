@@ -8,10 +8,10 @@ Steno SHALL launch as a single-process macOS application that presents one main 
 
 #### Scenario: Cold launch shows the main window
 - **WHEN** the user launches Steno for the first time
-- **THEN** a single main window appears with the Record surface selected by default
+- **THEN** a single main window appears with the Notes surface selected by default
 
 ### Requirement: Primary navigation surfaces
-The app SHALL present exactly three navigable surfaces (Record, Notes, and Settings) from the main window, and the user SHALL be able to switch between them.
+The app SHALL present exactly two navigable surfaces (Notes and Settings) from the main window, and the user SHALL be able to switch between them.
 
 #### Scenario: Navigate to the Notes surface
 - **WHEN** the user selects Notes from the navigation sidebar
@@ -25,6 +25,6 @@ The app SHALL present exactly three navigable surfaces (Record, Notes, and Setti
 Each surface SHALL render an identifiable, labeled placeholder until its own feature change replaces it, so that the shell is verifiable before any feature logic exists.
 
 #### Scenario: Each surface shows its placeholder
-- **WHEN** the user views any of the three surfaces on a fresh build
+- **WHEN** the user views any surface on a fresh build
 - **THEN** that surface displays a placeholder labeled with the surface name
 

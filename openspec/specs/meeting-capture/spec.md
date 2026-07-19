@@ -7,12 +7,12 @@ TBD - created by archiving change capture-meetings. Update Purpose after archive
 Steno SHALL require the macOS Accessibility permission before capturing, SHALL detect whether it is currently granted, and SHALL guide the user to grant it when it is not. Capture SHALL NOT start until the permission is granted.
 
 #### Scenario: Permission not yet granted
-- **WHEN** the user opens the Record surface and Accessibility permission is not granted
-- **THEN** Steno shows an explanation and a control that opens the macOS Accessibility settings pane, and capture does not start
+- **WHEN** Accessibility permission is not granted
+- **THEN** the capture status indicator shows a grant affordance that opens the macOS Accessibility settings pane, and capture does not start
 
 #### Scenario: Permission granted
 - **WHEN** Accessibility permission is granted
-- **THEN** Steno enables capture and the Record surface presents its capture controls
+- **THEN** Steno enables capture and begins watching automatically
 
 ### Requirement: Supported platform detection
 Steno SHALL detect an active meeting in Zoom, Cisco WebEx, or Slack by inspecting the running applications and their Accessibility trees, and SHALL identify which platform the active meeting belongs to.
@@ -73,14 +73,67 @@ Each capture session SHALL be written to a single plain-text file in a dedicated
 - **WHEN** the session is active and new transcript text is captured
 - **THEN** Steno appends that text to the session's single file in the order it was captured
 
-### Requirement: Record surface capture status
-The Record surface SHALL show the current Accessibility permission state, whether capture is idle or active, the active meeting's title and platform, the elapsed capture time, and a control to stop capture manually.
+### Requirement: Automatic capture on launch
+Steno SHALL begin watching for meetings automatically when it launches, without requiring the user to start capture manually, provided Accessibility permission is granted. Watching SHALL persist for the running app regardless of which surface is shown. When Accessibility permission is not granted at launch, Steno SHALL remain in the needs-permission state and SHALL NOT start capturing. A setting SHALL let the user disable automatic watching on launch; it SHALL default to enabled.
 
-#### Scenario: Capture active
+#### Scenario: Watching starts on launch
+- **WHEN** Steno launches with Accessibility permission granted and automatic watching enabled
+- **THEN** Steno begins watching for meetings without the user starting capture manually
+
+#### Scenario: Permission not granted at launch
+- **WHEN** Steno launches and Accessibility permission is not granted
+- **THEN** Steno stays in the needs-permission state and does not start watching
+
+#### Scenario: Automatic watching disabled
+- **WHEN** Steno launches with automatic watching disabled
+- **THEN** Steno does not start watching on launch
+
+#### Scenario: Watching survives surface changes
+- **WHEN** watching is active and the user switches to the Notes or Settings surface
+- **THEN** Steno keeps watching and continues to capture and summarize meetings
+
+### Requirement: Configurable grace window
+The leave and rejoin grace window SHALL default to 60 seconds and SHALL be configurable by the user from Settings within a bounded range of 30 to 180 seconds. A change to the grace window SHALL apply to the running capture without requiring a relaunch and SHALL persist across launches.
+
+#### Scenario: Default grace window
+- **WHEN** Steno runs without a stored grace window preference
+- **THEN** it uses a 60 second leave and rejoin grace window
+
+#### Scenario: User changes the grace window
+- **WHEN** the user sets a new grace window value in Settings
+- **THEN** the running capture uses the new value and the value persists to the next launch
+
+#### Scenario: Grace window stays in range
+- **WHEN** a stored or entered grace window value falls outside 30 to 180 seconds
+- **THEN** Steno clamps it into that range
+
+### Requirement: Automatic watching and resume
+Steno SHALL watch for meetings without a manual start control. When Accessibility permission is granted and automatic watching is enabled, Steno SHALL be watching. When permission is not granted at launch, Steno SHALL resume watching automatically once permission transitions to granted, without a relaunch and without a manual action. Enabling the automatic-watching setting while the app is running SHALL start watching, and disabling it SHALL stop watching.
+
+#### Scenario: Permission granted after launch
+- **WHEN** Steno launched without Accessibility permission and the user later grants it
+- **THEN** Steno resumes watching automatically without the user starting capture manually
+
+#### Scenario: Enabling watching while running
+- **WHEN** automatic watching is off and the user turns it on in Settings
+- **THEN** Steno starts watching immediately, provided permission is granted
+
+#### Scenario: Disabling watching while running
+- **WHEN** watching is active and the user turns automatic watching off in Settings
+- **THEN** Steno stops watching
+
+### Requirement: Persistent capture status indicator
+Steno SHALL present a capture status indicator that is visible from every surface, pinned to the sidebar. The indicator SHALL show whether Steno is watching, recording, or needs Accessibility permission. While recording it SHALL show the active meeting's title and a running elapsed time. The indicator SHALL open a detail view exposing the platform, captured line count, the last saved transcript with Summarize and Reveal actions, and, when permission is missing, a control that opens the macOS Accessibility settings pane. The indicator SHALL NOT offer a manual start or stop control.
+
+#### Scenario: Recording in progress
 - **WHEN** a capture session is active
-- **THEN** the Record surface shows the meeting title, the platform, a running elapsed timer, and a Stop control
+- **THEN** the indicator shows a recording state with the meeting title and a running elapsed time, and its detail view shows the platform and captured line count
 
-#### Scenario: User stops capture
-- **WHEN** the user activates the Stop control during an active session
-- **THEN** Steno ends the session and the Record surface returns to its idle state
+#### Scenario: Watching with no active meeting
+- **WHEN** Steno is watching and no meeting is active
+- **THEN** the indicator shows a watching state
+
+#### Scenario: Permission missing
+- **WHEN** Accessibility permission is not granted
+- **THEN** the indicator shows a needs-permission state whose detail view offers a control that opens the macOS Accessibility settings pane
 

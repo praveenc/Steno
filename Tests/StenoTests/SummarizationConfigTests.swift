@@ -4,12 +4,12 @@ import Testing
 
 @Suite("Summarization settings")
 struct SummarizationSettingsTests {
-    @Test("Defaults are Bedrock Mantle in us-west-2 with the Claude Sonnet profile")
+    @Test("Defaults are Bedrock Mantle in us-west-2 with the Claude Sonnet profile on the Anthropic Messages API")
     func defaults() {
         let d = SummarizationSettings.defaults
         #expect(d.enabled)
-        #expect(d.providerFamily == .openAICompatible)
-        #expect(d.endpointBaseURL.absoluteString == "https://bedrock-mantle.us-west-2.api.aws/v1")
+        #expect(d.providerFamily == .anthropicMessages)
+        #expect(d.endpointBaseURL.absoluteString == "https://bedrock-mantle.us-west-2.api.aws/anthropic/v1")
         #expect(d.model == "global.anthropic.claude-sonnet-4-6")
         #expect(d.reasoningEffort == .high)
         #expect(d.authScheme == .bearer)
@@ -50,6 +50,70 @@ struct SummarizationSettingsTests {
         // Everything else falls back to defaults.
         #expect(loaded.reasoningEffort == .high)
         #expect(loaded.endpointBaseURL == SummarizationSettings.defaults.endpointBaseURL)
+    }
+    @Test("normalized rewrites a Claude-on-OpenAI-path Mantle config to the Anthropic Messages API")
+    func normalizeRewritesClaudeOnOpenAIPath() {
+        var s = SummarizationSettings.defaults
+        s.providerFamily = .openAICompatible
+        s.endpointBaseURL = URL(string: "https://bedrock-mantle.us-west-2.api.aws/v1")!
+        s.model = "global.anthropic.claude-sonnet-4-6"
+        s.authScheme = .bearer
+        let n = s.normalized()
+        #expect(n.providerFamily == .anthropicMessages)
+        #expect(n.endpointBaseURL.absoluteString == "https://bedrock-mantle.us-west-2.api.aws/anthropic/v1")
+        #expect(n.authScheme == .bearer)
+        // Untouched fields survive.
+        #expect(n.model == "global.anthropic.claude-sonnet-4-6")
+        #expect(n.enabled == s.enabled)
+    }
+
+    @Test("normalized leaves an OpenAI gpt-oss Mantle config unchanged")
+    func normalizeLeavesOpenAIAlone() {
+        var s = SummarizationSettings.defaults
+        s.providerFamily = .openAICompatible
+        s.endpointBaseURL = URL(string: "https://bedrock-mantle.us-west-2.api.aws/v1")!
+        s.model = "openai.gpt-oss-120b"
+        let n = s.normalized()
+        #expect(n.providerFamily == .openAICompatible)
+        #expect(n.endpointBaseURL.absoluteString == "https://bedrock-mantle.us-west-2.api.aws/v1")
+        #expect(n.model == "openai.gpt-oss-120b")
+    }
+
+    @Test("normalized leaves a non-Mantle Claude endpoint unchanged")
+    func normalizeLeavesNonMantleAlone() {
+        var s = SummarizationSettings.defaults
+        s.providerFamily = .openAICompatible
+        s.endpointBaseURL = URL(string: "https://api.anthropic.com/v1")!
+        s.model = "claude-3-5-sonnet"
+        let n = s.normalized()
+        #expect(n.providerFamily == .openAICompatible)
+        #expect(n.endpointBaseURL.absoluteString == "https://api.anthropic.com/v1")
+    }
+
+    @Test("load self-heals an older Claude-on-OpenAI-path settings file")
+    func loadMigratesOldFile() throws {
+        let dir = summTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let url = dir.appendingPathComponent("old.json")
+        let oldShape = """
+        {
+          "enabled": true,
+          "providerFamily": "openAICompatible",
+          "endpointBaseURL": "https://bedrock-mantle.us-west-2.api.aws/v1",
+          "model": "global.anthropic.claude-sonnet-4-6",
+          "reasoningEffort": "high",
+          "authScheme": "bearer",
+          "keyReference": { "environment": { "name": "AWS_BEARER_TOKEN_BEDROCK" } },
+          "automaticOnEnd": true,
+          "minimumTranscriptCharacters": 200
+        }
+        """
+        try Data(oldShape.utf8).write(to: url)
+        let loaded = SummarizationSettings.load(from: url)
+        #expect(loaded.providerFamily == .anthropicMessages)
+        #expect(loaded.endpointBaseURL.absoluteString == "https://bedrock-mantle.us-west-2.api.aws/anthropic/v1")
+        #expect(loaded.model == "global.anthropic.claude-sonnet-4-6")
     }
 }
 

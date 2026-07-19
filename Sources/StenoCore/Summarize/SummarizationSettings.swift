@@ -42,13 +42,15 @@ struct SummarizationSettings: Codable, Sendable, Equatable {
         self.summariesDirectoryPath = summariesDirectoryPath
     }
 
-    /// AWS Bedrock Mantle in us-west-2, Claude Sonnet, high reasoning, auth via
-    /// the Bedrock API key environment variable, automatic on session end.
+    /// AWS Bedrock Mantle in us-west-2, Claude Sonnet via the Anthropic Messages
+    /// API, high reasoning, auth via the Bedrock API key environment variable,
+    /// automatic on session end. Claude models must use the Anthropic Messages
+    /// path (.../anthropic/v1/messages), not the OpenAI Responses path.
     static var defaults: SummarizationSettings {
         SummarizationSettings(
             enabled: true,
-            providerFamily: .openAICompatible,
-            endpointBaseURL: URL(string: "https://bedrock-mantle.us-west-2.api.aws/v1")!,
+            providerFamily: .anthropicMessages,
+            endpointBaseURL: URL(string: "https://bedrock-mantle.us-west-2.api.aws/anthropic/v1")!,
             model: "global.anthropic.claude-sonnet-4-6",
             reasoningEffort: .high,
             authScheme: .bearer,
@@ -82,6 +84,30 @@ struct SummarizationSettings: Codable, Sendable, Equatable {
         summariesDirectoryPath = try? c.decode(String.self, forKey: .summariesDirectoryPath)
     }
 
+    /// Self-heal a settings file that routes an Anthropic (Claude) model through
+    /// the OpenAI-compatible path on Bedrock Mantle. That combination never works:
+    /// Claude on Mantle only answers on the Anthropic Messages path
+    /// (.../anthropic/v1/messages). Rewrite it to the Anthropic Messages family
+    /// and the /anthropic/v1 base so an older on-disk file starts working with no
+    /// manual step. Any other configuration (OpenAI or gpt-oss models, non-Mantle
+    /// endpoints) is left untouched.
+    func normalized() -> SummarizationSettings {
+        var s = self
+        let host = s.endpointBaseURL.host?.lowercased() ?? ""
+        let isMantle = host.contains("bedrock-mantle")
+        let m = s.model.lowercased()
+        let isAnthropicModel = m.contains("anthropic") || m.contains("claude")
+        if isMantle, isAnthropicModel, s.providerFamily == .openAICompatible {
+            s.providerFamily = .anthropicMessages
+            s.authScheme = .bearer
+            if var comps = URLComponents(url: s.endpointBaseURL, resolvingAgainstBaseURL: false) {
+                comps.path = "/anthropic/v1"
+                if let u = comps.url { s.endpointBaseURL = u }
+            }
+        }
+        return s
+    }
+
     /// Default settings file location.
     static func defaultURL(fileManager: FileManager = .default) throws -> URL {
         let base = try fileManager.url(
@@ -99,7 +125,10 @@ struct SummarizationSettings: Codable, Sendable, Equatable {
     /// unreadable. Never throws for a missing file: defaults are the contract.
     static func load(from url: URL, fileManager: FileManager = .default) -> SummarizationSettings {
         guard let data = try? Data(contentsOf: url) else { return .defaults }
-        return (try? JSONDecoder().decode(SummarizationSettings.self, from: data)) ?? .defaults
+        guard let decoded = try? JSONDecoder().decode(SummarizationSettings.self, from: data) else {
+            return .defaults
+        }
+        return decoded.normalized()
     }
 
     func save(to url: URL, fileManager: FileManager = .default) throws {

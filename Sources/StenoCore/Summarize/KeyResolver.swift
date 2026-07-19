@@ -98,6 +98,11 @@ struct KeyResolver: Sendable {
             // sentinel so the coordinator guard passes; real credential
             // resolution (and any failure) happens later in the provider.
             return name.isEmpty ? "default" : name
+        case .kiroCLI:
+            // The kiro-cli provider needs no bearer token; kiro-cli owns auth.
+            // Return a fixed non-empty sentinel so the coordinator guard passes;
+            // the provider verifies kiro-cli presence and login at call time.
+            return "kiro-cli"
         }
     }
 

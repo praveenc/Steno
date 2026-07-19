@@ -15,27 +15,47 @@ struct SettingsView: View {
                     .disabled(!model.isEnabled)
             }
 
-            Section("Provider Key") {
-                keySourceRow
-                SecureField("Paste a provider key", text: $keyInput)
-                HStack {
-                    Button("Save Key") {
-                        model.saveKey(keyInput)
-                        keyInput = ""
-                    }
-                    .disabled(trimmedKeyInput.isEmpty)
-                    Button("Remove Key") { model.removeKey() }
-                        .disabled(model.keySource != .keychain)
+            Section("Provider") {
+                Picker("Backend", selection: providerBinding) {
+                    Text("Amazon Bedrock (SigV4)").tag(ProviderFamily.bedrockRuntimeSigV4)
+                    Text("Kiro CLI (local login)").tag(ProviderFamily.kiroCLI)
                 }
-                Text("The key is stored in your macOS Keychain, never in a settings file.")
+                Text(providerHint)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
+            }
+
+            Section("Provider Key") {
+                keySourceRow
+                if model.selectedProvider == .kiroCLI {
+                    Text("Kiro CLI signs in on its own. No key is needed here. If summaries fail, run kiro-cli login in a terminal.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                } else {
+                    SecureField("Paste a provider key", text: $keyInput)
+                    HStack {
+                        Button("Save Key") {
+                            model.saveKey(keyInput)
+                            keyInput = ""
+                        }
+                        .disabled(trimmedKeyInput.isEmpty)
+                        Button("Remove Key") { model.removeKey() }
+                            .disabled(model.keySource != .keychain)
+                    }
+                    Text("The key is stored in your macOS Keychain, never in a settings file.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
             }
 
             Section("Active Provider") {
                 LabeledContent("Provider", value: model.providerDisplayName)
                 LabeledContent("Family", value: model.settings.providerFamily.displayName)
-                LabeledContent("Endpoint", value: model.settings.endpointBaseURL.absoluteString)
+                if model.selectedProvider == .kiroCLI {
+                    LabeledContent("Endpoint", value: "Local kiro-cli tool")
+                } else {
+                    LabeledContent("Endpoint", value: model.settings.endpointBaseURL.absoluteString)
+                }
                 LabeledContent("Model", value: model.settings.model)
                 LabeledContent("Reasoning", value: model.settings.reasoningEffort.displayName)
             }
@@ -46,6 +66,24 @@ struct SettingsView: View {
 
     private var trimmedKeyInput: String {
         keyInput.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// Binds the picker to the model's two-option provider selection. Setting a
+    /// value switches the whole provider configuration and persists it.
+    private var providerBinding: Binding<ProviderFamily> {
+        Binding(
+            get: { model.selectedProvider },
+            set: { model.selectProvider($0) }
+        )
+    }
+
+    private var providerHint: String {
+        switch model.selectedProvider {
+        case .kiroCLI:
+            return "Uses your local kiro-cli login. No key is stored."
+        default:
+            return "Signs Bedrock requests with AWS SigV4 from your AWS profile."
+        }
     }
 
     /// One line describing where the active key comes from, without the secret.
@@ -61,6 +99,9 @@ struct SettingsView: View {
         case .awsProfile(let name):
             Label("Using AWS profile \(name)", systemImage: "person.badge.key")
                 .foregroundStyle(.secondary)
+        case .kiroCLI:
+            Label("Using local kiro-cli login", systemImage: "terminal")
+                .foregroundStyle(.secondary)
         case .none:
             Label("No key configured", systemImage: "key")
                 .foregroundStyle(.orange)
@@ -74,6 +115,7 @@ private extension ProviderFamily {
         case .openAICompatible: "OpenAI-compatible"
         case .anthropicMessages: "Anthropic Messages"
         case .bedrockRuntimeSigV4: "Amazon Bedrock (SigV4)"
+        case .kiroCLI: "Kiro CLI (local login)"
         }
     }
 }

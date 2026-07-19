@@ -1,0 +1,235 @@
+import Foundation
+import Testing
+@testable import StenoCore
+
+/// Captures the executable and arguments handed to the fake subprocess, so a
+/// test can assert on the exact kiro-cli invocation.
+private final class ArgsBox: @unchecked Sendable {
+    var executable = ""
+    var arguments: [String] = []
+}
+
+/// The local kiro-cli provider, its subprocess wiring, and the supporting key
+/// reference and normalization behavior. The real subprocess is never run: a
+/// fake runProcess and an injected executable check stand in.
+@Suite("Kiro CLI provider")
+struct KiroCLIProviderTests {
+
+    private func request(transcript: String = "Alice: hello. Bob: hi there.") -> SummarizationRequest {
+        SummarizationRequest(
+            transcript: transcript,
+            title: "Weekly sync",
+            platform: "Zoom",
+            date: Date(timeIntervalSince1970: 1_700_000_000)
+        )
+    }
+
+    @Test("runs kiro-cli non-interactively and decodes the summary")
+    func runsAndDecodes() async throws {
+        let box = ArgsBox()
+        let provider = KiroCLIProvider(
+            model: "claude-sonnet-4.6",
+            binaryPath: "/opt/kiro-cli",
+            isExecutable: { _ in true },
+            runProcess: { exe, args in
+                box.executable = exe
+                box.arguments = args
+                return Data(sampleSummaryJSON.utf8)
+            }
+        )
+
+        let summary = try await provider.summarize(request(transcript: "MARKER-TRANSCRIPT-XYZ"))
+
+        #expect(summary.title == "Weekly sync")
+        #expect(summary.participants == ["Alice", "Bob"])
+        #expect(box.executable == "/opt/kiro-cli")
+        #expect(box.arguments.contains("chat"))
+        #expect(box.arguments.contains("--no-interactive"))
+        #expect(box.arguments.contains("--trust-all-tools"))
+        #expect(box.arguments.contains("--model"))
+        #expect(box.arguments.contains("claude-sonnet-4.6"))
+        // No agent or MCP flags, because Steno has no MCP surface.
+        #expect(!box.arguments.contains("--agent"))
+        #expect(!box.arguments.contains("--require-mcp-startup"))
+        // The prompt is the last argument and carries the transcript.
+        #expect(box.arguments.last?.contains("MARKER-TRANSCRIPT-XYZ") == true)
+    }
+
+    @Test("a blank model falls back to the default alias")
+    func blankModelFallsBack() async throws {
+        let box = ArgsBox()
+        let provider = KiroCLIProvider(
+            model: "   ",
+            binaryPath: "/opt/kiro-cli",
+            isExecutable: { _ in true },
+            runProcess: { exe, args in
+                box.executable = exe
+                box.arguments = args
+                return Data(sampleSummaryJSON.utf8)
+            }
+        )
+        _ = try await provider.summarize(request())
+        #expect(box.arguments.contains(KiroCLIProvider.defaultModel))
+    }
+
+    @Test("a missing binary reports not configured")
+    func missingBinaryNotConfigured() async {
+        let provider = KiroCLIProvider(
+            model: "claude-sonnet-4.6",
+            binaryPath: "/no/such/kiro-cli",
+            isExecutable: { _ in false },
+            runProcess: { _, _ in Data() }
+        )
+        do {
+            _ = try await provider.summarize(request())
+            Issue.record("expected a notConfigured error")
+        } catch let error as SummarizationError {
+            guard case .notConfigured(let message) = error else {
+                Issue.record("expected notConfigured, got \(error)")
+                return
+            }
+            #expect(message.contains("kiro-cli"))
+        } catch {
+            Issue.record("expected SummarizationError, got \(error)")
+        }
+    }
+
+    @Test("a nonzero exit surfaces no access without leaking the prompt")
+    func nonzeroExitNoAccess() async {
+        struct ProcessFailure: Error { let detail = "boom" }
+        let provider = KiroCLIProvider(
+            model: "claude-sonnet-4.6",
+            binaryPath: "/opt/kiro-cli",
+            isExecutable: { _ in true },
+            runProcess: { _, _ in throw ProcessFailure() }
+        )
+        do {
+            _ = try await provider.summarize(request(transcript: "SECRET-TRANSCRIPT-CONTENT"))
+            Issue.record("expected a noAccess error")
+        } catch let error as SummarizationError {
+            guard case .noAccess(let message) = error else {
+                Issue.record("expected noAccess, got \(error)")
+                return
+            }
+            #expect(message.contains("kiro-cli login"))
+            #expect(!message.contains("SECRET-TRANSCRIPT-CONTENT"))
+        } catch {
+            Issue.record("expected SummarizationError, got \(error)")
+        }
+    }
+
+    @Test("a SummarizationError from the subprocess passes through unchanged")
+    func subprocessSummarizationErrorPassesThrough() async {
+        let provider = KiroCLIProvider(
+            model: "claude-sonnet-4.6",
+            binaryPath: "/opt/kiro-cli",
+            isExecutable: { _ in true },
+            runProcess: { _, _ in throw SummarizationError.noAccess("kiro-cli exited 1: not signed in") }
+        )
+        do {
+            _ = try await provider.summarize(request())
+            Issue.record("expected a noAccess error")
+        } catch let error as SummarizationError {
+            #expect(error == .noAccess("kiro-cli exited 1: not signed in"))
+        } catch {
+            Issue.record("expected SummarizationError, got \(error)")
+        }
+    }
+
+    @Test("terminal control sequences are stripped before decoding")
+    func stripsAnsiBeforeDecoding() async throws {
+        let wrapped = "\u{1B}[32m\u{1B}[1m" + sampleSummaryJSON + "\u{1B}[0m\r\n"
+        let provider = KiroCLIProvider(
+            model: "claude-sonnet-4.6",
+            binaryPath: "/opt/kiro-cli",
+            isExecutable: { _ in true },
+            runProcess: { _, _ in Data(wrapped.utf8) }
+        )
+        let summary = try await provider.summarize(request())
+        #expect(summary.title == "Weekly sync")
+    }
+
+    @Test("stripTerminalControl removes escape sequences and carriage returns")
+    func stripTerminalControlUnit() {
+        let input = "\u{1B}[1mhello\u{1B}[0m\rworld\u{1B}[38;5;42m!"
+        #expect(KiroCLIProvider.stripTerminalControl(input) == "helloworld!")
+    }
+
+    @Test("the kiro-cli key reference resolves to a non-empty sentinel")
+    func keyReferenceResolvesToSentinel() {
+        let resolver = KeyResolver(environment: [:], secrets: FakeSecrets())
+        let token = resolver.resolve(.kiroCLI)
+        #expect(token == "kiro-cli")
+    }
+
+    @Test("normalized leaves a kiro-cli configuration untouched")
+    func normalizedLeavesKiroCLI() {
+        let settings = SummarizationSettings(
+            enabled: true,
+            providerFamily: .kiroCLI,
+            endpointBaseURL: URL(string: "https://bedrock-runtime.us-west-2.amazonaws.com")!,
+            model: "claude-sonnet-4.6",
+            reasoningEffort: .high,
+            authScheme: .bearer,
+            keyReference: .kiroCLI,
+            automaticOnEnd: true,
+            minimumTranscriptCharacters: 200
+        )
+        let normalized = settings.normalized()
+        #expect(normalized.providerFamily == .kiroCLI)
+        #expect(normalized.keyReference == .kiroCLI)
+        #expect(normalized.endpointBaseURL == settings.endpointBaseURL)
+    }
+}
+
+/// Settings model behavior for selecting the kiro-cli provider.
+@MainActor
+@Suite("Kiro CLI provider selection")
+struct KiroCLIProviderSelectionTests {
+
+    private func makeModel(url: URL) -> SummarizationSettingsModel {
+        SummarizationSettingsModel(settingsURL: url, secrets: FakeSecrets(), environment: [:])
+    }
+
+    @Test("selecting kiro-cli persists the choice and needs no key")
+    func selectKiroCLIPersists() throws {
+        let dir = summTempDir()
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let url = dir.appendingPathComponent("settings.json")
+
+        let model = makeModel(url: url)
+        model.selectProvider(.kiroCLI)
+
+        #expect(model.selectedProvider == .kiroCLI)
+        #expect(model.settings.providerFamily == .kiroCLI)
+        #expect(model.settings.keyReference == .kiroCLI)
+        #expect(model.settings.model == KiroCLIProvider.defaultModel)
+        #expect(model.providerDisplayName == "Kiro CLI (local login)")
+        #expect(model.keySource == .kiroCLI)
+
+        // Reload from disk: the choice survives, unchanged by normalization.
+        let reloaded = makeModel(url: url)
+        #expect(reloaded.settings.providerFamily == .kiroCLI)
+        #expect(reloaded.settings.keyReference == .kiroCLI)
+    }
+
+    @Test("selecting Bedrock restores the SigV4 default")
+    func selectBedrockRestoresDefault() throws {
+        let dir = summTempDir()
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let url = dir.appendingPathComponent("settings.json")
+
+        let model = makeModel(url: url)
+        model.selectProvider(.kiroCLI)
+        model.selectProvider(.bedrockRuntimeSigV4)
+
+        #expect(model.selectedProvider == .bedrockRuntimeSigV4)
+        #expect(model.settings.providerFamily == .bedrockRuntimeSigV4)
+        if case .awsProfile = model.settings.keyReference {
+            // Restored to the profile-based default.
+        } else {
+            Issue.record("expected an awsProfile key reference, got \(model.settings.keyReference)")
+        }
+        #expect(model.settings.endpointBaseURL == SummarizationSettings.defaults.endpointBaseURL)
+    }
+}

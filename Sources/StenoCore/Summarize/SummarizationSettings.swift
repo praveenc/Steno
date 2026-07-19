@@ -96,6 +96,9 @@ struct SummarizationSettings: Codable, Sendable, Equatable {
     /// endpoints) is left untouched.
     func normalized() -> SummarizationSettings {
         var s = self
+        // The kiro-cli provider owns its own auth and uses a kiro-cli model alias,
+        // not a Bedrock model id. Never rewrite it toward the SigV4 path.
+        if s.providerFamily == .kiroCLI { return s }
         let host = s.endpointBaseURL.host?.lowercased() ?? ""
         let isBedrockHost = host.contains("bedrock")
         let m = s.model.lowercased()

@@ -187,6 +187,11 @@ final class SummarizationCoordinator {
                 transport: transport,
                 credentials: AWSCredentialResolver(profile: token)
             )
+        case .kiroCLI:
+            // `token` is the non-secret sentinel from KeyResolver and is ignored:
+            // kiro-cli owns its own login. The binary is resolved and its
+            // presence and sign-in are verified inside the provider at call time.
+            return KiroCLIProvider(model: settings.model)
         }
     }
 

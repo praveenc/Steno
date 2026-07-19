@@ -21,6 +21,7 @@ final class SummarizationSettingsModel {
         case keychain
         case environment(String)
         case awsProfile(String)
+        case kiroCLI
         case none
     }
 
@@ -91,11 +92,43 @@ final class SummarizationSettingsModel {
         persist()
     }
 
+    // MARK: - Provider selection
+
+    /// Switch the summarization provider between the two supported backends and
+    /// persist the choice. Amazon Bedrock signs requests with SigV4 using an AWS
+    /// profile; the local kiro-cli provider delegates to the kiro-cli tool and
+    /// needs no key. Any other configured family maps to the Bedrock default.
+    func selectProvider(_ family: ProviderFamily) {
+        let d = SummarizationSettings.defaults
+        switch family {
+        case .kiroCLI:
+            settings.providerFamily = .kiroCLI
+            settings.keyReference = .kiroCLI
+            settings.model = KiroCLIProvider.defaultModel
+            settings.endpointBaseURL = URL(string: "https://kiro-cli.local")!
+        default:
+            settings.providerFamily = .bedrockRuntimeSigV4
+            settings.keyReference = d.keyReference
+            settings.model = d.model
+            settings.endpointBaseURL = d.endpointBaseURL
+            settings.reasoningEffort = d.reasoningEffort
+        }
+        persist()
+    }
+
+    /// The active provider as one of the two selectable options. Any other family
+    /// (an OpenAI or Anthropic config set outside the picker) reads as Bedrock so
+    /// the picker always shows a valid selection.
+    var selectedProvider: ProviderFamily {
+        settings.providerFamily == .kiroCLI ? .kiroCLI : .bedrockRuntimeSigV4
+    }
+
     // MARK: - Derived
 
     /// A friendly name for the active provider, derived from the endpoint host.
     /// The default is Amazon Bedrock through the runtime endpoint (SigV4).
     var providerDisplayName: String {
+        if settings.providerFamily == .kiroCLI { return "Kiro CLI (local login)" }
         let host = settings.endpointBaseURL.host?.lowercased() ?? ""
         if host.contains("bedrock") { return "Amazon Bedrock" }
         if host.contains("anthropic") { return "Anthropic" }
@@ -121,6 +154,8 @@ final class SummarizationSettingsModel {
             return .none
         case .awsProfile(let name):
             return .awsProfile(name.isEmpty ? "default" : name)
+        case .kiroCLI:
+            return .kiroCLI
         }
     }
 

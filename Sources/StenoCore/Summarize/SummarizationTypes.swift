@@ -26,6 +26,9 @@ enum ProviderFamily: String, Codable, Sendable, CaseIterable {
     /// Amazon Bedrock runtime InvokeModel, signed with AWS SigV4. The default:
     /// no long-lived key, credentials resolved from an AWS profile at call time.
     case bedrockRuntimeSigV4
+    /// The local kiro-cli command-line tool. It owns authentication (a Builder ID
+    /// or internal login) and model access, so Steno stores no key for it.
+    case kiroCLI
 }
 
 /// Where the bearer token is read from. The secret itself is never stored here
@@ -37,6 +40,9 @@ enum KeyReference: Codable, Sendable, Equatable {
     /// SigV4 provider. Not a bearer token: it points at where credentials are
     /// resolved, and an empty name means the default profile.
     case awsProfile(String)
+    /// A non-secret sentinel for the local kiro-cli provider, which needs no
+    /// stored credential: kiro-cli owns its own login.
+    case kiroCLI
 }
 
 /// Errors surfaced by the summarization path. The coordinator catches all of

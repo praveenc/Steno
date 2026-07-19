@@ -1,0 +1,95 @@
+import Foundation
+
+/// How hard the model should think. Mapped per provider: the OpenAI Responses
+/// shape carries it as `reasoning.effort`; the Anthropic Messages shape maps it
+/// differently (a thinking budget), which is a documented follow-up.
+enum ReasoningEffort: String, Codable, Sendable, CaseIterable {
+    case low
+    case medium
+    case high
+}
+
+/// The HTTP authentication style a provider uses.
+///
+/// Bearer covers Bedrock Mantle, OpenAI, OpenRouter, and most OpenAI-compatible
+/// endpoints. The Anthropic direct API uses an `x-api-key` header instead.
+enum AuthScheme: String, Codable, Sendable {
+    case bearer
+    case anthropicApiKey
+}
+
+/// Which provider implementation to use. The endpoint and model are separate
+/// configuration, so one family value covers many concrete endpoints.
+enum ProviderFamily: String, Codable, Sendable, CaseIterable {
+    case openAICompatible
+    case anthropicMessages
+}
+
+/// Where the bearer token is read from. The secret itself is never stored here
+/// or in the settings file: this is only a pointer to where it lives.
+enum KeyReference: Codable, Sendable, Equatable {
+    case environment(String)
+    case keychain(service: String, account: String)
+}
+
+/// Errors surfaced by the summarization path. The coordinator catches all of
+/// them, records a status, and never lets any reach capture.
+enum SummarizationError: Error, Equatable, Sendable {
+    case notConfigured(String)
+    case noAccess(String)
+    case network(String)
+    case decode(String)
+}
+
+/// The content and context handed to a provider to summarize one meeting.
+struct SummarizationRequest: Sendable {
+    var transcript: String
+    var title: String
+    var platform: String
+    var date: Date
+    var duration: TimeInterval?
+
+    init(
+        transcript: String,
+        title: String,
+        platform: String,
+        date: Date,
+        duration: TimeInterval? = nil
+    ) {
+        self.transcript = transcript
+        self.title = title
+        self.platform = platform
+        self.date = date
+        self.duration = duration
+    }
+}
+
+/// Lightweight meeting context, derived from a capture session at session end or
+/// parsed from a transcript filename during backfill. The model still infers
+/// participants and its own title from the transcript; this only seeds context.
+struct MeetingContext: Sendable, Equatable {
+    var title: String
+    var platform: String
+    var date: Date
+    var duration: TimeInterval?
+
+    init(title: String, platform: String, date: Date, duration: TimeInterval? = nil) {
+        self.title = title
+        self.platform = platform
+        self.date = date
+        self.duration = duration
+    }
+
+    /// Best-effort context from a transcript file name and its modification date.
+    static func fromTranscript(_ url: URL, fileManager: FileManager = .default) -> MeetingContext {
+        let parsed = TranscriptFileName.parse(url.lastPathComponent)
+        let id = parsed?.meetingId ?? ""
+        let title = (id.isEmpty || id == "unknown") ? "Untitled meeting" : id
+        let mtime = (try? fileManager.attributesOfItem(atPath: url.path)[.modificationDate] as? Date) ?? nil
+        return MeetingContext(
+            title: title,
+            platform: parsed?.platform ?? "Meeting",
+            date: parsed?.start ?? mtime ?? Date()
+        )
+    }
+}

@@ -3,8 +3,17 @@ import AppKit
 
 /// Record surface. Drives the capture engine and reflects its three phases:
 /// needs permission, idle (watching), and capturing.
+///
+/// Summarization is wired here, at the app layer: the capture engine stays free
+/// of any summarization dependency. When a session ends (the engine publishes a
+/// newly saved transcript), this hands the transcript to the coordinator; on
+/// appear it backfills transcripts that still lack a summary.
 struct RecordView: View {
     @State private var engine = CaptureEngine.makeDefault()
+    @State private var summarizer = SummarizationCoordinator.makeDefault()
+    /// Context for the in-progress session, captured while it is still active so
+    /// it is available when the save signal arrives.
+    @State private var pendingContext: MeetingContext?
 
     var body: some View {
         VStack {
@@ -25,6 +34,25 @@ struct RecordView: View {
             engine.prepareNotifications()
         }
         .onDisappear { engine.stopPolling() }
+        .onChange(of: engine.activeSession) { _, session in
+            if let session {
+                pendingContext = MeetingContext(
+                    title: session.title,
+                    platform: session.platform.displayName,
+                    date: session.startedAt
+                )
+            }
+        }
+        .onChange(of: engine.lastSavedURL) { _, url in
+            guard let url else { return }
+            summarizer.handleSessionEnd(
+                transcriptURL: url,
+                context: pendingContext ?? .fromTranscript(url)
+            )
+        }
+        .task {
+            await summarizer.backfill(transcriptsDirectory: engine.transcriptsDirectory)
+        }
     }
 
     // MARK: - Needs permission
@@ -81,6 +109,7 @@ struct RecordView: View {
 
             if let summary = engine.lastSavedSummary {
                 lastSaved(summary: summary)
+                summarizationStatus
             }
 
             if let error = engine.lastError {
@@ -91,7 +120,8 @@ struct RecordView: View {
         }
     }
 
-    /// A chip shown after a session ends, confirming the transcript was stored.
+    /// A chip shown after a session ends, confirming the transcript was stored,
+    /// with reveal and manual summarize actions.
     private func lastSaved(summary: String) -> some View {
         HStack(spacing: 10) {
             Image(systemName: "checkmark.circle.fill")
@@ -104,13 +134,51 @@ struct RecordView: View {
                     .foregroundStyle(.secondary)
             }
             Spacer(minLength: 12)
+            Button("Summarize") { summarizeLastTranscript() }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
             Button("Reveal") { revealLastTranscript() }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
         }
         .padding(12)
-        .frame(maxWidth: 420)
+        .frame(maxWidth: 460)
         .background(.quaternary, in: RoundedRectangle(cornerRadius: 10))
+    }
+
+    /// Compact summarization status: one line, no per-step notifications.
+    @ViewBuilder
+    private var summarizationStatus: some View {
+        switch summarizer.status {
+        case .idle:
+            EmptyView()
+        case .summarizing:
+            Label("Summarizing the meeting", systemImage: "sparkles")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        case .done(let url):
+            HStack(spacing: 8) {
+                Label("Summary ready", systemImage: "doc.text")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                Button("Open Summary") { reveal(url) }
+                    .buttonStyle(.link)
+                    .controlSize(.small)
+            }
+        case .failed(let reason):
+            Label("Summary failed: \(reason)", systemImage: "exclamationmark.triangle")
+                .font(.footnote)
+                .foregroundStyle(.orange)
+                .frame(maxWidth: 460)
+        case .skipped(let reason):
+            Label(reason, systemImage: "minus.circle")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        case .notConfigured:
+            Label("Add a provider key to enable summaries", systemImage: "key")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        }
     }
 
     // MARK: - Capturing
@@ -179,6 +247,20 @@ struct RecordView: View {
             NSWorkspace.shared.activateFileViewerSelecting([url])
         } else {
             revealTranscriptsFolder()
+        }
+    }
+
+    private func summarizeLastTranscript() {
+        guard let url = engine.lastSavedURL else { return }
+        summarizer.summarizeManually(
+            transcriptURL: url,
+            context: pendingContext ?? .fromTranscript(url)
+        )
+    }
+
+    private func reveal(_ url: URL) {
+        if FileManager.default.fileExists(atPath: url.path) {
+            NSWorkspace.shared.activateFileViewerSelecting([url])
         }
     }
 

@@ -1,0 +1,87 @@
+import Foundation
+@testable import StenoCore
+
+// MARK: - Fakes shared across the summarization test suites
+
+/// A transport that returns canned data and status, and records the last request
+/// so tests can assert on the URL, headers, and body without any network.
+final class FakeTransport: HTTPTransport, @unchecked Sendable {
+    let data: Data
+    let statusCode: Int
+    private(set) var lastRequest: URLRequest?
+
+    init(json: String, statusCode: Int = 200) {
+        self.data = Data(json.utf8)
+        self.statusCode = statusCode
+    }
+
+    func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        lastRequest = request
+        let http = HTTPURLResponse(
+            url: request.url!,
+            statusCode: statusCode,
+            httpVersion: nil,
+            headerFields: nil
+        )!
+        return (data, http)
+    }
+}
+
+/// A provider that returns a fixed result, for coordinator tests.
+struct StubProvider: SummarizationProvider {
+    let result: Result<MeetingSummary, SummarizationError>
+    func summarize(_ request: SummarizationRequest) async throws -> MeetingSummary {
+        try result.get()
+    }
+}
+
+/// Tracks the maximum number of concurrent summarize calls, to prove the
+/// single-flight guard serializes work.
+actor ConcurrencyTracker {
+    private(set) var current = 0
+    private(set) var maxObserved = 0
+    func enter() { current += 1; maxObserved = max(maxObserved, current) }
+    func leave() { current -= 1 }
+}
+
+/// A provider that yields and sleeps mid-call so overlapping submissions would
+/// interleave if not serialized.
+struct TrackingProvider: SummarizationProvider {
+    let tracker: ConcurrencyTracker
+    let summary: MeetingSummary
+    func summarize(_ request: SummarizationRequest) async throws -> MeetingSummary {
+        await tracker.enter()
+        await Task.yield()
+        try? await Task.sleep(nanoseconds: 2_000_000)
+        await tracker.leave()
+        return summary
+    }
+}
+
+/// An in-memory secret store keyed by "service|account".
+struct FakeSecrets: SecretStore {
+    let values: [String: String]
+    func value(service: String, account: String) -> String? {
+        values["\(service)|\(account)"]
+    }
+}
+
+/// A unique, empty temporary directory for one test's files.
+func summTempDir() -> URL {
+    URL(fileURLWithPath: NSTemporaryDirectory())
+        .appendingPathComponent("StenoSumm-\(UUID().uuidString)", isDirectory: true)
+}
+
+/// A sample MeetingSummary as JSON, as a model would emit it.
+let sampleSummaryJSON = """
+{
+  "title": "Weekly sync",
+  "overview": "Reviewed progress and agreed next steps.",
+  "participants": ["Alice", "Bob"],
+  "keyPoints": ["Launch on track"],
+  "decisions": ["Ship Friday"],
+  "actionItems": [{ "owner": "Alice", "task": "Send notes" }],
+  "followUps": ["Confirm window"],
+  "topics": null
+}
+"""

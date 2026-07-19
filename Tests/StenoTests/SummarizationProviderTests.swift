@@ -1,0 +1,169 @@
+import Foundation
+import Testing
+@testable import StenoCore
+
+private func request() -> SummarizationRequest {
+    SummarizationRequest(
+        transcript: "Alice: hello\nBob: hi",
+        title: "Weekly sync",
+        platform: "Zoom",
+        date: Date(timeIntervalSinceReferenceDate: 0)
+    )
+}
+
+@Suite("Summary JSON decoding")
+struct SummaryDecodingTests {
+    @Test("Plain JSON object decodes")
+    func plain() throws {
+        let s = try SummaryDecoding.decodeSummary(fromModelText: sampleSummaryJSON)
+        #expect(s.title == "Weekly sync")
+        #expect(s.participants == ["Alice", "Bob"])
+        #expect(s.actionItems.first?.owner == "Alice")
+    }
+
+    @Test("Fenced JSON is unwrapped and decoded")
+    func fenced() throws {
+        let fenced = "```json\n\(sampleSummaryJSON)\n```"
+        let s = try SummaryDecoding.decodeSummary(fromModelText: fenced)
+        #expect(s.title == "Weekly sync")
+    }
+
+    @Test("Prose-wrapped JSON is extracted")
+    func prose() throws {
+        let wrapped = "Here is your summary:\n\(sampleSummaryJSON)\nHope that helps."
+        let s = try SummaryDecoding.decodeSummary(fromModelText: wrapped)
+        #expect(s.decisions == ["Ship Friday"])
+    }
+
+    @Test("Missing sections default to empty (lenient decode)")
+    func lenient() throws {
+        let partial = "{ \"title\": \"Quick chat\", \"overview\": \"Nothing decided.\" }"
+        let s = try SummaryDecoding.decodeSummary(fromModelText: partial)
+        #expect(s.title == "Quick chat")
+        #expect(s.participants.isEmpty)
+        #expect(s.actionItems.isEmpty)
+        #expect(s.topics == nil)
+    }
+
+    @Test("Text with no JSON object throws a decode error")
+    func noObject() {
+        #expect(throws: SummarizationError.self) {
+            _ = try SummaryDecoding.decodeSummary(fromModelText: "no json here")
+        }
+    }
+}
+
+@Suite("OpenAI-compatible provider")
+struct OpenAICompatibleProviderTests {
+    private func envelope(_ modelText: String) -> String {
+        let escaped = modelText
+            .replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "\"", with: "\\\"")
+            .replacingOccurrences(of: "\n", with: "\\n")
+        return "{ \"output\": [ { \"content\": [ { \"text\": \"\(escaped)\" } ] } ] }"
+    }
+
+    @Test("Builds a Responses request and decodes a summary")
+    func happyPath() async throws {
+        let transport = FakeTransport(json: envelope(sampleSummaryJSON))
+        let provider = OpenAICompatibleProvider(
+            baseURL: URL(string: "https://bedrock-mantle.us-west-2.api.aws/v1")!,
+            model: "global.anthropic.claude-sonnet-4-6",
+            reasoningEffort: .high,
+            token: "test-token",
+            transport: transport
+        )
+        let summary = try await provider.summarize(request())
+        #expect(summary.title == "Weekly sync")
+
+        let req = try #require(transport.lastRequest)
+        #expect(req.url?.absoluteString.hasSuffix("/responses") == true)
+        #expect(req.httpMethod == "POST")
+        #expect(req.value(forHTTPHeaderField: "Authorization") == "Bearer test-token")
+        let body = String(data: req.httpBody ?? Data(), encoding: .utf8) ?? ""
+        #expect(body.contains("global.anthropic.claude-sonnet-4-6"))
+        #expect(body.contains("\"effort\":\"high\""))
+    }
+
+    @Test("Prefers the output_text convenience field when present")
+    func convenience() async throws {
+        let escaped = sampleSummaryJSON
+            .replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "\"", with: "\\\"")
+            .replacingOccurrences(of: "\n", with: "\\n")
+        let json = "{ \"output_text\": \"\(escaped)\", \"output\": [] }"
+        let transport = FakeTransport(json: json)
+        let provider = OpenAICompatibleProvider(
+            baseURL: URL(string: "https://api.openai.com/v1")!,
+            model: "gpt-x",
+            reasoningEffort: .medium,
+            token: "k",
+            transport: transport
+        )
+        let summary = try await provider.summarize(request())
+        #expect(summary.title == "Weekly sync")
+    }
+
+    @Test("Non-2xx status maps to a noAccess error")
+    func httpError() async {
+        let transport = FakeTransport(json: "{}", statusCode: 403)
+        let provider = OpenAICompatibleProvider(
+            baseURL: URL(string: "https://api.openai.com/v1")!,
+            model: "m",
+            reasoningEffort: .low,
+            token: "k",
+            transport: transport
+        )
+        await #expect(throws: SummarizationError.self) {
+            _ = try await provider.summarize(request())
+        }
+    }
+}
+
+@Suite("Anthropic Messages provider")
+struct AnthropicMessagesProviderTests {
+    private func envelope(_ modelText: String) -> String {
+        let escaped = modelText
+            .replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "\"", with: "\\\"")
+            .replacingOccurrences(of: "\n", with: "\\n")
+        return "{ \"content\": [ { \"type\": \"text\", \"text\": \"\(escaped)\" } ] }"
+    }
+
+    @Test("Builds a Messages request with bearer auth and decodes a summary")
+    func bearer() async throws {
+        let transport = FakeTransport(json: envelope(sampleSummaryJSON))
+        let provider = AnthropicMessagesProvider(
+            baseURL: URL(string: "https://bedrock-mantle.us-west-2.api.aws/v1")!,
+            model: "global.anthropic.claude-sonnet-4-6",
+            token: "test-token",
+            authScheme: .bearer,
+            transport: transport
+        )
+        let summary = try await provider.summarize(request())
+        #expect(summary.title == "Weekly sync")
+
+        let req = try #require(transport.lastRequest)
+        #expect(req.url?.absoluteString.hasSuffix("/messages") == true)
+        #expect(req.value(forHTTPHeaderField: "Authorization") == "Bearer test-token")
+        #expect(req.value(forHTTPHeaderField: "anthropic-version") == "2023-06-01")
+        let body = String(data: req.httpBody ?? Data(), encoding: .utf8) ?? ""
+        #expect(body.contains("\"max_tokens\""))
+    }
+
+    @Test("Uses the x-api-key header for the Anthropic direct scheme")
+    func apiKey() async throws {
+        let transport = FakeTransport(json: envelope(sampleSummaryJSON))
+        let provider = AnthropicMessagesProvider(
+            baseURL: URL(string: "https://api.anthropic.com/v1")!,
+            model: "claude",
+            token: "sk-ant",
+            authScheme: .anthropicApiKey,
+            transport: transport
+        )
+        _ = try await provider.summarize(request())
+        let req = try #require(transport.lastRequest)
+        #expect(req.value(forHTTPHeaderField: "x-api-key") == "sk-ant")
+        #expect(req.value(forHTTPHeaderField: "Authorization") == nil)
+    }
+}

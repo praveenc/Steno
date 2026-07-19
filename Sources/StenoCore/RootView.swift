@@ -9,7 +9,8 @@ import SwiftUI
 /// summarizer here, at the always-mounted shell, rather than in a surface view
 /// that unmounts when the user switches surfaces. The capture lifecycle triggers
 /// (launch start and resume on activation) live in the always-mounted status
-/// indicator.
+/// indicator. On a fresh install the guided setup flow is presented as a sheet
+/// over the window; the window (with Notes selected) still opens behind it.
 public struct RootView: View {
     @State private var selection: Surface? = .notes
     @State private var model = AppModel()
@@ -38,13 +39,30 @@ public struct RootView: View {
             model.handleTranscriptSaved(url)
         }
         .task { await model.backfill() }
+        .sheet(isPresented: onboardingPresented) {
+            OnboardingView(model: model)
+        }
+    }
+
+    /// Drives the setup sheet from the onboarding model. Extracted so the shell
+    /// stays declarative and the presentation state has one owner.
+    private var onboardingPresented: Binding<Bool> {
+        Binding(
+            get: { model.onboarding.isPresented },
+            set: { model.onboarding.isPresented = $0 }
+        )
     }
 
     @ViewBuilder
     private func detail(for surface: Surface) -> some View {
         switch surface {
         case .notes: NotesView()
-        case .settings: SettingsView(capture: model.capture)
+        case .settings:
+            SettingsView(
+                summarization: model.summarization,
+                capture: model.capture,
+                onRunSetupAgain: { model.runSetupAgain() }
+            )
         }
     }
 }

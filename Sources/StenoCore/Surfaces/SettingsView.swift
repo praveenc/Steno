@@ -1,11 +1,14 @@
 import SwiftUI
 
-/// Settings surface. Configures summarization: the provider key (stored in the
-/// Keychain), the enablement toggles, and a read-only view of the active
-/// provider. Richer provider editing is deferred to onboarding-setup.
+/// Settings surface. Configures capture and summarization: the summarization
+/// mode, the provider, and the provider key (stored in the Keychain), plus a
+/// read-only view of the active provider, and a control to reopen the guided
+/// setup. Summarization state is shared with the setup flow through the injected
+/// `SummarizationSettingsModel`, so there is one source of truth.
 struct SettingsView: View {
-    @State private var model = SummarizationSettingsModel()
+    @Bindable var summarization: SummarizationSettingsModel
     @Bindable var capture: CaptureSettingsModel
+    let onRunSetupAgain: () -> Void
     @State private var keyInput: String = ""
 
     var body: some View {
@@ -28,7 +31,7 @@ struct SettingsView: View {
             }
 
             Section("Summarization") {
-                Picker("Summaries", selection: $model.mode) {
+                Picker("Summaries", selection: $summarization.mode) {
                     ForEach(SummarizationSettingsModel.SummarizationMode.allCases) { mode in
                         Text(mode.displayName).tag(mode)
                     }
@@ -51,7 +54,7 @@ struct SettingsView: View {
 
             Section("Provider Key") {
                 keySourceRow
-                if model.selectedProvider == .kiroCLI {
+                if summarization.selectedProvider == .kiroCLI {
                     Text("Kiro CLI signs in on its own. No key is needed here. If summaries fail, run kiro-cli login in a terminal.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
@@ -59,12 +62,12 @@ struct SettingsView: View {
                     SecureField("Paste a provider key", text: $keyInput)
                     HStack {
                         Button("Save Key") {
-                            model.saveKey(keyInput)
+                            summarization.saveKey(keyInput)
                             keyInput = ""
                         }
                         .disabled(trimmedKeyInput.isEmpty)
-                        Button("Remove Key") { model.removeKey() }
-                            .disabled(model.keySource != .keychain)
+                        Button("Remove Key") { summarization.removeKey() }
+                            .disabled(summarization.keySource != .keychain)
                     }
                     Text("The key is stored in your macOS Keychain, never in a settings file.")
                         .font(.footnote)
@@ -73,15 +76,22 @@ struct SettingsView: View {
             }
 
             Section("Active Provider") {
-                LabeledContent("Provider", value: model.providerDisplayName)
-                LabeledContent("Family", value: model.settings.providerFamily.displayName)
-                if model.selectedProvider == .kiroCLI {
+                LabeledContent("Provider", value: summarization.providerDisplayName)
+                LabeledContent("Family", value: summarization.settings.providerFamily.displayName)
+                if summarization.selectedProvider == .kiroCLI {
                     LabeledContent("Endpoint", value: "Local kiro-cli tool")
                 } else {
-                    LabeledContent("Endpoint", value: model.settings.endpointBaseURL.absoluteString)
+                    LabeledContent("Endpoint", value: summarization.settings.endpointBaseURL.absoluteString)
                 }
-                LabeledContent("Model", value: model.settings.model)
-                LabeledContent("Reasoning", value: model.settings.reasoningEffort.displayName)
+                LabeledContent("Model", value: summarization.settings.model)
+                LabeledContent("Reasoning", value: summarization.settings.reasoningEffort.displayName)
+            }
+
+            Section("Setup") {
+                Button("Run setup again") { onRunSetupAgain() }
+                Text("Reopen the guided setup to re-check Accessibility access or change your provider. Your existing settings are kept.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
@@ -96,13 +106,13 @@ struct SettingsView: View {
     /// value switches the whole provider configuration and persists it.
     private var providerBinding: Binding<ProviderFamily> {
         Binding(
-            get: { model.selectedProvider },
-            set: { model.selectProvider($0) }
+            get: { summarization.selectedProvider },
+            set: { summarization.selectProvider($0) }
         )
     }
 
     private var summaryModeHint: String {
-        switch model.mode {
+        switch summarization.mode {
         case .off:
             return "Steno does not summarize meetings. Choose Manual or Automatic to create summaries."
         case .manual:
@@ -113,7 +123,7 @@ struct SettingsView: View {
     }
 
     private var providerHint: String {
-        switch model.selectedProvider {
+        switch summarization.selectedProvider {
         case .kiroCLI:
             return "Uses your local kiro-cli login. No key is stored."
         default:
@@ -124,7 +134,7 @@ struct SettingsView: View {
     /// One line describing where the active key comes from, without the secret.
     @ViewBuilder
     private var keySourceRow: some View {
-        switch model.keySource {
+        switch summarization.keySource {
         case .keychain:
             Label("Key stored in Keychain", systemImage: "key.fill")
                 .foregroundStyle(.green)

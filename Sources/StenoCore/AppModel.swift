@@ -7,13 +7,17 @@ import Observation
 ///
 /// The status indicator reads and drives `engine`; the app wires the engine's
 /// saved-transcript signal to the summarizer here, once, rather than in a view
-/// that unmounts when the user switches surfaces.
+/// that unmounts when the user switches surfaces. It also owns the shared
+/// summarization settings and the onboarding model, so Settings and the guided
+/// setup flow read and write one source of truth.
 @MainActor
 @Observable
 final class AppModel {
     let engine: CaptureEngine
     let summarizer: SummarizationCoordinator
     let capture: CaptureSettingsModel
+    let summarization: SummarizationSettingsModel
+    let onboarding: OnboardingModel
 
     /// Context for the in-progress session, captured while it is active so it is
     /// available when the saved-transcript signal arrives.
@@ -23,11 +27,15 @@ final class AppModel {
     init(
         engine: CaptureEngine = .makeDefault(),
         summarizer: SummarizationCoordinator = .makeDefault(),
-        capture: CaptureSettingsModel = CaptureSettingsModel()
+        capture: CaptureSettingsModel = CaptureSettingsModel(),
+        summarization: SummarizationSettingsModel = SummarizationSettingsModel(),
+        onboarding: OnboardingModel = OnboardingModel()
     ) {
         self.engine = engine
         self.summarizer = summarizer
         self.capture = capture
+        self.summarization = summarization
+        self.onboarding = onboarding
     }
 
     /// One-time launch wiring: prepare notifications, apply the configured grace
@@ -58,6 +66,14 @@ final class AppModel {
         guard engine.phase != .needsPermission else { return }
         guard !engine.isPolling else { return }
         engine.startPolling()
+    }
+
+    /// Reopen the guided setup flow and re-check the Accessibility grant, so a
+    /// permission dropped by a re-signed reinstall can be restored in-app without
+    /// editing settings by hand. Existing settings are left untouched.
+    func runSetupAgain() {
+        onboarding.presentAgain()
+        refreshAndResume()
     }
 
     /// Note the active session so a later summarize request has its context.

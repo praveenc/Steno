@@ -58,11 +58,19 @@ struct TrackingProvider: SummarizationProvider {
     }
 }
 
-/// An in-memory secret store keyed by "service|account".
-struct FakeSecrets: SecretStore {
-    let values: [String: String]
+/// An in-memory secret store keyed by "service|account", supporting read,
+/// write, and delete so settings tests never touch the real Keychain.
+final class FakeSecrets: SecretStore, @unchecked Sendable {
+    private var storage: [String: String]
+    init(values: [String: String] = [:]) { self.storage = values }
     func value(service: String, account: String) -> String? {
-        values["\(service)|\(account)"]
+        storage["\(service)|\(account)"]
+    }
+    func set(_ value: String, service: String, account: String) throws {
+        storage["\(service)|\(account)"] = value
+    }
+    func remove(service: String, account: String) throws {
+        storage["\(service)|\(account)"] = nil
     }
 }
 

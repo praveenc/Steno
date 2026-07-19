@@ -1,9 +1,17 @@
 import Foundation
 import Security
 
-/// Reads a secret out of the macOS Keychain. Abstracted so tests inject a fake.
+/// Reads and writes a secret in the macOS Keychain. Abstracted so tests inject a
+/// fake and never touch the real Keychain.
 protocol SecretStore: Sendable {
     func value(service: String, account: String) -> String?
+    func set(_ value: String, service: String, account: String) throws
+    func remove(service: String, account: String) throws
+}
+
+/// A Keychain operation that returned a non-success status.
+enum KeychainError: Error, Equatable {
+    case unexpectedStatus(OSStatus)
 }
 
 /// Real Keychain-backed secret store (generic password items).
@@ -24,6 +32,45 @@ struct KeychainSecretStore: SecretStore {
             return nil
         }
         return string
+    }
+
+    /// Store or replace the secret for this service and account. Updates the
+    /// existing item when present, otherwise adds a new one.
+    func set(_ value: String, service: String, account: String) throws {
+        let data = Data(value.utf8)
+        let identity: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account
+        ]
+        let updateStatus = SecItemUpdate(
+            identity as CFDictionary,
+            [kSecValueData as String: data] as CFDictionary
+        )
+        if updateStatus == errSecSuccess { return }
+        guard updateStatus == errSecItemNotFound else {
+            throw KeychainError.unexpectedStatus(updateStatus)
+        }
+        var addQuery = identity
+        addQuery[kSecValueData as String] = data
+        let addStatus = SecItemAdd(addQuery as CFDictionary, nil)
+        guard addStatus == errSecSuccess else {
+            throw KeychainError.unexpectedStatus(addStatus)
+        }
+    }
+
+    /// Delete the secret for this service and account. A missing item is not an
+    /// error: the desired end state (no item) already holds.
+    func remove(service: String, account: String) throws {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account
+        ]
+        let status = SecItemDelete(query as CFDictionary)
+        guard status == errSecSuccess || status == errSecItemNotFound else {
+            throw KeychainError.unexpectedStatus(status)
+        }
     }
 }
 

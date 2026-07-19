@@ -25,6 +25,24 @@ final class SummarizationSettingsModel {
         case none
     }
 
+    /// How summaries are produced, as one user-facing choice that maps onto the
+    /// two persisted booleans (enablement and automatic-on-end).
+    enum SummarizationMode: String, CaseIterable, Identifiable, Sendable {
+        case off
+        case manual
+        case automatic
+
+        var id: String { rawValue }
+
+        var displayName: String {
+            switch self {
+            case .off: "Off"
+            case .manual: "Manual"
+            case .automatic: "Automatic"
+            }
+        }
+    }
+
     private(set) var settings: SummarizationSettings
     private let settingsURL: URL?
     private let secrets: SecretStore
@@ -55,6 +73,28 @@ final class SummarizationSettingsModel {
     var isAutomaticOnEnd: Bool {
         get { settings.automaticOnEnd }
         set { settings.automaticOnEnd = newValue; persist() }
+    }
+
+    /// The summarization mode, derived from and written back to the two booleans:
+    /// off when disabled, else automatic when running on session end, else manual.
+    var mode: SummarizationMode {
+        get {
+            guard settings.enabled else { return .off }
+            return settings.automaticOnEnd ? .automatic : .manual
+        }
+        set {
+            switch newValue {
+            case .off:
+                settings.enabled = false
+            case .manual:
+                settings.enabled = true
+                settings.automaticOnEnd = false
+            case .automatic:
+                settings.enabled = true
+                settings.automaticOnEnd = true
+            }
+            persist()
+        }
     }
 
     // MARK: - Key management

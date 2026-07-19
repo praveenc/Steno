@@ -116,6 +116,27 @@ struct SummarizationSettingsModelTests {
         #expect(reloaded.automaticOnEnd == false)
     }
 
+    @Test("summarization mode maps to enablement and automatic-on-end and persists")
+    func summarizationModePersists() {
+        let (model, url, _) = makeModel()
+
+        model.mode = .off
+        #expect(model.mode == .off)
+        #expect(SummarizationSettings.load(from: url).enabled == false)
+
+        model.mode = .manual
+        #expect(model.mode == .manual)
+        var reloaded = SummarizationSettings.load(from: url)
+        #expect(reloaded.enabled == true)
+        #expect(reloaded.automaticOnEnd == false)
+
+        model.mode = .automatic
+        #expect(model.mode == .automatic)
+        reloaded = SummarizationSettings.load(from: url)
+        #expect(reloaded.enabled == true)
+        #expect(reloaded.automaticOnEnd == true)
+    }
+
     @Test("provider display name is Amazon Bedrock for the default runtime endpoint")
     func providerNameBedrock() {
         let (model, _, _) = makeModel()

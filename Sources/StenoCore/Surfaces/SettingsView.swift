@@ -28,9 +28,15 @@ struct SettingsView: View {
             }
 
             Section("Summarization") {
-                Toggle("Summarize meetings", isOn: $model.isEnabled)
-                Toggle("Summarize automatically when a meeting ends", isOn: $model.isAutomaticOnEnd)
-                    .disabled(!model.isEnabled)
+                Picker("Summaries", selection: $model.mode) {
+                    ForEach(SummarizationSettingsModel.SummarizationMode.allCases) { mode in
+                        Text(mode.displayName).tag(mode)
+                    }
+                }
+                .pickerStyle(.segmented)
+                Text(summaryModeHint)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
             }
 
             Section("Provider") {
@@ -93,6 +99,17 @@ struct SettingsView: View {
             get: { model.selectedProvider },
             set: { model.selectProvider($0) }
         )
+    }
+
+    private var summaryModeHint: String {
+        switch model.mode {
+        case .off:
+            return "Steno does not summarize meetings. Choose Manual or Automatic to create summaries."
+        case .manual:
+            return "Summarize on demand from the Notes tab. Meetings are not summarized automatically."
+        case .automatic:
+            return "Every meeting is summarized automatically when it ends. You can also summarize from the Notes tab."
+        }
     }
 
     private var providerHint: String {

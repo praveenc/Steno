@@ -91,6 +91,19 @@ final class SummarizationCoordinator {
         draining = false
     }
 
+    // MARK: - Status queries
+
+    /// Whether a summary already exists for a transcript. Reads the same summary
+    /// store the pipeline writes to, so the browser and pipeline never disagree.
+    func hasSummary(forTranscript url: URL) -> Bool {
+        summaryStore.hasSummary(forTranscript: url)
+    }
+
+    /// The summary file URL for a transcript (whether or not it exists yet).
+    func summaryURL(forTranscript url: URL) -> URL {
+        summaryStore.summaryURL(forTranscript: url)
+    }
+
     // MARK: - Pipeline (best-effort)
 
     private func runPipeline(url: URL, context: MeetingContext) async {

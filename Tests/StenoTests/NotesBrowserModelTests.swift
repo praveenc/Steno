@@ -1,0 +1,106 @@
+import Foundation
+import Testing
+@testable import StenoCore
+
+@MainActor
+@Suite("Notes browser model")
+struct NotesBrowserModelTests {
+
+    /// A coordinator wired to a temp summaries directory, no network needed for
+    /// the status and listing behavior under test.
+    private func makeCoordinator(summariesDir: URL) -> SummarizationCoordinator {
+        SummarizationCoordinator(
+            settingsProvider: { .defaults },
+            keyResolver: KeyResolver(environment: [:], secrets: FakeSecrets()),
+            transport: FakeTransport(json: sampleSummaryJSON),
+            summaryStore: SummaryStore(directory: summariesDir)
+        )
+    }
+
+    private func write(_ name: String, in dir: URL) throws -> URL {
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let url = dir.appendingPathComponent(name)
+        try "content".write(to: url, atomically: true, encoding: .utf8)
+        return url
+    }
+
+    @Test("refresh lists only transcripts and reports correct summary status")
+    func refreshListsAndStatus() throws {
+        let transcripts = summTempDir()
+        let summaries = summTempDir()
+        let zoom = try write("Zoom_standup-1_2026-07-18_09-00-00.txt", in: transcripts)
+        _ = try write("Slack_huddle-2_2026-07-17_15-30-00.txt", in: transcripts)
+        _ = try write("notes.md", in: transcripts) // not a transcript
+
+        let coordinator = makeCoordinator(summariesDir: summaries)
+        // Give the Zoom meeting a summary file at the coordinator's own path.
+        try FileManager.default.createDirectory(at: summaries, withIntermediateDirectories: true)
+        try "summary".write(to: coordinator.summaryURL(forTranscript: zoom), atomically: true, encoding: .utf8)
+
+        let model = NotesBrowserModel(transcriptsDirectory: transcripts, coordinator: coordinator)
+        model.refresh()
+
+        #expect(model.entries.count == 2) // the .md file is excluded
+        let zoomEntry = try #require(model.entries.first { $0.title == "standup-1" })
+        let slackEntry = try #require(model.entries.first { $0.title == "huddle-2" })
+        #expect(zoomEntry.hasSummary == true)
+        #expect(slackEntry.hasSummary == false)
+        #expect(zoomEntry.platform == "Zoom")
+    }
+
+    @Test("entries are sorted most recent first")
+    func sortedMostRecentFirst() throws {
+        let transcripts = summTempDir()
+        _ = try write("Zoom_older_2026-07-10_09-00-00.txt", in: transcripts)
+        _ = try write("Zoom_newer_2026-07-18_09-00-00.txt", in: transcripts)
+
+        let model = NotesBrowserModel(
+            transcriptsDirectory: transcripts,
+            coordinator: makeCoordinator(summariesDir: summTempDir())
+        )
+        model.refresh()
+
+        #expect(model.entries.count == 2)
+        #expect(model.entries[0].title == "newer")
+        #expect(model.entries[1].title == "older")
+    }
+
+    @Test("a transcript whose name does not parse still lists with a fallback")
+    func unparseableStillLists() throws {
+        let transcripts = summTempDir()
+        _ = try write("randomnotes.txt", in: transcripts)
+
+        let model = NotesBrowserModel(
+            transcriptsDirectory: transcripts,
+            coordinator: makeCoordinator(summariesDir: summTempDir())
+        )
+        model.refresh()
+
+        #expect(model.entries.count == 1)
+        #expect(model.entries[0].title == "Untitled meeting")
+    }
+
+    @Test("summaryURL resolves through the coordinator")
+    func summaryURLResolvesThroughCoordinator() throws {
+        let transcripts = summTempDir()
+        let summaries = summTempDir()
+        let zoom = try write("Zoom_x_2026-07-18_09-00-00.txt", in: transcripts)
+        let coordinator = makeCoordinator(summariesDir: summaries)
+        let model = NotesBrowserModel(transcriptsDirectory: transcripts, coordinator: coordinator)
+        model.refresh()
+
+        let entry = try #require(model.entries.first)
+        #expect(model.summaryURL(for: entry) == coordinator.summaryURL(forTranscript: zoom))
+        #expect(model.summaryURL(for: entry).lastPathComponent == "Zoom_x_2026-07-18_09-00-00.summary.md")
+    }
+
+    @Test("a missing transcripts directory yields an empty list")
+    func missingDirectoryEmpty() {
+        let model = NotesBrowserModel(
+            transcriptsDirectory: summTempDir().appendingPathComponent("does-not-exist"),
+            coordinator: makeCoordinator(summariesDir: summTempDir())
+        )
+        model.refresh()
+        #expect(model.entries.isEmpty)
+    }
+}

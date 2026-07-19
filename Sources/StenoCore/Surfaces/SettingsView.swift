@@ -5,10 +5,28 @@ import SwiftUI
 /// provider. Richer provider editing is deferred to onboarding-setup.
 struct SettingsView: View {
     @State private var model = SummarizationSettingsModel()
+    @Bindable var capture: CaptureSettingsModel
     @State private var keyInput: String = ""
 
     var body: some View {
         Form {
+            Section("Capture") {
+                Toggle("Start watching on launch", isOn: $capture.startWatchingOnLaunch)
+                Text("Steno begins watching for meetings as soon as it opens, so an active meeting is not missed.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                Stepper(
+                    value: $capture.graceWindowSeconds,
+                    in: CaptureSettings.minGraceSeconds...CaptureSettings.maxGraceSeconds,
+                    step: CaptureSettings.graceStepSeconds
+                ) {
+                    LabeledContent("Wait after a meeting ends", value: "\(capture.graceWindowSeconds)s")
+                }
+                Text("How long Steno keeps a session open after captions stop, so a quick reconnect stays in one transcript.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+
             Section("Summarization") {
                 Toggle("Summarize meetings", isOn: $model.isEnabled)
                 Toggle("Summarize automatically when a meeting ends", isOn: $model.isAutomaticOnEnd)

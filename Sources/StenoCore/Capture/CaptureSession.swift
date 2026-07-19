@@ -28,12 +28,12 @@ struct CaptureSession: Equatable, Sendable {
 /// - A different, non-empty meeting id ends the current session and starts a new
 ///   one. An empty id is always treated as a continuation, never a switch.
 struct SessionCoordinator {
-    let graceWindow: TimeInterval
+    var graceWindow: TimeInterval
 
     private(set) var current: CaptureSession?
     private var lastActive: Date?
 
-    init(graceWindow: TimeInterval = 90) {
+    init(graceWindow: TimeInterval = 60) {
         self.graceWindow = graceWindow
     }
 

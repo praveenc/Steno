@@ -1,19 +1,17 @@
 import SwiftUI
 import AppKit
 
-/// Record surface. Drives the capture engine and reflects its three phases:
-/// needs permission, idle (watching), and capturing.
+/// Record surface. Reflects the capture engine's three phases (needs permission,
+/// idle or watching, and capturing) and drives its controls.
 ///
-/// Summarization is wired here, at the app layer: the capture engine stays free
-/// of any summarization dependency. When a session ends (the engine publishes a
-/// newly saved transcript), this hands the transcript to the coordinator; on
-/// appear it backfills transcripts that still lack a summary.
+/// The engine and summarizer are owned by the app shell (`AppModel`) so capture
+/// keeps running when the user leaves this tab. This view reads that shared
+/// state and drives the engine; it does not create or stop the engine. The
+/// saved-transcript to summarize wiring lives in the shell, not here.
 struct RecordView: View {
-    @State private var engine = CaptureEngine.makeDefault()
-    @State private var summarizer = SummarizationCoordinator.makeDefault()
-    /// Context for the in-progress session, captured while it is still active so
-    /// it is available when the save signal arrives.
-    @State private var pendingContext: MeetingContext?
+    let model: AppModel
+
+    private var engine: CaptureEngine { model.engine }
 
     var body: some View {
         VStack {
@@ -29,30 +27,7 @@ struct RecordView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding(32)
         .navigationTitle(Surface.record.title)
-        .onAppear {
-            engine.refreshPermission()
-            engine.prepareNotifications()
-        }
-        .onDisappear { engine.stopPolling() }
-        .onChange(of: engine.activeSession) { _, session in
-            if let session {
-                pendingContext = MeetingContext(
-                    title: session.title,
-                    platform: session.platform.displayName,
-                    date: session.startedAt
-                )
-            }
-        }
-        .onChange(of: engine.lastSavedURL) { _, url in
-            guard let url else { return }
-            summarizer.handleSessionEnd(
-                transcriptURL: url,
-                context: pendingContext ?? .fromTranscript(url)
-            )
-        }
-        .task {
-            await summarizer.backfill(transcriptsDirectory: engine.transcriptsDirectory)
-        }
+        .onAppear { engine.refreshPermission() }
     }
 
     // MARK: - Needs permission
@@ -109,7 +84,7 @@ struct RecordView: View {
 
             if let summary = engine.lastSavedSummary {
                 lastSaved(summary: summary)
-                SummarizationStatusView(status: summarizer.status) { reveal($0) }
+                SummarizationStatusView(status: model.summarizer.status) { reveal($0) }
             }
 
             if let error = engine.lastError {
@@ -134,7 +109,7 @@ struct RecordView: View {
                     .foregroundStyle(.secondary)
             }
             Spacer(minLength: 12)
-            Button("Summarize") { summarizeLastTranscript() }
+            Button("Summarize") { model.summarizeLastTranscript() }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
             Button("Reveal") { revealLastTranscript() }
@@ -213,14 +188,6 @@ struct RecordView: View {
         } else {
             revealTranscriptsFolder()
         }
-    }
-
-    private func summarizeLastTranscript() {
-        guard let url = engine.lastSavedURL else { return }
-        summarizer.summarizeManually(
-            transcriptURL: url,
-            context: pendingContext ?? .fromTranscript(url)
-        )
     }
 
     private func reveal(_ url: URL) {

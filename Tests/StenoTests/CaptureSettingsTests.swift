@@ -1,0 +1,113 @@
+import Foundation
+import Testing
+@testable import StenoCore
+
+/// A unique, empty temporary directory for a single test.
+private func captureTempDir() -> URL {
+    URL(fileURLWithPath: NSTemporaryDirectory())
+        .appendingPathComponent("StenoCaptureTests-\(UUID().uuidString)", isDirectory: true)
+}
+
+@Suite("Capture settings")
+struct CaptureSettingsTests {
+    @Test("Clamps the grace window into the allowed range")
+    func clampsGrace() {
+        #expect(CaptureSettings(startWatchingOnLaunch: true, graceWindowSeconds: 5).graceWindowSeconds == 30)
+        #expect(CaptureSettings(startWatchingOnLaunch: true, graceWindowSeconds: 500).graceWindowSeconds == 180)
+        #expect(CaptureSettings(startWatchingOnLaunch: true, graceWindowSeconds: 75).graceWindowSeconds == 75)
+    }
+
+    @Test("Defaults are watch-on-launch with a 60 second grace window")
+    func defaults() {
+        #expect(CaptureSettings.defaults.startWatchingOnLaunch == true)
+        #expect(CaptureSettings.defaults.graceWindowSeconds == 60)
+    }
+
+    @Test("Round trips through save and load")
+    func roundTrip() throws {
+        let dir = captureTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let url = dir.appendingPathComponent("capture-settings.json")
+        let saved = CaptureSettings(startWatchingOnLaunch: false, graceWindowSeconds: 90)
+        try saved.save(to: url)
+        let loaded = CaptureSettings.load(from: url)
+        #expect(loaded == saved)
+        #expect(loaded.startWatchingOnLaunch == false)
+        #expect(loaded.graceWindowSeconds == 90)
+    }
+
+    @Test("A missing file loads defaults")
+    func missingFile() {
+        let url = captureTempDir().appendingPathComponent("nope.json")
+        #expect(CaptureSettings.load(from: url) == .defaults)
+    }
+}
+
+@MainActor
+@Suite("App model launch")
+struct AppModelTests {
+    private func makeEngine(trusted: Bool) -> CaptureEngine {
+        CaptureEngine(
+            source: NullMeetingSource(),
+            store: TranscriptStore(directory: captureTempDir()),
+            authorizer: trusted ? AlwaysTrustedAuthorizer() : AlwaysUntrustedAuthorizer()
+        )
+    }
+
+    @Test("Starts watching on launch when enabled and permitted")
+    func autoStartsWhenPermitted() {
+        let engine = makeEngine(trusted: true)
+        let capture = CaptureSettingsModel(settingsURL: nil)   // defaults: on, 60
+        let model = AppModel(engine: engine, summarizer: .makeDefault(), capture: capture)
+        model.start()
+        defer { engine.stopPolling() }
+        #expect(engine.isPolling == true)
+        #expect(engine.graceWindowSeconds == 60)
+    }
+
+    @Test("Does not watch on launch when auto-start is off")
+    func noAutoStartWhenDisabled() {
+        let engine = makeEngine(trusted: true)
+        let capture = CaptureSettingsModel(settingsURL: nil)
+        capture.startWatchingOnLaunch = false
+        let model = AppModel(engine: engine, summarizer: .makeDefault(), capture: capture)
+        model.start()
+        defer { engine.stopPolling() }
+        #expect(engine.isPolling == false)
+        #expect(engine.phase == .idle)
+    }
+
+    @Test("Stays in needs-permission at launch when not trusted")
+    func gatedByPermission() {
+        let engine = makeEngine(trusted: false)
+        let capture = CaptureSettingsModel(settingsURL: nil)   // auto-start on
+        let model = AppModel(engine: engine, summarizer: .makeDefault(), capture: capture)
+        model.start()
+        defer { engine.stopPolling() }
+        #expect(engine.isPolling == false)
+        #expect(engine.phase == .needsPermission)
+    }
+
+    @Test("A grace window change after launch applies to the live engine")
+    func liveGraceChange() {
+        let engine = makeEngine(trusted: true)
+        let capture = CaptureSettingsModel(settingsURL: nil)   // grace 60
+        let model = AppModel(engine: engine, summarizer: .makeDefault(), capture: capture)
+        model.start()
+        defer { engine.stopPolling() }
+        #expect(engine.graceWindowSeconds == 60)
+        capture.graceWindowSeconds = 120
+        #expect(engine.graceWindowSeconds == 120)
+    }
+
+    @Test("Start is idempotent")
+    func startIdempotent() {
+        let engine = makeEngine(trusted: true)
+        let capture = CaptureSettingsModel(settingsURL: nil)
+        let model = AppModel(engine: engine, summarizer: .makeDefault(), capture: capture)
+        model.start()
+        model.start()
+        defer { engine.stopPolling() }
+        #expect(engine.isPolling == true)
+    }
+}

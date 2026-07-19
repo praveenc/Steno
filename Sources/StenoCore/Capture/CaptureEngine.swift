@@ -42,7 +42,7 @@ final class CaptureEngine {
         store: TranscriptStore,
         authorizer: AccessibilityAuthorizing,
         notifier: CaptureNotifying = SilentCaptureNotifier(),
-        graceWindow: TimeInterval = 90,
+        graceWindow: TimeInterval = 60,
         pollInterval: TimeInterval = 1.5,
         calendar: Calendar = .current
     ) {
@@ -110,6 +110,16 @@ final class CaptureEngine {
             phase = .needsPermission
         }
     }
+
+    /// Update the leave and rejoin grace window on the live session coordinator.
+    /// Safe during an active session: only the finalize timing changes, so a
+    /// meeting in progress is not disturbed.
+    func setGraceWindow(_ seconds: TimeInterval) {
+        coordinator.graceWindow = seconds
+    }
+
+    /// The current grace window, in seconds. Exposed for tests and diagnostics.
+    var graceWindowSeconds: TimeInterval { coordinator.graceWindow }
 
     /// Manual Stop: finalize the current session and pause polling.
     func stopCapture() {

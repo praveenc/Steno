@@ -46,7 +46,7 @@ struct OpenAICompatibleProvider: SummarizationProvider {
 
         let (data, response) = try await transport.send(httpRequest)
         guard (200..<300).contains(response.statusCode) else {
-            throw SummarizationError.noAccess("Provider returned HTTP \(response.statusCode)")
+            throw SummarizationError.http(status: response.statusCode, body: data)
         }
         let text = try Self.extractText(from: data)
         return try SummaryDecoding.decodeSummary(fromModelText: text)

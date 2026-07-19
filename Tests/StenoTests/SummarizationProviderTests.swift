@@ -104,9 +104,12 @@ struct OpenAICompatibleProviderTests {
         #expect(summary.title == "Weekly sync")
     }
 
-    @Test("Non-2xx status maps to a noAccess error")
+    @Test("Non-2xx status surfaces the code and the response body")
     func httpError() async {
-        let transport = FakeTransport(json: "{}", statusCode: 403)
+        let transport = FakeTransport(
+            json: "{\"message\":\"model not supported on responses\"}",
+            statusCode: 400
+        )
         let provider = OpenAICompatibleProvider(
             baseURL: URL(string: "https://api.openai.com/v1")!,
             model: "m",
@@ -114,8 +117,14 @@ struct OpenAICompatibleProviderTests {
             token: "k",
             transport: transport
         )
-        await #expect(throws: SummarizationError.self) {
+        do {
             _ = try await provider.summarize(request())
+            Issue.record("Expected a failure")
+        } catch let SummarizationError.noAccess(message) {
+            #expect(message.contains("400"))
+            #expect(message.contains("model not supported on responses"))
+        } catch {
+            Issue.record("Unexpected error: \(error)")
         }
     }
 }
@@ -165,5 +174,29 @@ struct AnthropicMessagesProviderTests {
         let req = try #require(transport.lastRequest)
         #expect(req.value(forHTTPHeaderField: "x-api-key") == "sk-ant")
         #expect(req.value(forHTTPHeaderField: "Authorization") == nil)
+    }
+
+    @Test("Non-2xx status surfaces the code and the response body")
+    func httpError() async {
+        let transport = FakeTransport(
+            json: "{\"error\":{\"message\":\"invalid bearer token\"}}",
+            statusCode: 401
+        )
+        let provider = AnthropicMessagesProvider(
+            baseURL: URL(string: "https://bedrock-mantle.us-west-2.api.aws/v1")!,
+            model: "global.anthropic.claude-sonnet-4-6",
+            token: "bad",
+            authScheme: .bearer,
+            transport: transport
+        )
+        do {
+            _ = try await provider.summarize(request())
+            Issue.record("Expected a failure")
+        } catch let SummarizationError.noAccess(message) {
+            #expect(message.contains("401"))
+            #expect(message.contains("invalid bearer token"))
+        } catch {
+            Issue.record("Unexpected error: \(error)")
+        }
     }
 }

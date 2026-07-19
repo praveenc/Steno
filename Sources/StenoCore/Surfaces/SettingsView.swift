@@ -33,6 +33,7 @@ struct SettingsView: View {
             }
 
             Section("Active Provider") {
+                LabeledContent("Provider", value: model.providerDisplayName)
                 LabeledContent("Family", value: model.settings.providerFamily.displayName)
                 LabeledContent("Endpoint", value: model.settings.endpointBaseURL.absoluteString)
                 LabeledContent("Model", value: model.settings.model)

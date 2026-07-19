@@ -25,7 +25,28 @@ struct NotesView: View {
                 Label("Refresh", systemImage: "arrow.clockwise")
             }
         }
+        .safeAreaInset(edge: .bottom) { statusBar }
         .onAppear { model.refresh() }
+    }
+
+    /// A single status banner for the active or most recent summarization. Because
+    /// summarization is single-flight, one line accurately reflects the whole tab.
+    @ViewBuilder
+    private var statusBar: some View {
+        if model.coordinator.status != .idle {
+            SummarizationStatusView(status: model.coordinator.status) { url in
+                openSummary(url)
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(.bar)
+        }
+    }
+
+    private func openSummary(_ url: URL) {
+        if FileManager.default.fileExists(atPath: url.path) {
+            NSWorkspace.shared.open(url)
+        }
     }
 
     private var emptyState: some View {

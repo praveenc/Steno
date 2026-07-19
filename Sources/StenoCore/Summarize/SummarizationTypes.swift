@@ -41,6 +41,22 @@ enum SummarizationError: Error, Equatable, Sendable {
     case decode(String)
 }
 
+extension SummarizationError {
+    /// Build a `.noAccess` error from a non-success HTTP response, folding in a
+    /// trimmed snippet of the response body so the surfaced message names the
+    /// real cause (an unsupported model, an invalid token) instead of a bare
+    /// status code. The body is provider error text, never the request token.
+    static func http(status: Int, body: Data) -> SummarizationError {
+        let text = String(data: body, encoding: .utf8)?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard !text.isEmpty else {
+            return .noAccess("Provider returned HTTP \(status)")
+        }
+        let clipped = text.count > 300 ? String(text.prefix(300)) + "..." : text
+        return .noAccess("Provider returned HTTP \(status): \(clipped)")
+    }
+}
+
 /// The content and context handed to a provider to summarize one meeting.
 struct SummarizationRequest: Sendable {
     var transcript: String

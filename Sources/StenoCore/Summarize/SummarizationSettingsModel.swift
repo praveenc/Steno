@@ -92,6 +92,17 @@ final class SummarizationSettingsModel {
 
     // MARK: - Derived
 
+    /// A friendly name for the active provider, derived from the endpoint host.
+    /// Phase 1 uses Amazon Bedrock through the Mantle endpoint.
+    var providerDisplayName: String {
+        let host = settings.endpointBaseURL.host?.lowercased() ?? ""
+        if host.contains("bedrock") { return "Amazon Bedrock" }
+        if host.contains("anthropic") { return "Anthropic" }
+        if host.contains("openrouter") { return "OpenRouter" }
+        if host.contains("openai") { return "OpenAI" }
+        return host.isEmpty ? "Custom provider" : host
+    }
+
     /// The active key source, mirroring how `KeyResolver` resolves the current
     /// reference. Only the reference is consulted, never a fallback chain, so the
     /// display matches what summarization will actually use.

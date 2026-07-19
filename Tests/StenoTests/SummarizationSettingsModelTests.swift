@@ -95,4 +95,20 @@ struct SummarizationSettingsModelTests {
         #expect(reloaded.enabled == false)
         #expect(reloaded.automaticOnEnd == false)
     }
+
+    @Test("provider display name is Amazon Bedrock for the default Mantle endpoint")
+    func providerNameBedrock() {
+        let (model, _, _) = makeModel()
+        #expect(model.providerDisplayName == "Amazon Bedrock")
+    }
+
+    @Test("provider display name follows the configured endpoint host")
+    func providerNameFromEndpoint() throws {
+        let url = summTempDir().appendingPathComponent("summarization-settings.json")
+        var settings = SummarizationSettings.defaults
+        settings.endpointBaseURL = URL(string: "https://api.openai.com/v1")!
+        try settings.save(to: url)
+        let model = SummarizationSettingsModel(settingsURL: url, secrets: FakeSecrets(), environment: [:])
+        #expect(model.providerDisplayName == "OpenAI")
+    }
 }

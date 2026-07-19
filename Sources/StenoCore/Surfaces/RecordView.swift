@@ -109,7 +109,7 @@ struct RecordView: View {
 
             if let summary = engine.lastSavedSummary {
                 lastSaved(summary: summary)
-                summarizationStatus
+                SummarizationStatusView(status: summarizer.status) { reveal($0) }
             }
 
             if let error = engine.lastError {
@@ -144,41 +144,6 @@ struct RecordView: View {
         .padding(12)
         .frame(maxWidth: 460)
         .background(.quaternary, in: RoundedRectangle(cornerRadius: 10))
-    }
-
-    /// Compact summarization status: one line, no per-step notifications.
-    @ViewBuilder
-    private var summarizationStatus: some View {
-        switch summarizer.status {
-        case .idle:
-            EmptyView()
-        case .summarizing:
-            Label("Summarizing the meeting", systemImage: "sparkles")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-        case .done(let url):
-            HStack(spacing: 8) {
-                Label("Summary ready", systemImage: "doc.text")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                Button("Open Summary") { reveal(url) }
-                    .buttonStyle(.link)
-                    .controlSize(.small)
-            }
-        case .failed(let reason):
-            Label("Summary failed: \(reason)", systemImage: "exclamationmark.triangle")
-                .font(.footnote)
-                .foregroundStyle(.orange)
-                .frame(maxWidth: 460)
-        case .skipped(let reason):
-            Label(reason, systemImage: "minus.circle")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-        case .notConfigured:
-            Label("Add a provider key to enable summaries", systemImage: "key")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-        }
     }
 
     // MARK: - Capturing

@@ -7,13 +7,14 @@ import AppKit
 /// notes-vault.
 struct NotesView: View {
     @State private var model = NotesBrowserModel.makeDefault()
+    @State private var searchText = ""
 
     var body: some View {
         Group {
             if model.entries.isEmpty {
                 emptyState
             } else {
-                list
+                content
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -68,9 +69,44 @@ struct NotesView: View {
         .padding(32)
     }
 
-    private var list: some View {
-        List(model.entries) { entry in
-            NoteRowView(entry: entry, model: model)
+    private var visibleSections: [NoteSection] {
+        model.sections(matching: searchText)
+    }
+
+    /// The grouped meeting list with search. Meetings are bucketed into weekly
+    /// sections, newest first. When a query hides every meeting, a
+    /// search-specific empty state replaces the list.
+    private var content: some View {
+        Group {
+            if visibleSections.isEmpty {
+                ContentUnavailableView.search(text: searchText)
+            } else {
+                List {
+                    ForEach(visibleSections) { section in
+                        Section {
+                            ForEach(section.entries) { entry in
+                                NoteRowView(entry: entry, model: model)
+                            }
+                        } header: {
+                            sectionHeader(section)
+                        }
+                    }
+                }
+            }
+        }
+        .searchable(text: $searchText, prompt: "Search meetings")
+    }
+
+    /// A week header: the relative label or date range on the left, the week
+    /// number (and, for recent weeks, the range) as secondary text on the right.
+    private func sectionHeader(_ section: NoteSection) -> some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(section.title)
+                .font(.headline)
+            Spacer(minLength: 8)
+            Text(section.subtitle)
+                .font(.caption)
+                .foregroundStyle(.secondary)
         }
     }
 }

@@ -1,5 +1,12 @@
 # Route Anthropic models through the Anthropic Messages API
 
+> SUPERSEDED by bedrock-sigv4-auth (archived 2026-07-19).
+> This proposal was archived for the historical record only; its spec delta
+> was intentionally NOT applied. Field testing showed the Mantle bearer path
+> for Claude returns 401/403, so it was replaced by AWS SigV4 request signing
+> against bedrock-runtime. The live transcript-summarization spec reflects the
+> SigV4 design, not the Anthropic Messages / Mantle routing described below.
+
 ## Why
 Summarization never produced a file. The default configuration sent Claude
 (`global.anthropic.claude-sonnet-4-6`) through the OpenAI Responses path on

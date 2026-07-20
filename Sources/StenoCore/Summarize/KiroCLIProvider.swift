@@ -5,14 +5,22 @@ import Foundation
 /// Authentication is owned entirely by kiro-cli's own login (a Builder ID or an
 /// internal sign-in), so Steno stores no secret for this provider. Steno builds
 /// the same JSON summarization prompt the HTTP providers use, runs
-/// `kiro-cli chat --no-interactive --model <alias> --trust-all-tools "<prompt>"`,
+/// `kiro-cli chat --no-interactive --model <alias> --trust-tools= "<prompt>"`,
 /// strips the terminal control sequences kiro-cli prints, extracts the JSON
 /// object, and decodes it into the shared `MeetingSummary`.
 ///
+/// The summarization prompt inlines the full transcript as text, and Steno reads
+/// the transcript and writes the note itself, so kiro-cli needs no tools at all.
+/// `--trust-tools=` (an empty trust set) grants zero tools. That is both the
+/// tightest possible scope and the reason `--no-interactive` never hangs: with no
+/// tool to run there is no trust prompt to block on, and the model can never touch
+/// the file system (this is what stopped the "access your Downloads folder"
+/// prompt). The subprocess also runs in a neutral, Steno-owned working directory
+/// (see `workingDirectory`) so kiro-cli discovers no project-level `.kiro` config
+/// and any stray write stays inside `~/.steno`, never a protected user folder.
+///
 /// Unlike NoteBuddy, Steno passes no `--agent` or `--require-mcp-startup`: it has
-/// no MCP surface, so the default agent handles a plain summarization prompt, and
-/// `--trust-all-tools` prevents an interactive trust prompt from hanging under
-/// `--no-interactive`.
+/// no MCP surface, so the default agent handles a plain summarization prompt.
 struct KiroCLIProvider: SummarizationProvider {
     let binaryPath: String
     let model: String
@@ -53,7 +61,7 @@ struct KiroCLIProvider: SummarizationProvider {
             "chat",
             "--no-interactive",
             "--model", model,
-            "--trust-all-tools"
+            "--trust-tools="
         ] + extraArguments + [prompt]
 
         let data: Data
@@ -102,6 +110,29 @@ struct KiroCLIProvider: SummarizationProvider {
         return "kiro-cli"
     }
 
+    /// A neutral, Steno-owned working directory for the kiro-cli subprocess.
+    ///
+    /// A Finder-launched app inherits an arbitrary working directory (often `/`),
+    /// and kiro-cli discovers project-level `.kiro` configuration and chat sessions
+    /// relative to its working directory. Anchoring the subprocess to an empty
+    /// folder inside `~/.steno` keeps that discovery deterministic (no stray tools
+    /// or MCP servers pulled in from wherever the app launched) and keeps any
+    /// unexpected write inside Steno's own unprotected directory rather than a
+    /// TCC-protected user folder such as Downloads. Falls back to the system
+    /// temporary directory if the folder cannot be created.
+    static func workingDirectory(
+        baseDirectory: URL = StenoPaths.baseDirectory(),
+        fileManager: FileManager = .default
+    ) -> URL {
+        let dir = baseDirectory.appendingPathComponent(".kiro-cwd", isDirectory: true)
+        do {
+            try fileManager.createDirectory(at: dir, withIntermediateDirectories: true)
+            return dir
+        } catch {
+            return fileManager.temporaryDirectory
+        }
+    }
+
     /// A holder for stderr bytes written on one queue and read on another, gated
     /// by a DispatchGroup so the write happens-before the read.
     private final class DataBox: @unchecked Sendable {
@@ -118,6 +149,7 @@ struct KiroCLIProvider: SummarizationProvider {
                 let process = Process()
                 process.executableURL = URL(fileURLWithPath: executable)
                 process.arguments = arguments
+                process.currentDirectoryURL = KiroCLIProvider.workingDirectory()
                 let outPipe = Pipe()
                 let errPipe = Pipe()
                 process.standardOutput = outPipe

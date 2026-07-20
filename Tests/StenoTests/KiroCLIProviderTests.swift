@@ -45,7 +45,11 @@ struct KiroCLIProviderTests {
         #expect(box.executable == "/opt/kiro-cli")
         #expect(box.arguments.contains("chat"))
         #expect(box.arguments.contains("--no-interactive"))
-        #expect(box.arguments.contains("--trust-all-tools"))
+        // Zero tools trusted: the model can never run a file-system or shell tool,
+        // so it cannot touch a protected folder such as Downloads.
+        #expect(box.arguments.contains("--trust-tools="))
+        #expect(!box.arguments.contains("--trust-all-tools"))
+        #expect(!box.arguments.contains("-a"))
         #expect(box.arguments.contains("--model"))
         #expect(box.arguments.contains("claude-sonnet-4.6"))
         // No agent or MCP flags, because Steno has no MCP surface.
@@ -153,6 +157,21 @@ struct KiroCLIProviderTests {
     func stripTerminalControlUnit() {
         let input = "\u{1B}[1mhello\u{1B}[0m\rworld\u{1B}[38;5;42m!"
         #expect(KiroCLIProvider.stripTerminalControl(input) == "helloworld!")
+    }
+
+    @Test("the subprocess working directory is a real, Steno-owned folder")
+    func workingDirectoryIsCreatedUnderBase() {
+        let base = FileManager.default.temporaryDirectory
+            .appendingPathComponent("steno-kiro-cwd-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: base) }
+
+        let dir = KiroCLIProvider.workingDirectory(baseDirectory: base)
+
+        #expect(dir.lastPathComponent == ".kiro-cwd")
+        #expect(dir.deletingLastPathComponent().standardizedFileURL.path == base.standardizedFileURL.path)
+        var isDir: ObjCBool = false
+        #expect(FileManager.default.fileExists(atPath: dir.path, isDirectory: &isDir))
+        #expect(isDir.boolValue)
     }
 
     @Test("the kiro-cli key reference resolves to a non-empty sentinel")

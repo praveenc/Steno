@@ -30,6 +30,7 @@ final class SummarizationCoordinator {
     private let keyResolver: KeyResolver
     private let transport: HTTPTransport
     private let notesDirectory: () -> URL
+    private let logsDirectory: () -> URL
     private let providerFactory: (SummarizationSettings, String, HTTPTransport) -> SummarizationProvider
 
     /// A fresh store over the current notes directory. Resolved per use so a
@@ -45,12 +46,14 @@ final class SummarizationCoordinator {
         keyResolver: KeyResolver,
         transport: HTTPTransport,
         notesDirectory: @escaping () -> URL,
+        logsDirectory: @escaping () -> URL = { SummarizationLog.defaultDirectory() },
         providerFactory: @escaping (SummarizationSettings, String, HTTPTransport) -> SummarizationProvider = SummarizationCoordinator.defaultProviderFactory
     ) {
         self.settingsProvider = settingsProvider
         self.keyResolver = keyResolver
         self.transport = transport
         self.notesDirectory = notesDirectory
+        self.logsDirectory = logsDirectory
         self.providerFactory = providerFactory
     }
 
@@ -125,8 +128,28 @@ final class SummarizationCoordinator {
     private func runPipeline(url: URL, context: MeetingContext) async {
         let settings = settingsProvider()
         guard settings.enabled else { return }
+
+        // Append one best-effort log line for a terminal outcome. Never throws;
+        // logging must not block or break summarization or capture.
+        func log(_ outcome: String, detail: String? = nil, noteFile: String? = nil, durationMs: Int? = nil) {
+            SummarizationLog.record(
+                SummarizationLogEntry(
+                    timestamp: Date(),
+                    transcript: url.lastPathComponent,
+                    provider: settings.providerFamily.rawValue,
+                    model: settings.model,
+                    outcome: outcome,
+                    detail: detail,
+                    noteFile: noteFile,
+                    durationMs: durationMs
+                ),
+                directory: logsDirectory()
+            )
+        }
+
         guard let token = keyResolver.resolve(settings.keyReference) else {
             status = .notConfigured
+            log("notConfigured", detail: "No resolvable provider key")
             return
         }
         let transcript: String
@@ -134,10 +157,12 @@ final class SummarizationCoordinator {
             transcript = try String(contentsOf: url, encoding: .utf8)
         } catch {
             status = .failed("Could not read the transcript file")
+            log("failed", detail: "Could not read the transcript file")
             return
         }
         guard transcript.count >= settings.minimumTranscriptCharacters else {
             status = .skipped("Transcript too short to summarize")
+            log("skipped", detail: "Transcript too short to summarize")
             return
         }
         status = .summarizing(url)
@@ -149,6 +174,7 @@ final class SummarizationCoordinator {
             date: context.date,
             duration: context.duration
         )
+        let started = Date()
         do {
             let summary = try await provider.summarize(request)
             let output = try store.write(
@@ -158,11 +184,20 @@ final class SummarizationCoordinator {
                 platform: context.platform
             )
             status = .done(output)
+            log("done", noteFile: output.lastPathComponent, durationMs: Self.elapsedMs(since: started))
         } catch let error as SummarizationError {
-            status = .failed(Self.describe(error))
+            let message = Self.describe(error)
+            status = .failed(message)
+            log("failed", detail: message, durationMs: Self.elapsedMs(since: started))
         } catch {
             status = .failed(error.localizedDescription)
+            log("failed", detail: error.localizedDescription, durationMs: Self.elapsedMs(since: started))
         }
+    }
+
+    /// Rounded wall-clock milliseconds from `start` to now.
+    private static func elapsedMs(since start: Date) -> Int {
+        Int((Date().timeIntervalSince(start) * 1000).rounded())
     }
 
     private static func describe(_ error: SummarizationError) -> String {

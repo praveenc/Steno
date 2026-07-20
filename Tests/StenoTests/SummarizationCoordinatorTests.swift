@@ -28,6 +28,7 @@ private let ctx = MeetingContext(title: "Weekly sync", platform: "Zoom", date: D
 private func makeCoordinator(
     settings: SummarizationSettings,
     summariesDir: URL,
+    logsDir: URL = summTempDir().appendingPathComponent("logs", isDirectory: true),
     env: [String: String] = ["AWS_BEARER_TOKEN_BEDROCK": "tok"],
     providerFactory: @escaping (SummarizationSettings, String, HTTPTransport) -> SummarizationProvider
 ) -> SummarizationCoordinator {
@@ -36,8 +37,20 @@ private func makeCoordinator(
         keyResolver: KeyResolver(environment: env, secrets: FakeSecrets(values: [:])),
         transport: FakeTransport(json: "{}"),
         notesDirectory: { summariesDir },
+        logsDirectory: { logsDir },
         providerFactory: providerFactory
     )
+}
+
+/// Decode the last JSON line of the summarization log in `dir`. Each logging
+/// test drives exactly one attempt, so the last line is that attempt's entry.
+private func onlyLogEntry(in dir: URL) throws -> SummarizationLogEntry {
+    let url = dir.appendingPathComponent(SummarizationLog.fileName)
+    let text = try String(contentsOf: url, encoding: .utf8)
+    let lines = text.split(separator: "\n", omittingEmptySubsequences: true)
+    let decoder = JSONDecoder()
+    decoder.dateDecodingStrategy = .iso8601
+    return try decoder.decode(SummarizationLogEntry.self, from: Data(lines[lines.count - 1].utf8))
 }
 
 @Suite("Summarization coordinator")
@@ -194,5 +207,92 @@ struct SummarizationCoordinatorTests {
 
         #expect(store.index()[t1.lastPathComponent]?.title == "existing")
         #expect(store.hasSummary(forTranscript: t2))
+    }
+
+    @Test("A successful summarization logs a done entry")
+    func logsDone() async throws {
+        let dir = summTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let transcript = writeTranscript(longTranscript, in: dir)
+        let summaries = dir.appendingPathComponent("summaries", isDirectory: true)
+        let logs = dir.appendingPathComponent("logs", isDirectory: true)
+        let coordinator = makeCoordinator(
+            settings: .defaults,
+            summariesDir: summaries,
+            logsDir: logs
+        ) { _, _, _ in StubProvider(result: .success(sampleSummary())) }
+
+        await coordinator.summarize(url: transcript, context: ctx)
+
+        let entry = try onlyLogEntry(in: logs)
+        #expect(entry.outcome == "done")
+        #expect(entry.transcript == transcript.lastPathComponent)
+        #expect(entry.provider == "bedrockRuntimeSigV4")
+        #expect(entry.noteFile != nil)
+        #expect(entry.detail == nil)
+    }
+
+    @Test("A provider failure logs a failed entry with its reason")
+    func logsFailure() async throws {
+        let dir = summTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let transcript = writeTranscript(longTranscript, in: dir)
+        let summaries = dir.appendingPathComponent("summaries", isDirectory: true)
+        let logs = dir.appendingPathComponent("logs", isDirectory: true)
+        let coordinator = makeCoordinator(
+            settings: .defaults,
+            summariesDir: summaries,
+            logsDir: logs
+        ) { _, _, _ in StubProvider(result: .failure(.noAccess("no model access"))) }
+
+        await coordinator.summarize(url: transcript, context: ctx)
+
+        let entry = try onlyLogEntry(in: logs)
+        #expect(entry.outcome == "failed")
+        #expect(entry.noteFile == nil)
+        #expect(entry.detail?.contains("no model access") == true)
+    }
+
+    @Test("A too-short transcript logs a skipped entry")
+    func logsSkipped() async throws {
+        let dir = summTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let transcript = writeTranscript("hi", in: dir)
+        let summaries = dir.appendingPathComponent("summaries", isDirectory: true)
+        let logs = dir.appendingPathComponent("logs", isDirectory: true)
+        let coordinator = makeCoordinator(
+            settings: .defaults,
+            summariesDir: summaries,
+            logsDir: logs
+        ) { _, _, _ in StubProvider(result: .success(sampleSummary())) }
+
+        await coordinator.summarize(url: transcript, context: ctx)
+
+        let entry = try onlyLogEntry(in: logs)
+        #expect(entry.outcome == "skipped")
+        #expect(entry.noteFile == nil)
+    }
+
+    @Test("A missing key logs a notConfigured entry")
+    func logsNotConfigured() async throws {
+        let dir = summTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let transcript = writeTranscript(longTranscript, in: dir)
+        let summaries = dir.appendingPathComponent("summaries", isDirectory: true)
+        let logs = dir.appendingPathComponent("logs", isDirectory: true)
+        var settings = SummarizationSettings.defaults
+        settings.keyReference = .environment("MISSING")
+        let coordinator = makeCoordinator(
+            settings: settings,
+            summariesDir: summaries,
+            logsDir: logs,
+            env: [:]
+        ) { _, _, _ in StubProvider(result: .success(sampleSummary())) }
+
+        await coordinator.summarize(url: transcript, context: ctx)
+
+        let entry = try onlyLogEntry(in: logs)
+        #expect(entry.outcome == "notConfigured")
+        #expect(entry.noteFile == nil)
     }
 }

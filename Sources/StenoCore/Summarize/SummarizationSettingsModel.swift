@@ -119,6 +119,11 @@ final class SummarizationSettingsModel {
         persist()
     }
 
+    // MARK: - Logs
+
+    /// The directory where summarization attempt logs are written.
+    var logsDirectory: URL { SummarizationLog.defaultDirectory() }
+
     // MARK: - Key management
 
     /// Store a provider key in the Keychain and point the settings reference at

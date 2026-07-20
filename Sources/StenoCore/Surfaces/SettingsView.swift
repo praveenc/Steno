@@ -116,6 +116,13 @@ struct SettingsView: View {
                 LabeledContent("Reasoning", value: summarization.settings.reasoningEffort.displayName)
             }
 
+            Section("Logs") {
+                Button("Reveal summarization logs") { revealLogs() }
+                Text("Steno records one line per summarization attempt (success, skip, or failure) to a log file, so you can see why a meeting was or was not summarized.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+
             Section("Setup") {
                 Button("Run setup again") { onRunSetupAgain() }
                 Text("Reopen the guided setup to re-check Accessibility access or change your provider. Your existing settings are kept.")
@@ -163,6 +170,17 @@ struct SettingsView: View {
         panel.message = "Choose an Obsidian vault (or any folder) for your notes."
         if panel.runModal() == .OK, let url = panel.url {
             summarization.setNotesVault(url.path)
+        }
+    }
+
+    private func revealLogs() {
+        let dir = summarization.logsDirectory
+        let logFile = dir.appendingPathComponent(SummarizationLog.fileName)
+        if FileManager.default.fileExists(atPath: logFile.path) {
+            NSWorkspace.shared.activateFileViewerSelecting([logFile])
+        } else {
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            NSWorkspace.shared.open(dir)
         }
     }
 

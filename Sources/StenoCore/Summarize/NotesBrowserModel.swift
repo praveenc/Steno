@@ -25,6 +25,26 @@ struct NoteSection: Identifiable, Equatable, Sendable {
     let entries: [NoteEntry]
 }
 
+/// A time window for narrowing the Notes list, so it stays navigable as meetings
+/// accumulate. `all` keeps every meeting; the others keep only meetings in the
+/// calendar week or month containing the reference instant.
+enum NoteTimeWindow: String, CaseIterable, Identifiable, Sendable {
+    case thisWeek
+    case thisMonth
+    case all
+
+    var id: String { rawValue }
+
+    /// The label shown in the picker.
+    var label: String {
+        switch self {
+        case .thisWeek: return "This Week"
+        case .thisMonth: return "This Month"
+        case .all: return "All"
+        }
+    }
+}
+
 /// Backs the Notes surface. Lists recorded transcripts, derives a row from each
 /// file name, reports whether a summary exists, and can summarize or locate any
 /// of them. Summarization and summary status both go through one shared
@@ -169,13 +189,38 @@ extension NotesBrowserModel {
         }
     }
 
-    /// Weekly sections for the model's current entries.
+    /// Keep only entries whose date falls in `window`, relative to `now`. Pure and
+    /// deterministic given a calendar and reference `now`, so it is unit tested
+    /// without files or a live clock. `all` keeps every entry; the week and month
+    /// windows use half-open calendar intervals, so a meeting at a boundary lands
+    /// in exactly one window.
+    nonisolated static func filter(
+        _ entries: [NoteEntry],
+        window: NoteTimeWindow,
+        now: Date = Date(),
+        calendar: Calendar = .current
+    ) -> [NoteEntry] {
+        let unit: Calendar.Component
+        switch window {
+        case .all: return entries
+        case .thisWeek: unit = .weekOfYear
+        case .thisMonth: unit = .month
+        }
+        guard let interval = calendar.dateInterval(of: unit, for: now) else { return entries }
+        return entries.filter { interval.contains($0.date) }
+    }
+
+    /// Weekly sections for the model's current entries, narrowed to `window` and
+    /// filtered by `query`. The window filter runs before the weekly grouping and
+    /// search, so counts and sections reflect only the shown meetings.
     func sections(
         matching query: String = "",
+        window: NoteTimeWindow = .all,
         now: Date = Date(),
         calendar: Calendar = .current
     ) -> [NoteSection] {
-        Self.group(entries, matching: query, now: now, calendar: calendar)
+        let windowed = Self.filter(entries, window: window, now: now, calendar: calendar)
+        return Self.group(windowed, matching: query, now: now, calendar: calendar)
     }
 
     /// A human date range for a week, for example "Jul 12 to 18, 2026". The month

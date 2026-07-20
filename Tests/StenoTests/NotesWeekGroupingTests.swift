@@ -104,4 +104,38 @@ struct NotesWeekGroupingTests {
         let sameMonth = try #require(cal.dateInterval(of: .weekOfYear, for: day(2026, 7, 15)))
         #expect(NotesBrowserModel.weekRangeString(sameMonth, calendar: cal) == "Jul 12 to 18, 2026")
     }
+
+    @Test("This Week keeps only the current week's meetings")
+    func filterThisWeek() {
+        let now = day(2026, 7, 15)
+        let kept = NotesBrowserModel.filter(fixture(), window: .thisWeek, now: now, calendar: cal)
+        #expect(kept.map(\.title) == ["Design Review", "Standup"])
+    }
+
+    @Test("This Month keeps only the current month's meetings")
+    func filterThisMonth() {
+        let now = day(2026, 7, 15)
+        let kept = NotesBrowserModel.filter(fixture(), window: .thisMonth, now: now, calendar: cal)
+        #expect(kept.map(\.title) == ["Design Review", "Standup", "One on One"])
+    }
+
+    @Test("All keeps every meeting")
+    func filterAllKeepsEverything() {
+        let now = day(2026, 7, 15)
+        let kept = NotesBrowserModel.filter(fixture(), window: .all, now: now, calendar: cal)
+        #expect(kept == fixture())
+    }
+
+    @Test("The window filter composes with weekly grouping")
+    func filterThenGroupDropsEmptyWeeks() {
+        let now = day(2026, 7, 15)
+        let windowed = NotesBrowserModel.filter(fixture(), window: .thisMonth, now: now, calendar: cal)
+        let sections = NotesBrowserModel.group(windowed, now: now, calendar: cal)
+        #expect(sections.map(\.title) == ["This Week", "Last Week"])
+    }
+
+    @Test("time windows have stable labels and picker order")
+    func timeWindowLabelsAndOrder() {
+        #expect(NoteTimeWindow.allCases.map(\.label) == ["This Week", "This Month", "All"])
+    }
 }

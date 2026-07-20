@@ -8,6 +8,7 @@ import AppKit
 struct NotesView: View {
     let model: NotesBrowserModel
     @State private var searchText = ""
+    @State private var window: NoteTimeWindow = .all
 
     var body: some View {
         Group {
@@ -70,7 +71,7 @@ struct NotesView: View {
     }
 
     private var visibleSections: [NoteSection] {
-        model.sections(matching: searchText)
+        model.sections(matching: searchText, window: window)
     }
 
     /// The grouped meeting list with search. Meetings are bucketed into weekly
@@ -79,7 +80,7 @@ struct NotesView: View {
     private var content: some View {
         Group {
             if visibleSections.isEmpty {
-                ContentUnavailableView.search(text: searchText)
+                noResults
             } else {
                 List {
                     ForEach(visibleSections) { section in
@@ -95,6 +96,49 @@ struct NotesView: View {
             }
         }
         .searchable(text: $searchText, prompt: "Search meetings")
+        .safeAreaInset(edge: .top) { topBar }
+    }
+
+    /// A distinct empty state: a search miss keeps the standard search state; a
+    /// window that hides everything explains itself and points at All.
+    @ViewBuilder
+    private var noResults: some View {
+        if !searchText.isEmpty {
+            ContentUnavailableView.search(text: searchText)
+        } else {
+            ContentUnavailableView {
+                Label("No meetings in \(window.label)", systemImage: "calendar")
+            } description: {
+                Text("No meetings fall in \(window.label). Choose All to see every meeting.")
+            }
+        }
+    }
+
+    /// A top bar with the count of shown meetings and the time-window picker.
+    private var topBar: some View {
+        HStack(spacing: 12) {
+            Text(statLine)
+                .font(.callout)
+                .foregroundStyle(.secondary)
+            Spacer(minLength: 8)
+            Picker("Time window", selection: $window) {
+                ForEach(NoteTimeWindow.allCases) { option in
+                    Text(option.label).tag(option)
+                }
+            }
+            .pickerStyle(.segmented)
+            .fixedSize()
+            .labelsHidden()
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+        .background(.bar)
+    }
+
+    /// The count of meetings currently shown, after the window and search.
+    private var statLine: String {
+        let count = visibleSections.reduce(0) { $0 + $1.entries.count }
+        return count == 1 ? "1 meeting" : "\(count) meetings"
     }
 
     /// A week header: the relative label or date range on the left, the week
@@ -103,11 +147,19 @@ struct NotesView: View {
         HStack(alignment: .firstTextBaseline) {
             Text(section.title)
                 .font(.headline)
+            Text(meetingCount(section.entries.count))
+                .font(.caption)
+                .foregroundStyle(.secondary)
             Spacer(minLength: 8)
             Text(section.subtitle)
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
+    }
+
+    /// A short "N meetings" label for a section's meeting count.
+    private func meetingCount(_ count: Int) -> String {
+        count == 1 ? "1 meeting" : "\(count) meetings"
     }
 }
 

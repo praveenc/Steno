@@ -202,4 +202,59 @@ struct NotesBrowserModelTests {
         #expect(NotesBrowserModel.generatedTitle(fromMarkdown: "# \n") == nil)
         #expect(NotesBrowserModel.generatedTitle(fromMarkdown: "# Untitled\n") == nil)
     }
+
+    // MARK: - Meeting duration (notes-duration)
+
+    @Test("durationLabel formats seconds, minutes, and hours compactly")
+    func durationLabelFormats() {
+        #expect(NotesBrowserModel.durationLabel(45) == "45s")
+        #expect(NotesBrowserModel.durationLabel(59.6) == "1m")
+        #expect(NotesBrowserModel.durationLabel(60) == "1m")
+        #expect(NotesBrowserModel.durationLabel(12 * 60) == "12m")
+        #expect(NotesBrowserModel.durationLabel(60 * 60) == "1h")
+        #expect(NotesBrowserModel.durationLabel(65 * 60) == "1h 05m")
+        #expect(NotesBrowserModel.durationLabel(2 * 3600 + 30 * 60) == "2h 30m")
+    }
+
+    @Test("durationLabel is nil for a sub-second or non-finite span")
+    func durationLabelNil() {
+        #expect(NotesBrowserModel.durationLabel(0) == nil)
+        #expect(NotesBrowserModel.durationLabel(0.4) == nil)
+        #expect(NotesBrowserModel.durationLabel(.infinity) == nil)
+        #expect(NotesBrowserModel.durationLabel(.nan) == nil)
+    }
+
+    @Test("duration is the span from the filename start to the transcript's last write")
+    func durationFromStartToLastWrite() throws {
+        let transcripts = summTempDir()
+        let url = try write("Zoom_standup-1_2026-07-18_09-00-00.txt", in: transcripts)
+        // The filename start is 09:00:00; set the last write ten minutes later.
+        let startDate = try #require(TranscriptFileName.parse(url.lastPathComponent)?.start)
+        try FileManager.default.setAttributes(
+            [.modificationDate: startDate.addingTimeInterval(600)],
+            ofItemAtPath: url.path
+        )
+        let duration = try #require(MeetingContext.fromTranscript(url).duration)
+        #expect(abs(duration - 600) < 1)
+
+        let model = NotesBrowserModel(
+            transcriptsDirectory: transcripts,
+            coordinator: makeCoordinator(summariesDir: summTempDir())
+        )
+        model.refresh()
+        let entryDuration = try #require(model.entries.first?.duration)
+        #expect(abs(entryDuration - 600) < 1)
+    }
+
+    @Test("duration is nil when the last write is not after the start")
+    func durationNilWhenNoLaterWrite() throws {
+        let transcripts = summTempDir()
+        let url = try write("Zoom_standup-1_2026-07-18_09-00-00.txt", in: transcripts)
+        let startDate = try #require(TranscriptFileName.parse(url.lastPathComponent)?.start)
+        try FileManager.default.setAttributes(
+            [.modificationDate: startDate],
+            ofItemAtPath: url.path
+        )
+        #expect(MeetingContext.fromTranscript(url).duration == nil)
+    }
 }

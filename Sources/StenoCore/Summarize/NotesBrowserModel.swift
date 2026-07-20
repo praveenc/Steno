@@ -9,6 +9,25 @@ struct NoteEntry: Identifiable, Equatable, Sendable {
     let platform: String
     let date: Date
     let hasSummary: Bool
+    /// The meeting's wall-clock length when it can be derived, else nil (the
+    /// start is unknown, or the transcript has no later write to bound it).
+    let duration: TimeInterval?
+
+    init(
+        transcriptURL: URL,
+        title: String,
+        platform: String,
+        date: Date,
+        hasSummary: Bool,
+        duration: TimeInterval? = nil
+    ) {
+        self.transcriptURL = transcriptURL
+        self.title = title
+        self.platform = platform
+        self.date = date
+        self.hasSummary = hasSummary
+        self.duration = duration
+    }
 
     var id: URL { transcriptURL }
 }
@@ -107,7 +126,8 @@ final class NotesBrowserModel {
                     title: ref?.title ?? context.title,
                     platform: context.platform,
                     date: context.date,
-                    hasSummary: ref != nil
+                    hasSummary: ref != nil,
+                    duration: context.duration
                 )
             }
             .sorted { $0.date > $1.date }
@@ -268,5 +288,26 @@ extension NotesBrowserModel {
     /// frontmatter title when present and usable, else the first H1 heading.
     nonisolated static func generatedTitle(fromMarkdown markdown: String) -> String? {
         NoteFile.title(fromMarkdown: markdown)
+    }
+}
+
+
+extension NotesBrowserModel {
+    /// A compact, human duration label for a meeting length, or nil when there
+    /// is nothing meaningful to show (a non-finite or sub-second span). Under a
+    /// minute shows seconds ("45s"); under an hour, whole minutes ("12m"); an
+    /// hour or more, hours and minutes ("1h 05m", or "2h" on the hour). Pure and
+    /// nonisolated so it is unit tested without a view.
+    nonisolated static func durationLabel(_ interval: TimeInterval) -> String? {
+        guard interval.isFinite, interval >= 1 else { return nil }
+        let total = Int(interval.rounded())
+        if total < 60 { return "\(total)s" }
+        let minutes = total / 60
+        if minutes < 60 { return "\(minutes)m" }
+        let hours = minutes / 60
+        let remainder = minutes % 60
+        return remainder == 0
+            ? "\(hours)h"
+            : String(format: "%dh %02dm", hours, remainder)
     }
 }

@@ -115,10 +115,19 @@ struct MeetingContext: Sendable, Equatable {
         let id = parsed?.meetingId ?? ""
         let title = (id.isEmpty || id == "unknown") ? "Untitled meeting" : id
         let mtime = (try? fileManager.attributesOfItem(atPath: url.path)[.modificationDate] as? Date) ?? nil
+        let start = parsed?.start
+        // The transcript is appended to during capture, so its last-write time
+        // approximates when the meeting ended. Duration is that span, and only
+        // when the start is known and the last write is not before it.
+        let duration: TimeInterval? = {
+            guard let start, let mtime, mtime > start else { return nil }
+            return mtime.timeIntervalSince(start)
+        }()
         return MeetingContext(
             title: title,
             platform: parsed?.platform ?? "Meeting",
-            date: parsed?.start ?? mtime ?? Date()
+            date: start ?? mtime ?? Date(),
+            duration: duration
         )
     }
 }

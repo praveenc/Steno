@@ -179,7 +179,7 @@ private struct NoteRowView: View {
                 Text(entry.title)
                     .font(.headline)
                     .lineLimit(1)
-                Text("\(entry.platform) \u{2022} \(entry.date.formatted(date: .abbreviated, time: .shortened))")
+                Text(subtitle)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
@@ -187,6 +187,15 @@ private struct NoteRowView: View {
             actions
         }
         .padding(.vertical, 4)
+    }
+
+    /// Platform and start time, plus the meeting's length when known, joined by
+    /// dots: "Zoom \u{2022} Jul 19, 2026 at 7:54 PM \u{2022} 33m".
+    private var subtitle: String {
+        let base = "\(entry.platform) \u{2022} \(entry.date.formatted(date: .abbreviated, time: .shortened))"
+        guard let duration = entry.duration,
+              let label = NotesBrowserModel.durationLabel(duration) else { return base }
+        return "\(base) \u{2022} \(label)"
     }
 
     @ViewBuilder

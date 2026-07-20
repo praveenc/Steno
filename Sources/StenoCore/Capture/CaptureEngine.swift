@@ -191,6 +191,14 @@ final class CaptureEngine {
             let lineWord = count == 1 ? "line" : "lines"
             lastSavedURL = writer.url
             lastSavedSummary = "\(session.title) (\(count) \(lineWord))"
+            // Persist the captured title beside the transcript so a later
+            // summarize or re-summarize can prefer it over an AI title.
+            // Best-effort: a failed write never disrupts capture.
+            try? TranscriptSidecar(
+                title: session.title,
+                platform: session.platform.displayName,
+                startedAt: session.startedAt
+            ).write(forTranscript: writer.url)
             notifier.transcriptSaved(title: session.title, lineCount: count, fileURL: writer.url)
         }
         writer?.close()

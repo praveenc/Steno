@@ -23,4 +23,11 @@ enum TitleHygiene {
         if junk.contains(trimmed.lowercased()) { return fallback }
         return trimmed
     }
+
+    /// Whether a cleaned title is a real meeting title rather than the fallback.
+    /// Used to decide when a captured title should override an AI-generated one.
+    static func isReal(_ title: String) -> Bool {
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        return !trimmed.isEmpty && trimmed != fallback
+    }
 }

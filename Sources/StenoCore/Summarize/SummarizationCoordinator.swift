@@ -176,7 +176,13 @@ final class SummarizationCoordinator {
         )
         let started = Date()
         do {
-            let summary = try await provider.summarize(request)
+            var summary = try await provider.summarize(request)
+            // A real captured title (from the live session or the transcript
+            // sidecar) is the scheduled meeting name and should win over the
+            // AI-generated one for the note title, file name, and heading.
+            if TitleHygiene.isReal(context.title) {
+                summary.title = context.title
+            }
             let output = try store.write(
                 summary: summary,
                 forTranscript: url,

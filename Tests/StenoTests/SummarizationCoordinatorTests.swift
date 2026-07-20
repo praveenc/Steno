@@ -76,6 +76,49 @@ struct SummarizationCoordinatorTests {
         }
     }
 
+    @Test("A real context title overrides the AI title for the note")
+    func realTitleOverridesAITitle() async throws {
+        let dir = summTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let transcript = writeTranscript(longTranscript, in: dir)
+        let summaries = dir.appendingPathComponent("summaries", isDirectory: true)
+        let store = SummaryStore(directory: summaries)
+        let coordinator = makeCoordinator(
+            settings: .defaults,
+            summariesDir: summaries
+        ) { _, _, _ in StubProvider(result: .success(sampleSummary())) }
+
+        let scheduled = MeetingContext(
+            title: "Fruitstand - Weekly All Team Call", platform: "Zoom", date: Date()
+        )
+        await coordinator.summarize(url: transcript, context: scheduled)
+
+        let note = try #require(store.index()[transcript.lastPathComponent])
+        #expect(note.title == "Fruitstand - Weekly All Team Call")
+        #expect(note.url.lastPathComponent.contains("Fruitstand - Weekly All Team Call"))
+    }
+
+    @Test("A fallback context title leaves the AI title in place")
+    func fallbackTitleKeepsAITitle() async throws {
+        let dir = summTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let transcript = writeTranscript(longTranscript, in: dir)
+        let summaries = dir.appendingPathComponent("summaries", isDirectory: true)
+        let store = SummaryStore(directory: summaries)
+        let coordinator = makeCoordinator(
+            settings: .defaults,
+            summariesDir: summaries
+        ) { _, _, _ in StubProvider(result: .success(sampleSummary())) }
+
+        let untitled = MeetingContext(
+            title: TitleHygiene.fallback, platform: "Zoom", date: Date()
+        )
+        await coordinator.summarize(url: transcript, context: untitled)
+
+        let note = try #require(store.index()[transcript.lastPathComponent])
+        #expect(note.title == "Weekly sync")
+    }
+
     @Test("Disabled configuration writes nothing and stays idle")
     func disabled() async throws {
         let dir = summTempDir()

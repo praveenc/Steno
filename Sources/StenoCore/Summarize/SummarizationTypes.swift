@@ -113,7 +113,15 @@ struct MeetingContext: Sendable, Equatable {
     static func fromTranscript(_ url: URL, fileManager: FileManager = .default) -> MeetingContext {
         let parsed = TranscriptFileName.parse(url.lastPathComponent)
         let id = parsed?.meetingId ?? ""
-        let title = (id.isEmpty || id == "unknown") ? "Untitled meeting" : id
+        // Prefer the real title captured in the sidecar; fall back to the meeting
+        // id from the file name, then to a safe default.
+        let sidecar = TranscriptSidecar.load(forTranscript: url, fileManager: fileManager)
+        let title: String
+        if let sidecar, TitleHygiene.isReal(sidecar.title) {
+            title = sidecar.title
+        } else {
+            title = (id.isEmpty || id == "unknown") ? "Untitled meeting" : id
+        }
         let mtime = (try? fileManager.attributesOfItem(atPath: url.path)[.modificationDate] as? Date) ?? nil
         let start = parsed?.start
         // The transcript is appended to during capture, so its last-write time

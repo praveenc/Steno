@@ -190,6 +190,11 @@ struct CaptureEngineTests {
         #expect(files.count == 1)
         let content = try String(contentsOf: dir.appendingPathComponent(files[0]), encoding: .utf8)
         #expect(content == "A\nB\nC\nD\n")
+
+        // The captured title is persisted in a sidecar beside the transcript.
+        let transcript = dir.appendingPathComponent(files[0])
+        let sidecar = try #require(TranscriptSidecar.load(forTranscript: transcript))
+        #expect(sidecar.title == "Design review")
     }
 
     @Test("A brief gap within grace keeps one session and appends after rejoin")

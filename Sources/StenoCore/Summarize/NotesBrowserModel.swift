@@ -74,15 +74,26 @@ final class NotesBrowserModel {
             .filter { $0.pathExtension == "txt" }
             .map { url in
                 let context = MeetingContext.fromTranscript(url, fileManager: fileManager)
+                let hasSummary = coordinator.hasSummary(forTranscript: url)
                 return NoteEntry(
                     transcriptURL: url,
-                    title: context.title,
+                    title: displayTitle(for: url, context: context, hasSummary: hasSummary),
                     platform: context.platform,
                     date: context.date,
-                    hasSummary: coordinator.hasSummary(forTranscript: url)
+                    hasSummary: hasSummary
                 )
             }
             .sorted { $0.date > $1.date }
+    }
+
+    /// The title to show for a meeting. When a summary exists and carries a
+    /// usable generated title, that title wins over the file-derived identifier,
+    /// which is typically an opaque meeting id. Otherwise the file-derived title
+    /// (or "Untitled meeting") stands.
+    private func displayTitle(for transcript: URL, context: MeetingContext, hasSummary: Bool) -> String {
+        guard hasSummary else { return context.title }
+        let summary = coordinator.summaryURL(forTranscript: transcript)
+        return Self.generatedTitle(fromSummaryAt: summary, fileManager: fileManager) ?? context.title
     }
 
     /// Summarize (or re-summarize) one meeting through the shared pipeline, then
@@ -194,5 +205,36 @@ extension NotesBrowserModel {
             let endMonthDay = last.formatted(base.month(.abbreviated).day())
             return "\(startMonthDay), \(startYear) to \(endMonthDay), \(endYear)"
         }
+    }
+}
+
+
+extension NotesBrowserModel {
+    /// Read the generated title from a rendered summary file: the text of its
+    /// first level-one Markdown heading. Returns nil when the file cannot be
+    /// read, has no heading, or the heading is empty or a generic label, so the
+    /// caller keeps the file-derived title instead.
+    nonisolated static func generatedTitle(
+        fromSummaryAt url: URL,
+        fileManager: FileManager = .default
+    ) -> String? {
+        guard let text = try? String(contentsOf: url, encoding: .utf8) else { return nil }
+        return generatedTitle(fromMarkdown: text)
+    }
+
+    /// Pure title extraction from summary Markdown, split out for tests. A
+    /// rendered summary always leads with its H1 title, so the first non-empty
+    /// line must be that heading; anything else means there is no usable title.
+    nonisolated static func generatedTitle(fromMarkdown markdown: String) -> String? {
+        for rawLine in markdown.split(separator: "\n", omittingEmptySubsequences: false) {
+            let line = String(rawLine).trimmingCharacters(in: .whitespaces)
+            if line.isEmpty { continue }
+            guard line.hasPrefix("# ") else { return nil }
+            let title = String(line.dropFirst(2)).trimmingCharacters(in: .whitespaces)
+            guard !title.isEmpty else { return nil }
+            let cleaned = TitleHygiene.clean(title)
+            return cleaned == TitleHygiene.fallback ? nil : cleaned
+        }
+        return nil
     }
 }

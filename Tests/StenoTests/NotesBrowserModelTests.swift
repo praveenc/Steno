@@ -103,4 +103,63 @@ struct NotesBrowserModelTests {
         model.refresh()
         #expect(model.entries.isEmpty)
     }
+
+    // MARK: - Generated title (notes-generated-titles)
+
+    @Test("a summarized meeting shows its generated title over the file id")
+    func generatedTitleWins() throws {
+        let transcripts = summTempDir()
+        let summaries = summTempDir()
+        let zoom = try write("Zoom_standup-1_2026-07-18_09-00-00.txt", in: transcripts)
+        let coordinator = makeCoordinator(summariesDir: summaries)
+        try FileManager.default.createDirectory(at: summaries, withIntermediateDirectories: true)
+        try "# Weekly planning sync\n\n## Overview\n\nStuff.\n"
+            .write(to: coordinator.summaryURL(forTranscript: zoom), atomically: true, encoding: .utf8)
+
+        let model = NotesBrowserModel(transcriptsDirectory: transcripts, coordinator: coordinator)
+        model.refresh()
+
+        let entry = try #require(model.entries.first)
+        #expect(entry.title == "Weekly planning sync")
+        #expect(entry.hasSummary == true)
+    }
+
+    @Test("without a summary the file-derived title stands")
+    func fileTitleWithoutSummary() throws {
+        let transcripts = summTempDir()
+        _ = try write("Zoom_standup-1_2026-07-18_09-00-00.txt", in: transcripts)
+        let model = NotesBrowserModel(
+            transcriptsDirectory: transcripts,
+            coordinator: makeCoordinator(summariesDir: summTempDir())
+        )
+        model.refresh()
+        #expect(model.entries.first?.title == "standup-1")
+    }
+
+    @Test("a generic generated title falls back to the file id")
+    func genericGeneratedTitleFallsBack() throws {
+        let transcripts = summTempDir()
+        let summaries = summTempDir()
+        let zoom = try write("Zoom_standup-1_2026-07-18_09-00-00.txt", in: transcripts)
+        let coordinator = makeCoordinator(summariesDir: summaries)
+        try FileManager.default.createDirectory(at: summaries, withIntermediateDirectories: true)
+        try "# Meeting\n".write(to: coordinator.summaryURL(forTranscript: zoom), atomically: true, encoding: .utf8)
+
+        let model = NotesBrowserModel(transcriptsDirectory: transcripts, coordinator: coordinator)
+        model.refresh()
+        #expect(model.entries.first?.title == "standup-1")
+    }
+
+    @Test("generatedTitle parses the first H1 heading, skipping blank lines")
+    func parseH1() {
+        #expect(NotesBrowserModel.generatedTitle(fromMarkdown: "# Roadmap review\n\n## Overview\n") == "Roadmap review")
+        #expect(NotesBrowserModel.generatedTitle(fromMarkdown: "\n\n# Budget\n") == "Budget")
+    }
+
+    @Test("generatedTitle returns nil without a usable heading")
+    func parseNoUsableHeading() {
+        #expect(NotesBrowserModel.generatedTitle(fromMarkdown: "no heading here\n") == nil)
+        #expect(NotesBrowserModel.generatedTitle(fromMarkdown: "# \n") == nil)
+        #expect(NotesBrowserModel.generatedTitle(fromMarkdown: "# Untitled\n") == nil)
+    }
 }

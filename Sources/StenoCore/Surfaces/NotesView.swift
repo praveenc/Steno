@@ -3,8 +3,8 @@ import AppKit
 
 /// Notes surface. Lists recorded meetings, shows whether each has a summary, and
 /// lets the user summarize or open any of them. A slim browser over the
-/// transcript and summary files; the Obsidian vault layout is deferred to
-/// notes-vault.
+/// transcript files and the Obsidian-style note files (dated Markdown with
+/// frontmatter), which live in Steno's folder or a chosen vault.
 struct NotesView: View {
     let model: NotesBrowserModel
     @State private var searchText = ""
@@ -162,8 +162,8 @@ private struct NoteRowView: View {
         }
         Button("Transcript") { reveal(entry.transcriptURL) }
             .controlSize(.small)
-        if entry.hasSummary {
-            Button("Summary") { open(model.summaryURL(for: entry)) }
+        if entry.hasSummary, let note = model.noteURL(for: entry) {
+            Button("Summary") { open(note) }
                 .controlSize(.small)
         }
     }

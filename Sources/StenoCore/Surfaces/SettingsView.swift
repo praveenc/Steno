@@ -1,4 +1,5 @@
 import SwiftUI
+import AppKit
 
 /// Settings surface. Configures capture and summarization: the summarization
 /// mode, the provider, and the provider key (stored in the Keychain), plus a
@@ -38,6 +39,18 @@ struct SettingsView: View {
                 }
                 .pickerStyle(.segmented)
                 Text(summaryModeHint)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+
+            Section("Notes storage") {
+                LabeledContent("Notes go to", value: summarization.notesDestinationDescription)
+                HStack {
+                    Button("Choose Vault...") { chooseVault() }
+                    Button("Use Steno's folder") { summarization.setNotesVault(nil) }
+                        .disabled(summarization.notesVaultPath == nil)
+                }
+                Text("Keep notes in Steno's folder, or point Steno at an Obsidian vault. Inside a vault, notes go in a Steno subfolder as YYYY-MM-DD Title.md with frontmatter.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
@@ -100,6 +113,18 @@ struct SettingsView: View {
 
     private var trimmedKeyInput: String {
         keyInput.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private func chooseVault() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        panel.prompt = "Choose"
+        panel.message = "Choose an Obsidian vault (or any folder) for your notes."
+        if panel.runModal() == .OK, let url = panel.url {
+            summarization.setNotesVault(url.path)
+        }
     }
 
     /// Binds the picker to the model's two-option provider selection. Setting a

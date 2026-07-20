@@ -17,6 +17,9 @@ struct SummarizationSettings: Codable, Sendable, Equatable {
     var minimumTranscriptCharacters: Int
     /// nil means the default summaries directory.
     var summariesDirectoryPath: String?
+    /// Absolute path to an Obsidian vault to store notes in. Steno writes into a
+    /// `Steno` subfolder of it. nil keeps notes in Steno's own folder.
+    var notesVaultPath: String?
 
     init(
         enabled: Bool,
@@ -28,7 +31,8 @@ struct SummarizationSettings: Codable, Sendable, Equatable {
         keyReference: KeyReference,
         automaticOnEnd: Bool,
         minimumTranscriptCharacters: Int,
-        summariesDirectoryPath: String? = nil
+        summariesDirectoryPath: String? = nil,
+        notesVaultPath: String? = nil
     ) {
         self.enabled = enabled
         self.providerFamily = providerFamily
@@ -40,6 +44,7 @@ struct SummarizationSettings: Codable, Sendable, Equatable {
         self.automaticOnEnd = automaticOnEnd
         self.minimumTranscriptCharacters = minimumTranscriptCharacters
         self.summariesDirectoryPath = summariesDirectoryPath
+        self.notesVaultPath = notesVaultPath
     }
 
     /// Amazon Bedrock runtime in us-west-2, Claude Sonnet signed with AWS SigV4,
@@ -58,14 +63,15 @@ struct SummarizationSettings: Codable, Sendable, Equatable {
             keyReference: .awsProfile("001"),
             automaticOnEnd: true,
             minimumTranscriptCharacters: 200,
-            summariesDirectoryPath: nil
+            summariesDirectoryPath: nil,
+            notesVaultPath: nil
         )
     }
 
     enum CodingKeys: String, CodingKey {
         case enabled, providerFamily, endpointBaseURL, model, reasoningEffort
         case authScheme, keyReference, automaticOnEnd, minimumTranscriptCharacters
-        case summariesDirectoryPath
+        case summariesDirectoryPath, notesVaultPath
     }
 
     // Decode leniently against defaults so a partial or older settings file still
@@ -83,6 +89,7 @@ struct SummarizationSettings: Codable, Sendable, Equatable {
         automaticOnEnd = (try? c.decode(Bool.self, forKey: .automaticOnEnd)) ?? d.automaticOnEnd
         minimumTranscriptCharacters = (try? c.decode(Int.self, forKey: .minimumTranscriptCharacters)) ?? d.minimumTranscriptCharacters
         summariesDirectoryPath = try? c.decode(String.self, forKey: .summariesDirectoryPath)
+        notesVaultPath = try? c.decode(String.self, forKey: .notesVaultPath)
     }
 
     /// Self-heal an older settings file that points a Claude model at a Bedrock

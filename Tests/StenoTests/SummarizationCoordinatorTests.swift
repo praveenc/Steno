@@ -35,7 +35,7 @@ private func makeCoordinator(
         settingsProvider: { settings },
         keyResolver: KeyResolver(environment: env, secrets: FakeSecrets(values: [:])),
         transport: FakeTransport(json: "{}"),
-        summaryStore: SummaryStore(directory: summariesDir),
+        notesDirectory: { summariesDir },
         providerFactory: providerFactory
     )
 }
@@ -166,7 +166,7 @@ struct SummarizationCoordinatorTests {
         #expect(store.hasSummary(forTranscript: t2))
     }
 
-    @Test("Backfill summarizes only transcripts that lack a summary")
+    @Test("Backfill summarizes only transcripts that lack a note")
     func backfill() async throws {
         let dir = summTempDir()
         defer { try? FileManager.default.removeItem(at: dir) }
@@ -175,8 +175,15 @@ struct SummarizationCoordinatorTests {
         let t2 = writeTranscript(longTranscript, in: transcripts, name: "Zoom_b_2026-07-18_11-00-00.txt")
         let summaries = dir.appendingPathComponent("summaries", isDirectory: true)
         let store = SummaryStore(directory: summaries)
-        // t1 already has a summary; backfill should leave it and only do t2.
-        try store.write(markdown: "# existing\n", forTranscript: t1)
+        // t1 already has a note; backfill should leave it and only summarize t2.
+        // The stub would retitle t1 to "Weekly sync" if it re-summarized, so the
+        // title staying "existing" proves t1 was skipped.
+        try store.write(
+            summary: MeetingSummary(title: "existing", overview: "prior"),
+            forTranscript: t1,
+            date: ctx.date,
+            platform: "Zoom"
+        )
 
         let coordinator = makeCoordinator(
             settings: .defaults,
@@ -185,8 +192,7 @@ struct SummarizationCoordinatorTests {
 
         await coordinator.backfill(transcriptsDirectory: transcripts)
 
-        let existing = try String(contentsOf: store.summaryURL(forTranscript: t1), encoding: .utf8)
-        #expect(existing == "# existing\n")
+        #expect(store.index()[t1.lastPathComponent]?.title == "existing")
         #expect(store.hasSummary(forTranscript: t2))
     }
 }

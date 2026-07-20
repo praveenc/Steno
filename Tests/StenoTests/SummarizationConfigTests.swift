@@ -51,6 +51,22 @@ struct SummarizationSettingsTests {
         #expect(loaded.reasoningEffort == .high)
         #expect(loaded.endpointBaseURL == SummarizationSettings.defaults.endpointBaseURL)
     }
+
+    @Test("notesVaultPath round-trips, and a file without it decodes to nil")
+    func notesVaultRoundTrip() throws {
+        let dir = summTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let url = dir.appendingPathComponent("vault.json")
+        var s = SummarizationSettings.defaults
+        s.notesVaultPath = "/Users/me/Obsidian/Work"
+        try s.save(to: url)
+        #expect(SummarizationSettings.load(from: url).notesVaultPath == "/Users/me/Obsidian/Work")
+
+        // A partial older file with no notesVaultPath decodes to nil.
+        try Data("{ \"enabled\": true }".utf8).write(to: url)
+        #expect(SummarizationSettings.load(from: url).notesVaultPath == nil)
+    }
     @Test("normalized rewrites a Claude Bedrock Mantle config to the SigV4 runtime provider")
     func normalizeRewritesClaudeToSigV4() {
         var s = SummarizationSettings.defaults
@@ -181,5 +197,43 @@ struct TranscriptFileNameParseTests {
     @Test("Rejects a malformed name")
     func malformed() {
         #expect(TranscriptFileName.parse("random.txt") == nil)
+    }
+}
+
+@Suite("Notes directory resolution")
+struct NotesDirectoryResolutionTests {
+    @Test("A configured vault resolves to its Steno subfolder")
+    func vaultResolvesToSubfolder() {
+        var s = SummarizationSettings.defaults
+        s.notesVaultPath = "/Users/me/Vault"
+        let dir = SummarizationCoordinator.resolveNotesDirectory(s)
+        #expect(dir.path == "/Users/me/Vault/Steno")
+    }
+
+    @Test("A legacy summaries override wins when no vault is set")
+    func overrideResolves() {
+        var s = SummarizationSettings.defaults
+        s.notesVaultPath = nil
+        s.summariesDirectoryPath = "/tmp/custom-summaries"
+        let dir = SummarizationCoordinator.resolveNotesDirectory(s)
+        #expect(dir.path == "/tmp/custom-summaries")
+    }
+
+    @Test("The default summaries folder is used when nothing is configured")
+    func defaultResolves() {
+        var s = SummarizationSettings.defaults
+        s.notesVaultPath = nil
+        s.summariesDirectoryPath = nil
+        let dir = SummarizationCoordinator.resolveNotesDirectory(s)
+        #expect(dir.lastPathComponent == "summaries")
+    }
+
+    @Test("A vault takes precedence over a summaries override")
+    func vaultBeatsOverride() {
+        var s = SummarizationSettings.defaults
+        s.notesVaultPath = "/Users/me/Vault"
+        s.summariesDirectoryPath = "/tmp/custom-summaries"
+        let dir = SummarizationCoordinator.resolveNotesDirectory(s)
+        #expect(dir.path == "/Users/me/Vault/Steno")
     }
 }

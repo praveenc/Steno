@@ -6,6 +6,7 @@ enum OnboardingStep: Int, CaseIterable, Identifiable, Sendable {
     case welcome
     case accessibility
     case summaries
+    case vault
     case done
 
     var id: Int { rawValue }

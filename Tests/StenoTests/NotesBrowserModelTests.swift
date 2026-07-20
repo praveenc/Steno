@@ -6,14 +6,14 @@ import Testing
 @Suite("Notes browser model")
 struct NotesBrowserModelTests {
 
-    /// A coordinator wired to a temp summaries directory, no network needed for
-    /// the status and listing behavior under test.
+    /// A coordinator wired to a temp notes directory, no network needed for the
+    /// status and listing behavior under test.
     private func makeCoordinator(summariesDir: URL) -> SummarizationCoordinator {
         SummarizationCoordinator(
             settingsProvider: { .defaults },
             keyResolver: KeyResolver(environment: [:], secrets: FakeSecrets()),
             transport: FakeTransport(json: sampleSummaryJSON),
-            summaryStore: SummaryStore(directory: summariesDir)
+            notesDirectory: { summariesDir }
         )
     }
 
@@ -21,6 +21,30 @@ struct NotesBrowserModelTests {
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let url = dir.appendingPathComponent(name)
         try "content".write(to: url, atomically: true, encoding: .utf8)
+        return url
+    }
+
+    /// Write a note whose frontmatter `source` keys it to a transcript, so the
+    /// browser's index resolves it. Mirrors what SummaryStore.write produces.
+    @discardableResult
+    private func writeNote(forSource source: String, title: String, in dir: URL) throws -> URL {
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let text = """
+        ---
+        title: "\(title)"
+        date: "2026-07-18"
+        platform: "Zoom"
+        source: "\(source)"
+        ---
+
+        # \(title)
+
+        ## Overview
+
+        Body.
+        """
+        let url = dir.appendingPathComponent("2026-07-18 note-\(UUID().uuidString).md")
+        try Data(text.utf8).write(to: url)
         return url
     }
 
@@ -33,19 +57,20 @@ struct NotesBrowserModelTests {
         _ = try write("notes.md", in: transcripts) // not a transcript
 
         let coordinator = makeCoordinator(summariesDir: summaries)
-        // Give the Zoom meeting a summary file at the coordinator's own path.
-        try FileManager.default.createDirectory(at: summaries, withIntermediateDirectories: true)
-        try "summary".write(to: coordinator.summaryURL(forTranscript: zoom), atomically: true, encoding: .utf8)
+        // Give the Zoom meeting a note keyed to its transcript by frontmatter.
+        try writeNote(forSource: zoom.lastPathComponent, title: "Zoom standup", in: summaries)
 
         let model = NotesBrowserModel(transcriptsDirectory: transcripts, coordinator: coordinator)
         model.refresh()
 
         #expect(model.entries.count == 2) // the .md file is excluded
-        let zoomEntry = try #require(model.entries.first { $0.title == "standup-1" })
-        let slackEntry = try #require(model.entries.first { $0.title == "huddle-2" })
+        let zoomEntry = try #require(model.entries.first { $0.transcriptURL.lastPathComponent == zoom.lastPathComponent })
+        let slackEntry = try #require(model.entries.first { $0.platform == "Slack" })
         #expect(zoomEntry.hasSummary == true)
-        #expect(slackEntry.hasSummary == false)
+        #expect(zoomEntry.title == "Zoom standup") // the note's title leads
         #expect(zoomEntry.platform == "Zoom")
+        #expect(slackEntry.hasSummary == false)
+        #expect(slackEntry.title == "huddle-2")
     }
 
     @Test("entries are sorted most recent first")
@@ -80,18 +105,35 @@ struct NotesBrowserModelTests {
         #expect(model.entries[0].title == "Untitled meeting")
     }
 
-    @Test("summaryURL resolves through the coordinator")
-    func summaryURLResolvesThroughCoordinator() throws {
+    @Test("noteURL resolves through the coordinator")
+    func noteURLResolvesThroughCoordinator() throws {
         let transcripts = summTempDir()
         let summaries = summTempDir()
         let zoom = try write("Zoom_x_2026-07-18_09-00-00.txt", in: transcripts)
+        let noteURL = try writeNote(forSource: zoom.lastPathComponent, title: "Design review", in: summaries)
         let coordinator = makeCoordinator(summariesDir: summaries)
         let model = NotesBrowserModel(transcriptsDirectory: transcripts, coordinator: coordinator)
         model.refresh()
 
         let entry = try #require(model.entries.first)
-        #expect(model.summaryURL(for: entry) == coordinator.summaryURL(forTranscript: zoom))
-        #expect(model.summaryURL(for: entry).lastPathComponent == "Zoom_x_2026-07-18_09-00-00.summary.md")
+        // Both the model and the coordinator resolve through the same index, so
+        // their URLs match exactly; the written path may differ only by the
+        // /private symlink, so compare it by filename.
+        #expect(model.noteURL(for: entry) == coordinator.noteURL(forTranscript: zoom))
+        #expect(model.noteURL(for: entry)?.lastPathComponent == noteURL.lastPathComponent)
+    }
+
+    @Test("noteURL is nil for a meeting with no note")
+    func noteURLNilWithoutNote() throws {
+        let transcripts = summTempDir()
+        _ = try write("Zoom_x_2026-07-18_09-00-00.txt", in: transcripts)
+        let model = NotesBrowserModel(
+            transcriptsDirectory: transcripts,
+            coordinator: makeCoordinator(summariesDir: summTempDir())
+        )
+        model.refresh()
+        let entry = try #require(model.entries.first)
+        #expect(model.noteURL(for: entry) == nil)
     }
 
     @Test("a missing transcripts directory yields an empty list")
@@ -106,15 +148,13 @@ struct NotesBrowserModelTests {
 
     // MARK: - Generated title (notes-generated-titles)
 
-    @Test("a summarized meeting shows its generated title over the file id")
+    @Test("a summarized meeting shows its note title over the file id")
     func generatedTitleWins() throws {
         let transcripts = summTempDir()
         let summaries = summTempDir()
         let zoom = try write("Zoom_standup-1_2026-07-18_09-00-00.txt", in: transcripts)
         let coordinator = makeCoordinator(summariesDir: summaries)
-        try FileManager.default.createDirectory(at: summaries, withIntermediateDirectories: true)
-        try "# Weekly planning sync\n\n## Overview\n\nStuff.\n"
-            .write(to: coordinator.summaryURL(forTranscript: zoom), atomically: true, encoding: .utf8)
+        try writeNote(forSource: zoom.lastPathComponent, title: "Weekly planning sync", in: summaries)
 
         let model = NotesBrowserModel(transcriptsDirectory: transcripts, coordinator: coordinator)
         model.refresh()
@@ -136,18 +176,18 @@ struct NotesBrowserModelTests {
         #expect(model.entries.first?.title == "standup-1")
     }
 
-    @Test("a generic generated title falls back to the file id")
+    @Test("a generic note title falls back to the file id")
     func genericGeneratedTitleFallsBack() throws {
         let transcripts = summTempDir()
         let summaries = summTempDir()
         let zoom = try write("Zoom_standup-1_2026-07-18_09-00-00.txt", in: transcripts)
         let coordinator = makeCoordinator(summariesDir: summaries)
-        try FileManager.default.createDirectory(at: summaries, withIntermediateDirectories: true)
-        try "# Meeting\n".write(to: coordinator.summaryURL(forTranscript: zoom), atomically: true, encoding: .utf8)
+        try writeNote(forSource: zoom.lastPathComponent, title: "Meeting", in: summaries)
 
         let model = NotesBrowserModel(transcriptsDirectory: transcripts, coordinator: coordinator)
         model.refresh()
         #expect(model.entries.first?.title == "standup-1")
+        #expect(model.entries.first?.hasSummary == true)
     }
 
     @Test("generatedTitle parses the first H1 heading, skipping blank lines")

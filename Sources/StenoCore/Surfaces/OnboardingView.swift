@@ -77,6 +77,7 @@ struct OnboardingView: View {
         case .welcome: "Welcome to Steno"
         case .accessibility: "Grant Accessibility"
         case .summaries: "Set up summaries"
+        case .vault: "Store notes in a vault"
         case .done: "You are all set"
         }
     }
@@ -89,6 +90,7 @@ struct OnboardingView: View {
         case .welcome: welcomeStep
         case .accessibility: accessibilityStep
         case .summaries: summariesStep
+        case .vault: vaultStep
         case .done: doneStep
         }
     }
@@ -207,6 +209,25 @@ struct OnboardingView: View {
         }
     }
 
+    private var vaultStep: some View {
+        @Bindable var summarization = model.summarization
+        return VStack(alignment: .leading, spacing: 14) {
+            Text("Steno saves each summary as a Markdown note. Keep them in Steno's own folder, or point Steno at an Obsidian vault so your notes live beside the rest of your writing.")
+                .fixedSize(horizontal: false, vertical: true)
+            LabeledContent("Notes go to", value: summarization.notesDestinationDescription)
+            HStack(spacing: 10) {
+                Button("Choose Vault...") { chooseVault(summarization) }
+                    .buttonStyle(.borderedProminent)
+                Button("Keep in Steno's folder") { summarization.setNotesVault(nil) }
+                    .disabled(summarization.notesVaultPath == nil)
+            }
+            Text("Inside a vault, notes go in a Steno subfolder as YYYY-MM-DD Title.md with frontmatter. You can change this later in Settings.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
     private var doneStep: some View {
         VStack(alignment: .leading, spacing: 14) {
             Label("Setup complete", systemImage: "checkmark.seal.fill")
@@ -222,6 +243,18 @@ struct OnboardingView: View {
     }
 
     // MARK: - Helpers
+
+    private func chooseVault(_ summarization: SummarizationSettingsModel) {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        panel.prompt = "Choose"
+        panel.message = "Choose an Obsidian vault (or any folder) for your notes."
+        if panel.runModal() == .OK, let url = panel.url {
+            summarization.setNotesVault(url.path)
+        }
+    }
 
     private func providerBinding(_ summarization: SummarizationSettingsModel) -> Binding<ProviderFamily> {
         Binding(

@@ -58,8 +58,18 @@ struct OnboardingModelTests {
         #expect(model.step == .welcome)
         model.advance(); #expect(model.step == .accessibility)
         model.advance(); #expect(model.step == .summaries)
+        model.advance(); #expect(model.step == .vault)
         model.advance(); #expect(model.step == .done)
         model.advance(); #expect(model.step == .done)
+    }
+
+    @Test("Steps run welcome, accessibility, summaries, vault, done")
+    func stepOrder() {
+        #expect(OnboardingStep.allCases.count == 5)
+        #expect(OnboardingStep.allCases == [.welcome, .accessibility, .summaries, .vault, .done])
+        // The vault step sits between summaries and done.
+        #expect(OnboardingStep.summaries.rawValue == OnboardingStep.vault.rawValue - 1)
+        #expect(OnboardingStep.done.rawValue == OnboardingStep.vault.rawValue + 1)
     }
 
     @Test("Back walks the steps and stops at the first")

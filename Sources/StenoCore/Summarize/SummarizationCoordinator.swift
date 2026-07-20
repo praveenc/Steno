@@ -3,12 +3,15 @@ import Observation
 
 /// Runs summarization best-effort and serializes it.
 ///
-/// The pipeline reads a transcript, calls the configured provider, renders
-/// Markdown, and writes one summary file. Every failure is caught and recorded
-/// as `status`; nothing here can block or break capture. A single-flight guard
+/// The pipeline reads a transcript, calls the configured provider, renders a
+/// note, and writes one note file. Every failure is caught and recorded as
+/// `status`; nothing here can block or break capture. A single-flight guard
 /// keeps at most one summarization running at a time; further requests queue and
 /// run in order. Launch-time backfill summarizes saved transcripts that still
-/// lack a summary.
+/// lack a note.
+///
+/// The notes directory is resolved on demand rather than fixed at construction,
+/// so changing the notes vault takes effect for the next note without a relaunch.
 @MainActor
 @Observable
 final class SummarizationCoordinator {
@@ -26,8 +29,12 @@ final class SummarizationCoordinator {
     private let settingsProvider: () -> SummarizationSettings
     private let keyResolver: KeyResolver
     private let transport: HTTPTransport
-    private let summaryStore: SummaryStore
+    private let notesDirectory: () -> URL
     private let providerFactory: (SummarizationSettings, String, HTTPTransport) -> SummarizationProvider
+
+    /// A fresh store over the current notes directory. Resolved per use so a
+    /// vault change is picked up without recreating the coordinator.
+    private var store: SummaryStore { SummaryStore(directory: notesDirectory()) }
 
     private struct Job { let url: URL; let context: MeetingContext }
     private var pending: [Job] = []
@@ -37,13 +44,13 @@ final class SummarizationCoordinator {
         settingsProvider: @escaping () -> SummarizationSettings,
         keyResolver: KeyResolver,
         transport: HTTPTransport,
-        summaryStore: SummaryStore,
+        notesDirectory: @escaping () -> URL,
         providerFactory: @escaping (SummarizationSettings, String, HTTPTransport) -> SummarizationProvider = SummarizationCoordinator.defaultProviderFactory
     ) {
         self.settingsProvider = settingsProvider
         self.keyResolver = keyResolver
         self.transport = transport
-        self.summaryStore = summaryStore
+        self.notesDirectory = notesDirectory
         self.providerFactory = providerFactory
     }
 
@@ -60,8 +67,8 @@ final class SummarizationCoordinator {
         Task { await summarize(url: transcriptURL, context: context) }
     }
 
-    /// Summarize saved transcripts that have no summary yet. Ordered by name so
-    /// the run is deterministic.
+    /// Summarize saved transcripts that have no note yet. Ordered by name so the
+    /// run is deterministic.
     func backfill(transcriptsDirectory: URL, fileManager: FileManager = .default) async {
         guard settingsProvider().enabled else { return }
         guard let entries = try? fileManager.contentsOfDirectory(
@@ -71,7 +78,10 @@ final class SummarizationCoordinator {
         let transcripts = entries
             .filter { $0.pathExtension == "txt" }
             .sorted { $0.lastPathComponent < $1.lastPathComponent }
-        for transcript in transcripts where !summaryStore.hasSummary(forTranscript: transcript) {
+        // One index pass; the transcripts we act on are all distinct, so a note
+        // written mid-loop never needs to reappear in this snapshot.
+        let notes = store.index(fileManager: fileManager)
+        for transcript in transcripts where notes[transcript.lastPathComponent] == nil {
             await summarize(url: transcript, context: .fromTranscript(transcript))
         }
     }
@@ -93,15 +103,21 @@ final class SummarizationCoordinator {
 
     // MARK: - Status queries
 
-    /// Whether a summary already exists for a transcript. Reads the same summary
-    /// store the pipeline writes to, so the browser and pipeline never disagree.
+    /// Whether a note already exists for a transcript. Reads the same store the
+    /// pipeline writes to, so the browser and pipeline never disagree.
     func hasSummary(forTranscript url: URL) -> Bool {
-        summaryStore.hasSummary(forTranscript: url)
+        store.hasSummary(forTranscript: url)
     }
 
-    /// The summary file URL for a transcript (whether or not it exists yet).
-    func summaryURL(forTranscript url: URL) -> URL {
-        summaryStore.summaryURL(forTranscript: url)
+    /// The note file URL for a transcript, or nil when none exists yet.
+    func noteURL(forTranscript url: URL) -> URL? {
+        store.noteURL(forTranscript: url)
+    }
+
+    /// The current notes indexed by the transcript filename they record, for the
+    /// browser to resolve status, titles, and opening in one pass.
+    func notesIndex() -> [String: SummaryStore.NoteRef] {
+        store.index()
     }
 
     // MARK: - Pipeline (best-effort)
@@ -135,8 +151,12 @@ final class SummarizationCoordinator {
         )
         do {
             let summary = try await provider.summarize(request)
-            let markdown = SummaryMarkdownRenderer.render(summary)
-            let output = try summaryStore.write(markdown: markdown, forTranscript: url)
+            let output = try store.write(
+                summary: summary,
+                forTranscript: url,
+                date: context.date,
+                platform: context.platform
+            )
             status = .done(output)
         } catch let error as SummarizationError {
             status = .failed(Self.describe(error))
@@ -195,20 +215,27 @@ final class SummarizationCoordinator {
         }
     }
 
+    /// The effective notes directory for a settings value: a configured vault's
+    /// `Steno` subfolder, else a legacy summaries override, else the default
+    /// summaries folder.
+    nonisolated static func resolveNotesDirectory(_ settings: SummarizationSettings) -> URL {
+        if let vault = settings.notesVaultPath, !vault.isEmpty {
+            return URL(fileURLWithPath: vault, isDirectory: true)
+                .appendingPathComponent("Steno", isDirectory: true)
+        }
+        if let path = settings.summariesDirectoryPath, !path.isEmpty {
+            return URL(fileURLWithPath: path, isDirectory: true)
+        }
+        return (try? SummaryStore.defaultDirectory())
+            ?? URL(fileURLWithPath: NSTemporaryDirectory())
+                .appendingPathComponent("Steno/summaries", isDirectory: true)
+    }
+
     /// Wire production dependencies: settings loaded from disk, Keychain and
-    /// environment key resolution, URLSession transport, and the default
-    /// summaries directory (honoring a configured override).
+    /// environment key resolution, URLSession transport, and a notes directory
+    /// resolved live from settings (honoring a configured vault or override).
     static func makeDefault() -> SummarizationCoordinator {
         let settingsURL = try? SummarizationSettings.defaultURL()
-        let loaded = settingsURL.map { SummarizationSettings.load(from: $0) } ?? .defaults
-        let summariesDirectory: URL = {
-            if let path = loaded.summariesDirectoryPath, !path.isEmpty {
-                return URL(fileURLWithPath: path, isDirectory: true)
-            }
-            return (try? SummaryStore.defaultDirectory())
-                ?? URL(fileURLWithPath: NSTemporaryDirectory())
-                    .appendingPathComponent("Steno/summaries", isDirectory: true)
-        }()
         return SummarizationCoordinator(
             settingsProvider: {
                 guard let url = settingsURL else { return .defaults }
@@ -216,7 +243,10 @@ final class SummarizationCoordinator {
             },
             keyResolver: KeyResolver(),
             transport: URLSessionTransport(),
-            summaryStore: SummaryStore(directory: summariesDirectory)
+            notesDirectory: {
+                let settings = settingsURL.map { SummarizationSettings.load(from: $0) } ?? .defaults
+                return resolveNotesDirectory(settings)
+            }
         )
     }
 }

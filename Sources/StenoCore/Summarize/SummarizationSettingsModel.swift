@@ -97,6 +97,28 @@ final class SummarizationSettingsModel {
         }
     }
 
+    // MARK: - Notes storage
+
+    /// The configured Obsidian vault path for notes, or nil when notes are kept
+    /// in Steno's own folder.
+    var notesVaultPath: String? { settings.notesVaultPath }
+
+    /// A human label for where notes are stored: the vault path, or a plain name
+    /// for Steno's own folder.
+    var notesDestinationDescription: String {
+        if let vault = settings.notesVaultPath, !vault.isEmpty { return vault }
+        return "Steno's folder"
+    }
+
+    /// Store notes in an Obsidian vault (Steno writes into its `Steno`
+    /// subfolder), or pass nil to keep them in Steno's own folder. Persists
+    /// immediately; the next note is written and read at the new location.
+    func setNotesVault(_ path: String?) {
+        let trimmed = path?.trimmingCharacters(in: .whitespacesAndNewlines)
+        settings.notesVaultPath = (trimmed?.isEmpty ?? true) ? nil : trimmed
+        persist()
+    }
+
     // MARK: - Key management
 
     /// Store a provider key in the Keychain and point the settings reference at

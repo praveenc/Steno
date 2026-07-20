@@ -152,4 +152,30 @@ struct SummarizationSettingsModelTests {
         let model = SummarizationSettingsModel(settingsURL: url, secrets: FakeSecrets(), environment: [:])
         #expect(model.providerDisplayName == "OpenAI")
     }
+
+    @Test("notes default to Steno's folder, and setting a vault persists")
+    func notesVaultSetAndClear() {
+        let (model, url, _) = makeModel()
+        #expect(model.notesVaultPath == nil)
+        #expect(model.notesDestinationDescription == "Steno's folder")
+
+        model.setNotesVault("  /Users/me/Vault  ")
+        #expect(model.notesVaultPath == "/Users/me/Vault")
+        #expect(model.notesDestinationDescription == "/Users/me/Vault")
+        #expect(SummarizationSettings.load(from: url).notesVaultPath == "/Users/me/Vault")
+
+        model.setNotesVault(nil)
+        #expect(model.notesVaultPath == nil)
+        #expect(model.notesDestinationDescription == "Steno's folder")
+        #expect(SummarizationSettings.load(from: url).notesVaultPath == nil)
+    }
+
+    @Test("setNotesVault treats a blank path as clearing the vault")
+    func notesVaultBlankClears() {
+        let (model, _, _) = makeModel()
+        model.setNotesVault("/tmp/x")
+        #expect(model.notesVaultPath == "/tmp/x")
+        model.setNotesVault("   ")
+        #expect(model.notesVaultPath == nil)
+    }
 }

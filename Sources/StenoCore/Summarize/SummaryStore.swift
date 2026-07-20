@@ -1,10 +1,14 @@
 import Foundation
 
-/// Resolves where summary files live and writes one summary per transcript.
+/// Resolves where note files live, writes one note per transcript, and finds the
+/// note that belongs to a transcript.
 ///
-/// A summary sits beside no one: it is a simple, findable intermediate artifact
-/// named for its transcript (same stem, `.summary.md`). The later notes-vault
-/// stage reads these to build the Obsidian note.
+/// Notes are Obsidian-friendly: `YYYY-MM-DD <Title>.md` with YAML frontmatter
+/// that records the meeting `title`, `date`, `platform`, the transcript it came
+/// from (`source`, the stable lookup key), and the `people` who took part. The
+/// friendly name is not derivable from a transcript, so the note for a transcript
+/// is found by scanning the directory for the note whose frontmatter `source`
+/// matches the transcript filename.
 struct SummaryStore {
     let directory: URL
 
@@ -16,25 +20,85 @@ struct SummaryStore {
             .appendingPathComponent("summaries", isDirectory: true)
     }
 
-    /// The summary file URL for a transcript: same stem, `.summary.md`.
-    func summaryURL(forTranscript transcript: URL) -> URL {
-        let stem = transcript.deletingPathExtension().lastPathComponent
-        return directory.appendingPathComponent("\(stem).summary.md")
+    /// One note the browser can list: its file URL and its display title.
+    struct NoteRef: Equatable, Sendable {
+        let url: URL
+        let title: String?
+    }
+
+    /// Map every note in the directory by the transcript filename it records in
+    /// frontmatter. Notes without a `source` (a stray file, a hand-edited note)
+    /// are skipped. Reading each note once here lets the browser resolve status
+    /// and titles in a single pass.
+    func index(fileManager: FileManager = .default) -> [String: NoteRef] {
+        guard let items = try? fileManager.contentsOfDirectory(
+            at: directory,
+            includingPropertiesForKeys: nil
+        ) else { return [:] }
+        var out: [String: NoteRef] = [:]
+        for url in items where url.pathExtension == "md" {
+            guard let text = try? String(contentsOf: url, encoding: .utf8),
+                  let source = NoteFile.source(fromMarkdown: text) else { continue }
+            out[source] = NoteRef(url: url, title: NoteFile.title(fromMarkdown: text))
+        }
+        return out
+    }
+
+    /// The existing note for a transcript, matched by frontmatter `source`.
+    func noteURL(forTranscript transcript: URL, fileManager: FileManager = .default) -> URL? {
+        index(fileManager: fileManager)[transcript.lastPathComponent]?.url
     }
 
     func hasSummary(forTranscript transcript: URL, fileManager: FileManager = .default) -> Bool {
-        fileManager.fileExists(atPath: summaryURL(forTranscript: transcript).path)
+        noteURL(forTranscript: transcript, fileManager: fileManager) != nil
     }
 
+    /// Write the note for a transcript. The filename is `YYYY-MM-DD <Title>.md`;
+    /// when a different meeting already holds that name on the same day, an HHmm
+    /// suffix disambiguates. Re-summarizing overwrites the transcript's existing
+    /// note, and when a new title changes the filename the stale file is removed,
+    /// so there is always exactly one note per transcript.
     @discardableResult
     func write(
-        markdown: String,
+        summary: MeetingSummary,
         forTranscript transcript: URL,
+        date: Date,
+        platform: String,
+        timeZone: TimeZone = .current,
         fileManager: FileManager = .default
     ) throws -> URL {
         try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
-        let url = summaryURL(forTranscript: transcript)
-        try Data(markdown.utf8).write(to: url)
-        return url
+        let source = transcript.lastPathComponent
+        let existing = noteURL(forTranscript: transcript, fileManager: fileManager)
+        let base = NoteFile.baseName(date: date, title: summary.title, timeZone: timeZone)
+        var target = directory.appendingPathComponent("\(base).md")
+        // Disambiguate only against a note that belongs to a different transcript.
+        if fileManager.fileExists(atPath: target.path),
+           sourceOf(target, fileManager: fileManager) != source {
+            let stamp = NoteFile.timeStamp(date, timeZone: timeZone)
+            target = directory.appendingPathComponent("\(base) \(stamp).md")
+        }
+        let content = NoteFile.render(
+            summary: summary,
+            date: date,
+            platform: platform,
+            source: source,
+            timeZone: timeZone
+        )
+        try Data(content.utf8).write(to: target)
+        // Remove a stale note only when it is genuinely a different file. Compare
+        // resolved paths: `index()` returns symlink-resolved URLs, so a raw URL
+        // comparison could treat the note we just wrote as stale and delete it
+        // when the notes directory (a chosen vault) sits under a symlink.
+        if let existing,
+           existing.resolvingSymlinksInPath() != target.resolvingSymlinksInPath() {
+            try? fileManager.removeItem(at: existing)
+        }
+        return target
+    }
+
+    private func sourceOf(_ url: URL, fileManager: FileManager) -> String? {
+        guard let text = try? String(contentsOf: url, encoding: .utf8) else { return nil }
+        return NoteFile.source(fromMarkdown: text)
     }
 }

@@ -1,0 +1,65 @@
+# onboarding-setup Specification
+
+## Purpose
+TBD - created by archiving change onboarding-setup. Update Purpose after archive.
+## Requirements
+### Requirement: First-run setup presentation
+Steno SHALL present a guided setup flow the first time it launches and SHALL NOT present it on later launches once the user finishes it. Completion state SHALL persist across launches in a settings file and SHALL default to not completed.
+
+#### Scenario: First launch shows setup
+- **WHEN** Steno launches with no stored setup-completion state
+- **THEN** it presents the guided setup flow over the main window
+
+#### Scenario: Later launch skips setup
+- **WHEN** Steno launches after setup was completed
+- **THEN** it does not present the setup flow and opens to the Notes surface
+
+#### Scenario: Completion persists across relaunch
+- **WHEN** the user finishes setup and the app relaunches
+- **THEN** the setup flow is not shown again
+
+### Requirement: Guided Accessibility step
+The setup flow SHALL show whether Accessibility permission is granted, SHALL offer a control that opens the macOS Accessibility settings pane when it is not, and SHALL reflect a grant that happens during setup without a relaunch. The user SHALL be able to continue past this step even when permission is not yet granted, because watching resumes automatically once permission is granted later.
+
+#### Scenario: Permission missing during setup
+- **WHEN** Accessibility permission is not granted while the step is showing
+- **THEN** the step shows a not-granted state and a control that opens the macOS Accessibility settings pane
+
+#### Scenario: Permission granted during setup
+- **WHEN** the user grants Accessibility permission while the step is showing and returns to Steno
+- **THEN** the step reflects the granted state without a relaunch
+
+#### Scenario: Continue without permission
+- **WHEN** permission is not granted and the user continues past the step
+- **THEN** setup proceeds and watching will resume automatically once permission is granted
+
+### Requirement: Summarization setup step
+The setup flow SHALL let the user choose how summaries are produced (off, manual, or automatic), choose the provider (Amazon Bedrock signed with SigV4 or the local kiro-cli login), and, for Bedrock, store a provider key in the Keychain or keep an already-resolved key source. It SHALL reuse the same persisted settings and secure key storage as the Settings surface and SHALL NOT display any secret value. Selecting kiro-cli SHALL require no key.
+
+#### Scenario: Choosing a mode persists
+- **WHEN** the user picks a summarization mode in setup and finishes
+- **THEN** that mode is recorded in the settings file
+
+#### Scenario: Saving a key in setup stores it in the Keychain
+- **WHEN** the user enters a provider key in the summaries step
+- **THEN** the key is written to the Keychain and no key value is written to the settings file
+
+#### Scenario: Selecting kiro-cli needs no key
+- **WHEN** the user selects the local kiro-cli provider in setup
+- **THEN** the step requires no key entry
+
+### Requirement: Completion and re-entry
+Finishing the setup flow SHALL mark setup complete and dismiss it, returning the user to the Notes surface. The Settings surface SHALL offer a control to run setup again, which SHALL re-present the flow and re-check the Accessibility grant, so a permission dropped by a re-signed reinstall can be restored without editing settings by hand. Re-running setup SHALL NOT wipe existing settings.
+
+#### Scenario: Finishing dismisses and completes
+- **WHEN** the user finishes setup
+- **THEN** the flow is dismissed, setup is marked complete, and the Notes surface is shown
+
+#### Scenario: Re-running setup from Settings
+- **WHEN** the user chooses to run setup again from Settings
+- **THEN** the setup flow is presented again and re-checks the Accessibility grant
+
+#### Scenario: Re-running preserves settings
+- **WHEN** the user runs setup again after having configured a provider and mode
+- **THEN** the existing provider, key source, and mode remain unchanged
+

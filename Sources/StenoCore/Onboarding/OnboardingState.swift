@@ -29,14 +29,7 @@ struct OnboardingState: Codable, Sendable, Equatable {
 
     /// Default settings file location, next to the other Steno settings files.
     static func defaultURL(fileManager: FileManager = .default) throws -> URL {
-        let base = try fileManager.url(
-            for: .applicationSupportDirectory,
-            in: .userDomainMask,
-            appropriateFor: nil,
-            create: true
-        )
-        return base
-            .appendingPathComponent("Steno", isDirectory: true)
+        StenoPaths.baseDirectory(fileManager: fileManager)
             .appendingPathComponent("onboarding.json")
     }
 

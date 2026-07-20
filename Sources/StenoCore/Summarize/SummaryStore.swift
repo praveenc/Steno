@@ -10,16 +10,9 @@ struct SummaryStore {
 
     init(directory: URL) { self.directory = directory }
 
-    /// Default location: ~/Library/Application Support/Steno/summaries
+    /// Default location: ~/.steno/summaries
     static func defaultDirectory(fileManager: FileManager = .default) throws -> URL {
-        let base = try fileManager.url(
-            for: .applicationSupportDirectory,
-            in: .userDomainMask,
-            appropriateFor: nil,
-            create: true
-        )
-        return base
-            .appendingPathComponent("Steno", isDirectory: true)
+        StenoPaths.baseDirectory(fileManager: fileManager)
             .appendingPathComponent("summaries", isDirectory: true)
     }
 

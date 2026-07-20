@@ -49,14 +49,7 @@ struct CaptureSettings: Codable, Sendable, Equatable {
 
     /// Default settings file location, next to the summarization settings file.
     static func defaultURL(fileManager: FileManager = .default) throws -> URL {
-        let base = try fileManager.url(
-            for: .applicationSupportDirectory,
-            in: .userDomainMask,
-            appropriateFor: nil,
-            create: true
-        )
-        return base
-            .appendingPathComponent("Steno", isDirectory: true)
+        StenoPaths.baseDirectory(fileManager: fileManager)
             .appendingPathComponent("capture-settings.json")
     }
 

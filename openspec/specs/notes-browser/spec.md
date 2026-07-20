@@ -94,3 +94,33 @@ The Notes surface SHALL provide a search field that filters the listed meetings 
 - **WHEN** a search matches no meeting
 - **THEN** the Notes surface shows a no-results state rather than an empty list
 
+### Requirement: Live list refresh with the app's summarization
+The Notes surface and the app SHALL share one summarization coordinator, so the list's summary status and its status banner reflect the same runs the app performs. The Notes list SHALL refresh automatically when an automatic (session-end or backfill) summarization completes and when a newly captured transcript is saved, so a summary or a new meeting appears without a manual refresh.
+
+#### Scenario: An automatic summary appears without a manual refresh
+- **WHEN** an automatic summarization completes while the Notes surface is open
+- **THEN** the summarized meeting's row updates to show a summary exists, without the user pressing Refresh
+
+#### Scenario: A newly captured meeting appears without a manual refresh
+- **WHEN** capture saves a new transcript
+- **THEN** the Notes list includes the new meeting without the user pressing Refresh
+
+#### Scenario: The status banner reflects the app's summarization
+- **WHEN** the app runs a summarization outside the Notes surface, such as on session end or during backfill
+- **THEN** the Notes status banner reflects that run's progress and outcome
+
+### Requirement: Prefer the generated meeting title
+When a meeting has a summary, the Notes surface SHALL display the summary's generated title in place of the transcript's file-derived identifier. When no summary exists, or the generated title is empty or a generic label, the Notes surface SHALL fall back to the file-derived title.
+
+#### Scenario: A summarized meeting shows its generated title
+- **WHEN** a listed meeting has a summary whose title is a usable, non-generic title
+- **THEN** the row shows that generated title instead of the file-derived identifier
+
+#### Scenario: Without a summary the file-derived title is shown
+- **WHEN** a listed meeting has no summary
+- **THEN** the row shows the title derived from the transcript file name
+
+#### Scenario: A generic generated title is ignored
+- **WHEN** a summarized meeting's generated title is empty or a generic label
+- **THEN** the row falls back to the file-derived title rather than showing a generic label
+

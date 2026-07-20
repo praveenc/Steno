@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import UniformTypeIdentifiers
 
 /// Settings surface. Configures capture and summarization: the summarization
 /// mode, the provider, and the provider key (stored in the Keychain), plus a
@@ -53,6 +54,15 @@ struct SettingsView: View {
                         .disabled(summarization.notesVaultPath == nil)
                 }
                 Text("Keep notes in Steno's folder, or point Steno at an Obsidian vault. Inside a vault, notes go in a Steno subfolder as YYYY-MM-DD Title.md with frontmatter.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                LabeledContent("Open notes with", value: summarization.notesEditorDescription)
+                HStack {
+                    Button("Choose App...") { chooseEditor() }
+                    Button("Use system default") { summarization.setNotesEditorApp(nil) }
+                        .disabled(summarization.notesEditorAppPath == nil)
+                }
+                Text("Choose the app that opens when you click Summary, or use the system default handler for the note file type.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
@@ -170,6 +180,20 @@ struct SettingsView: View {
         panel.message = "Choose an Obsidian vault (or any folder) for your notes."
         if panel.runModal() == .OK, let url = panel.url {
             summarization.setNotesVault(url.path)
+        }
+    }
+
+    private func chooseEditor() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.allowedContentTypes = [.application]
+        panel.directoryURL = URL(fileURLWithPath: "/Applications")
+        panel.prompt = "Choose"
+        panel.message = "Choose the application used to open your notes."
+        if panel.runModal() == .OK, let url = panel.url {
+            summarization.setNotesEditorApp(url.path)
         }
     }
 

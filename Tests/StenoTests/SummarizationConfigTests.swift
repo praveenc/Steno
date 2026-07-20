@@ -69,6 +69,22 @@ struct SummarizationSettingsTests {
         #expect(SummarizationSettings.load(from: url).notesVaultPath == nil)
     }
 
+    @Test("notesEditorAppPath round-trips, and a file without it decodes to nil")
+    func notesEditorRoundTrip() throws {
+        let dir = summTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let url = dir.appendingPathComponent("editor.json")
+        var s = SummarizationSettings.defaults
+        s.notesEditorAppPath = "/Applications/TextEdit.app"
+        try s.save(to: url)
+        #expect(SummarizationSettings.load(from: url).notesEditorAppPath == "/Applications/TextEdit.app")
+
+        // A partial older file with no notesEditorAppPath decodes to nil.
+        try Data("{ \"enabled\": true }".utf8).write(to: url)
+        #expect(SummarizationSettings.load(from: url).notesEditorAppPath == nil)
+    }
+
     @Test("awsProfileName round-trips, and a file without it decodes to 001")
     func awsProfileNameRoundTrip() throws {
         let dir = summTempDir()

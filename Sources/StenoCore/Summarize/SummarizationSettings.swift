@@ -25,6 +25,9 @@ struct SummarizationSettings: Codable, Sendable, Equatable {
     /// Absolute path to an Obsidian vault to store notes in. Steno writes into a
     /// `Steno` subfolder of it. nil keeps notes in Steno's own folder.
     var notesVaultPath: String?
+    /// Absolute path to the application used to open a note from the Notes list.
+    /// nil opens with the system default handler for the note file type.
+    var notesEditorAppPath: String?
 
     init(
         enabled: Bool,
@@ -38,7 +41,8 @@ struct SummarizationSettings: Codable, Sendable, Equatable {
         automaticOnEnd: Bool,
         minimumTranscriptCharacters: Int,
         summariesDirectoryPath: String? = nil,
-        notesVaultPath: String? = nil
+        notesVaultPath: String? = nil,
+        notesEditorAppPath: String? = nil
     ) {
         self.enabled = enabled
         self.providerFamily = providerFamily
@@ -52,6 +56,7 @@ struct SummarizationSettings: Codable, Sendable, Equatable {
         self.minimumTranscriptCharacters = minimumTranscriptCharacters
         self.summariesDirectoryPath = summariesDirectoryPath
         self.notesVaultPath = notesVaultPath
+        self.notesEditorAppPath = notesEditorAppPath
     }
 
     /// Amazon Bedrock runtime in us-west-2, Claude Sonnet signed with AWS SigV4,
@@ -72,14 +77,15 @@ struct SummarizationSettings: Codable, Sendable, Equatable {
             automaticOnEnd: true,
             minimumTranscriptCharacters: 200,
             summariesDirectoryPath: nil,
-            notesVaultPath: nil
+            notesVaultPath: nil,
+            notesEditorAppPath: nil
         )
     }
 
     enum CodingKeys: String, CodingKey {
         case enabled, providerFamily, endpointBaseURL, model, reasoningEffort
         case authScheme, keyReference, awsProfileName, automaticOnEnd, minimumTranscriptCharacters
-        case summariesDirectoryPath, notesVaultPath
+        case summariesDirectoryPath, notesVaultPath, notesEditorAppPath
     }
 
     // Decode leniently against defaults so a partial or older settings file still
@@ -99,6 +105,7 @@ struct SummarizationSettings: Codable, Sendable, Equatable {
         minimumTranscriptCharacters = (try? c.decode(Int.self, forKey: .minimumTranscriptCharacters)) ?? d.minimumTranscriptCharacters
         summariesDirectoryPath = try? c.decode(String.self, forKey: .summariesDirectoryPath)
         notesVaultPath = try? c.decode(String.self, forKey: .notesVaultPath)
+        notesEditorAppPath = try? c.decode(String.self, forKey: .notesEditorAppPath)
     }
 
     /// Self-heal an older settings file that points a Claude model at a Bedrock

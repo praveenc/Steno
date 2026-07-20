@@ -119,6 +119,29 @@ final class SummarizationSettingsModel {
         persist()
     }
 
+    // MARK: - Notes editor
+
+    /// The configured application path used to open a note, or nil when the
+    /// system default handler is used.
+    var notesEditorAppPath: String? { settings.notesEditorAppPath }
+
+    /// A human label for the note-opening app: the app's display name, or a
+    /// plain description when the system default handler is used.
+    var notesEditorDescription: String {
+        if let path = settings.notesEditorAppPath, !path.isEmpty {
+            return NoteOpener.appDisplayName(forPath: path)
+        }
+        return "System default"
+    }
+
+    /// Open notes with a specific application, or pass nil to use the system
+    /// default handler. Persists immediately.
+    func setNotesEditorApp(_ path: String?) {
+        let trimmed = path?.trimmingCharacters(in: .whitespacesAndNewlines)
+        settings.notesEditorAppPath = (trimmed?.isEmpty ?? true) ? nil : trimmed
+        persist()
+    }
+
     // MARK: - Logs
 
     /// The directory where summarization attempt logs are written.

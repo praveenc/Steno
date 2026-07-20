@@ -61,7 +61,7 @@ public struct RootView: View {
     @ViewBuilder
     private func detail(for surface: Surface) -> some View {
         switch surface {
-        case .notes: NotesView(model: model.notes)
+        case .notes: NotesView(model: model.notes, settings: model.summarization)
         case .settings:
             SettingsView(
                 summarization: model.summarization,

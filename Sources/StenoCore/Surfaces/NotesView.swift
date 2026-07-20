@@ -7,6 +7,7 @@ import AppKit
 /// frontmatter), which live in Steno's folder or a chosen vault.
 struct NotesView: View {
     let model: NotesBrowserModel
+    let settings: SummarizationSettingsModel
     @State private var searchText = ""
     @State private var window: NoteTimeWindow = .all
 
@@ -46,9 +47,7 @@ struct NotesView: View {
     }
 
     private func openSummary(_ url: URL) {
-        if FileManager.default.fileExists(atPath: url.path) {
-            NSWorkspace.shared.open(url)
-        }
+        NoteOpener.open(note: url, editorAppPath: settings.notesEditorAppPath)
     }
 
     private var emptyState: some View {
@@ -86,7 +85,7 @@ struct NotesView: View {
                     ForEach(visibleSections) { section in
                         Section {
                             ForEach(section.entries) { entry in
-                                NoteRowView(entry: entry, model: model)
+                                NoteRowView(entry: entry, model: model, settings: settings)
                             }
                         } header: {
                             sectionHeader(section)
@@ -167,6 +166,7 @@ struct NotesView: View {
 private struct NoteRowView: View {
     let entry: NoteEntry
     let model: NotesBrowserModel
+    let settings: SummarizationSettingsModel
 
     private var isSummarizing: Bool {
         model.coordinator.status == .summarizing(entry.transcriptURL)
@@ -236,8 +236,6 @@ private struct NoteRowView: View {
     }
 
     private func open(_ url: URL) {
-        if FileManager.default.fileExists(atPath: url.path) {
-            NSWorkspace.shared.open(url)
-        }
+        NoteOpener.open(note: url, editorAppPath: settings.notesEditorAppPath)
     }
 }

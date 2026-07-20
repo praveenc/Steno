@@ -179,6 +179,33 @@ struct SummarizationSettingsModelTests {
         #expect(model.notesVaultPath == nil)
     }
 
+    @Test("note editor defaults to system default, and setting an app persists")
+    func notesEditorSetAndClear() {
+        let (model, url, _) = makeModel()
+        #expect(model.notesEditorAppPath == nil)
+        #expect(model.notesEditorDescription == "System default")
+
+        model.setNotesEditorApp("  /Applications/TextEdit.app  ")
+        #expect(model.notesEditorAppPath == "/Applications/TextEdit.app")
+        #expect(model.notesEditorDescription == "TextEdit")
+        #expect(SummarizationSettings.load(from: url).notesEditorAppPath == "/Applications/TextEdit.app")
+
+        model.setNotesEditorApp(nil)
+        #expect(model.notesEditorAppPath == nil)
+        #expect(model.notesEditorDescription == "System default")
+        #expect(SummarizationSettings.load(from: url).notesEditorAppPath == nil)
+    }
+
+    @Test("setNotesEditorApp treats a blank path as clearing the app")
+    func notesEditorBlankClears() {
+        let (model, _, _) = makeModel()
+        model.setNotesEditorApp("/Applications/Foo.app")
+        #expect(model.notesEditorAppPath == "/Applications/Foo.app")
+        model.setNotesEditorApp("   ")
+        #expect(model.notesEditorAppPath == nil)
+        #expect(model.notesEditorDescription == "System default")
+    }
+
     @Test("setAWSProfile updates the profile and the live key reference and persists")
     func setAWSProfilePersists() {
         let (model, url, _) = makeModel()

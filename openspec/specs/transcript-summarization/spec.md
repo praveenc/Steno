@@ -197,3 +197,29 @@ Steno SHALL provide a summarization provider that runs the local kiro-cli comman
 - **WHEN** kiro-cli output wraps the JSON in ANSI escape sequences and carriage returns
 - **THEN** the provider removes those sequences and still decodes the summary JSON
 
+### Requirement: Summarization attempt logging
+Steno SHALL append one record per summarization attempt to a durable log at every
+terminal outcome of the pipeline (success, failure, skip, and not-configured), so
+a user can see whether and why any transcript was summarized. Each record SHALL
+include the time, the transcript file name, the provider family and model, the
+outcome, a short detail for failures and skips, the written note file name on
+success, and the elapsed time. Logging SHALL be best-effort and SHALL NOT block,
+delay, or fail summarization or capture under any error, and SHALL NOT record
+transcript content.
+
+#### Scenario: A successful attempt is logged
+- **WHEN** the pipeline summarizes a transcript successfully
+- **THEN** one record with a success outcome and the written note file name is appended to the log
+
+#### Scenario: A failed attempt is logged with a reason
+- **WHEN** the provider fails
+- **THEN** one record with a failure outcome and a short reason is appended to the log, and no summary file is written
+
+#### Scenario: A skipped attempt is logged
+- **WHEN** a transcript is below the configured minimum length
+- **THEN** one record with a skipped outcome is appended to the log
+
+#### Scenario: Logging never breaks the pipeline
+- **WHEN** the log cannot be written
+- **THEN** summarization and capture proceed unaffected
+

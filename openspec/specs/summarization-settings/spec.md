@@ -137,3 +137,11 @@ The Settings surface SHALL let the user edit the AWS profile used by the Amazon 
 - **WHEN** the user clears the AWS profile and commits
 - **THEN** credentials resolve from the default or environment-provided AWS profile
 
+### Requirement: Reveal summarization logs
+The Settings surface SHALL provide a control that reveals the summarization log
+in Finder, so the user can inspect summarization attempts and failures.
+
+#### Scenario: Revealing the log
+- **WHEN** the user activates the reveal-logs control in Settings
+- **THEN** Steno reveals the summarization log file in Finder, or its containing folder when no log has been written yet
+

@@ -206,6 +206,34 @@ struct SummarizationSettingsModelTests {
         #expect(model.notesEditorDescription == "System default")
     }
 
+    @Test("a fresh install prompts for an editor until the user resolves it")
+    func editorPromptGateResolvesOnAppChoice() {
+        let (model, _, _) = makeModel()
+        #expect(model.shouldPromptForEditor == true)
+        model.setNotesEditorApp("/Applications/TextEdit.app")
+        #expect(model.shouldPromptForEditor == false)
+    }
+
+    @Test("choosing the system default resolves the prompt without setting an app")
+    func editorPromptGateResolvesOnSystemDefault() {
+        let (model, _, _) = makeModel()
+        model.setNotesEditorApp(nil)
+        #expect(model.notesEditorAppPath == nil)
+        #expect(model.shouldPromptForEditor == false)
+    }
+
+    @Test("an editor path from before the chosen flag existed never re-prompts")
+    func editorPreconfiguredPathDoesNotPrompt() throws {
+        let url = summTempDir().appendingPathComponent("summarization-settings.json")
+        try FileManager.default.createDirectory(
+            at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("{ \"notesEditorAppPath\": \"/Applications/Zed.app\" }".utf8).write(to: url)
+        let model = SummarizationSettingsModel(
+            settingsURL: url, secrets: FakeSecrets(), environment: [:])
+        #expect(model.notesEditorAppPath == "/Applications/Zed.app")
+        #expect(model.shouldPromptForEditor == false)
+    }
+
     @Test("setAWSProfile updates the profile and the live key reference and persists")
     func setAWSProfilePersists() {
         let (model, url, _) = makeModel()

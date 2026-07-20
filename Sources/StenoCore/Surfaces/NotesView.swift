@@ -47,7 +47,12 @@ struct NotesView: View {
     }
 
     private func openSummary(_ url: URL) {
-        NoteOpener.open(note: url, editorAppPath: settings.notesEditorAppPath)
+        NoteOpener.openPromptingIfNeeded(
+            note: url,
+            editorAppPath: settings.notesEditorAppPath,
+            shouldPrompt: settings.shouldPromptForEditor,
+            persistApp: { settings.setNotesEditorApp($0) }
+        )
     }
 
     private var emptyState: some View {
@@ -236,6 +241,11 @@ private struct NoteRowView: View {
     }
 
     private func open(_ url: URL) {
-        NoteOpener.open(note: url, editorAppPath: settings.notesEditorAppPath)
+        NoteOpener.openPromptingIfNeeded(
+            note: url,
+            editorAppPath: settings.notesEditorAppPath,
+            shouldPrompt: settings.shouldPromptForEditor,
+            persistApp: { settings.setNotesEditorApp($0) }
+        )
     }
 }

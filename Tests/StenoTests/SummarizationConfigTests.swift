@@ -85,6 +85,23 @@ struct SummarizationSettingsTests {
         #expect(SummarizationSettings.load(from: url).notesEditorAppPath == nil)
     }
 
+    @Test("notesEditorChosen round-trips and defaults to false")
+    func notesEditorChosenRoundTrip() throws {
+        let dir = summTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let url = dir.appendingPathComponent("chosen.json")
+        #expect(SummarizationSettings.defaults.notesEditorChosen == false)
+        var s = SummarizationSettings.defaults
+        s.notesEditorChosen = true
+        try s.save(to: url)
+        #expect(SummarizationSettings.load(from: url).notesEditorChosen == true)
+
+        // An older file without the flag decodes to false.
+        try Data("{ \"enabled\": true }".utf8).write(to: url)
+        #expect(SummarizationSettings.load(from: url).notesEditorChosen == false)
+    }
+
     @Test("awsProfileName round-trips, and a file without it decodes to 001")
     func awsProfileNameRoundTrip() throws {
         let dir = summTempDir()

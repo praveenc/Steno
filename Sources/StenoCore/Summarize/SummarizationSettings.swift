@@ -28,6 +28,11 @@ struct SummarizationSettings: Codable, Sendable, Equatable {
     /// Absolute path to the application used to open a note from the Notes list.
     /// nil opens with the system default handler for the note file type.
     var notesEditorAppPath: String?
+    /// Whether the user has explicitly resolved the note-opening app (picked an
+    /// app or chose the system default). While false, the first attempt to open
+    /// a note prompts for an app, so a note is never silently forced into an
+    /// unwanted default handler.
+    var notesEditorChosen: Bool
 
     init(
         enabled: Bool,
@@ -42,7 +47,8 @@ struct SummarizationSettings: Codable, Sendable, Equatable {
         minimumTranscriptCharacters: Int,
         summariesDirectoryPath: String? = nil,
         notesVaultPath: String? = nil,
-        notesEditorAppPath: String? = nil
+        notesEditorAppPath: String? = nil,
+        notesEditorChosen: Bool = false
     ) {
         self.enabled = enabled
         self.providerFamily = providerFamily
@@ -57,6 +63,7 @@ struct SummarizationSettings: Codable, Sendable, Equatable {
         self.summariesDirectoryPath = summariesDirectoryPath
         self.notesVaultPath = notesVaultPath
         self.notesEditorAppPath = notesEditorAppPath
+        self.notesEditorChosen = notesEditorChosen
     }
 
     /// Amazon Bedrock runtime in us-west-2, Claude Sonnet signed with AWS SigV4,
@@ -78,14 +85,15 @@ struct SummarizationSettings: Codable, Sendable, Equatable {
             minimumTranscriptCharacters: 200,
             summariesDirectoryPath: nil,
             notesVaultPath: nil,
-            notesEditorAppPath: nil
+            notesEditorAppPath: nil,
+            notesEditorChosen: false
         )
     }
 
     enum CodingKeys: String, CodingKey {
         case enabled, providerFamily, endpointBaseURL, model, reasoningEffort
         case authScheme, keyReference, awsProfileName, automaticOnEnd, minimumTranscriptCharacters
-        case summariesDirectoryPath, notesVaultPath, notesEditorAppPath
+        case summariesDirectoryPath, notesVaultPath, notesEditorAppPath, notesEditorChosen
     }
 
     // Decode leniently against defaults so a partial or older settings file still
@@ -106,6 +114,7 @@ struct SummarizationSettings: Codable, Sendable, Equatable {
         summariesDirectoryPath = try? c.decode(String.self, forKey: .summariesDirectoryPath)
         notesVaultPath = try? c.decode(String.self, forKey: .notesVaultPath)
         notesEditorAppPath = try? c.decode(String.self, forKey: .notesEditorAppPath)
+        notesEditorChosen = (try? c.decode(Bool.self, forKey: .notesEditorChosen)) ?? d.notesEditorChosen
     }
 
     /// Self-heal an older settings file that points a Claude model at a Bedrock

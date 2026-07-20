@@ -1,6 +1,5 @@
 import SwiftUI
 import AppKit
-import UniformTypeIdentifiers
 
 /// Settings surface. Configures capture and summarization: the summarization
 /// mode, the provider, and the provider key (stored in the Keychain), plus a
@@ -16,6 +15,20 @@ struct SettingsView: View {
     @State private var modelDraft: String = ""
 
     var body: some View {
+        TabView {
+            generalForm
+                .tabItem { Label("General", systemImage: "gearshape") }
+            providerForm
+                .tabItem { Label("AI Provider", systemImage: "sparkles") }
+            advancedForm
+                .tabItem { Label("Advanced", systemImage: "wrench.and.screwdriver") }
+        }
+        .navigationTitle(Surface.settings.title)
+        .onAppear { seedProviderDrafts() }
+        .onChange(of: summarization.selectedProvider) { seedProviderDrafts() }
+    }
+
+    @ViewBuilder private var generalForm: some View {
         Form {
             Section("Capture") {
                 Toggle("Start watching on launch", isOn: $capture.startWatchingOnLaunch)
@@ -66,7 +79,12 @@ struct SettingsView: View {
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
+        }
+        .formStyle(.grouped)
+    }
 
+    @ViewBuilder private var providerForm: some View {
+        Form {
             Section("Provider") {
                 Picker("Backend", selection: providerBinding) {
                     Text("Amazon Bedrock (SigV4)").tag(ProviderFamily.bedrockRuntimeSigV4)
@@ -125,7 +143,12 @@ struct SettingsView: View {
                 }
                 LabeledContent("Reasoning", value: summarization.settings.reasoningEffort.displayName)
             }
+        }
+        .formStyle(.grouped)
+    }
 
+    @ViewBuilder private var advancedForm: some View {
+        Form {
             Section("Logs") {
                 Button("Reveal summarization logs") { revealLogs() }
                 Text("Steno records one line per summarization attempt (success, skip, or failure) to a log file, so you can see why a meeting was or was not summarized.")
@@ -141,9 +164,6 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .navigationTitle(Surface.settings.title)
-        .onAppear { seedProviderDrafts() }
-        .onChange(of: summarization.selectedProvider) { seedProviderDrafts() }
     }
 
     private var trimmedKeyInput: String {
@@ -184,15 +204,7 @@ struct SettingsView: View {
     }
 
     private func chooseEditor() {
-        let panel = NSOpenPanel()
-        panel.canChooseFiles = true
-        panel.canChooseDirectories = false
-        panel.allowsMultipleSelection = false
-        panel.allowedContentTypes = [.application]
-        panel.directoryURL = URL(fileURLWithPath: "/Applications")
-        panel.prompt = "Choose"
-        panel.message = "Choose the application used to open your notes."
-        if panel.runModal() == .OK, let url = panel.url {
+        if let url = NoteOpener.promptForEditorApp() {
             summarization.setNotesEditorApp(url.path)
         }
     }

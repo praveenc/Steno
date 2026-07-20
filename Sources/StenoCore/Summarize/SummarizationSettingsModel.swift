@@ -139,7 +139,16 @@ final class SummarizationSettingsModel {
     func setNotesEditorApp(_ path: String?) {
         let trimmed = path?.trimmingCharacters(in: .whitespacesAndNewlines)
         settings.notesEditorAppPath = (trimmed?.isEmpty ?? true) ? nil : trimmed
+        settings.notesEditorChosen = true
         persist()
+    }
+
+    /// Whether the first attempt to open a note should prompt for an app. True
+    /// only until the user resolves the choice, either by picking an app or by
+    /// choosing the system default. A path configured before this flag existed
+    /// counts as resolved, so an upgrade never re-prompts.
+    var shouldPromptForEditor: Bool {
+        !settings.notesEditorChosen && (settings.notesEditorAppPath?.isEmpty ?? true)
     }
 
     // MARK: - Logs

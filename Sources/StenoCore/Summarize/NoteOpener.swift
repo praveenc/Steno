@@ -51,6 +51,7 @@ enum NoteOpener {
 
 #if canImport(AppKit)
 import AppKit
+import UniformTypeIdentifiers
 
 extension NoteOpener {
     /// Open `note` on screen, honoring the configured `editorAppPath` when set
@@ -79,6 +80,44 @@ extension NoteOpener {
             )
         case let .openDefault(file):
             NSWorkspace.shared.open(file)
+        }
+    }
+
+    /// Present an app chooser (Applications folder, .app bundles only) and
+    /// return the selected application, or nil when the user cancels.
+    @MainActor
+    static func promptForEditorApp() -> URL? {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.allowedContentTypes = [.application]
+        panel.directoryURL = URL(fileURLWithPath: "/Applications")
+        panel.prompt = "Choose"
+        panel.message = "Choose the app to open your notes with. Steno remembers this; change it later in Settings."
+        return panel.runModal() == .OK ? panel.url : nil
+    }
+
+    /// Open `note`, prompting once for an app when `shouldPrompt` is true and
+    /// persisting the choice through `persistApp`. Cancelling the prompt opens
+    /// nothing, so a note is never forced into an unwanted default handler. When
+    /// `shouldPrompt` is false, open with `editorAppPath` (or the system default
+    /// when it is nil). A missing note file is a no-op.
+    @MainActor
+    static func openPromptingIfNeeded(
+        note: URL,
+        editorAppPath: String?,
+        shouldPrompt: Bool,
+        persistApp: (String) -> Void,
+        fileManager: FileManager = .default
+    ) {
+        guard fileManager.fileExists(atPath: note.path) else { return }
+        if shouldPrompt {
+            guard let chosen = promptForEditorApp() else { return }
+            persistApp(chosen.path)
+            open(note: note, editorAppPath: chosen.path, fileManager: fileManager)
+        } else {
+            open(note: note, editorAppPath: editorAppPath, fileManager: fileManager)
         }
     }
 }

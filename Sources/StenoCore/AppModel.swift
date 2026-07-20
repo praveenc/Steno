@@ -18,6 +18,7 @@ final class AppModel {
     let capture: CaptureSettingsModel
     let summarization: SummarizationSettingsModel
     let onboarding: OnboardingModel
+    let notes: NotesBrowserModel
 
     /// Context for the in-progress session, captured while it is active so it is
     /// available when the saved-transcript signal arrives.
@@ -29,13 +30,21 @@ final class AppModel {
         summarizer: SummarizationCoordinator = .makeDefault(),
         capture: CaptureSettingsModel = CaptureSettingsModel(),
         summarization: SummarizationSettingsModel = SummarizationSettingsModel(),
-        onboarding: OnboardingModel = OnboardingModel()
+        onboarding: OnboardingModel = OnboardingModel(),
+        notes: NotesBrowserModel? = nil
     ) {
         self.engine = engine
         self.summarizer = summarizer
         self.capture = capture
         self.summarization = summarization
         self.onboarding = onboarding
+        // The Notes list and the app share one summarization coordinator, so the
+        // list's summary status and status banner reflect the same runs the app
+        // performs, over the engine's real transcripts directory.
+        self.notes = notes ?? NotesBrowserModel(
+            transcriptsDirectory: engine.transcriptsDirectory,
+            coordinator: summarizer
+        )
     }
 
     /// One-time launch wiring: prepare notifications, apply the configured grace
@@ -94,6 +103,9 @@ final class AppModel {
             transcriptURL: url,
             context: pendingContext ?? .fromTranscript(url)
         )
+        // Show the newly captured meeting right away, even when automatic
+        // summarization is off; its summary status fills in when a run completes.
+        notes.refresh()
     }
 
     /// Manually summarize the most recently saved transcript, ignoring the

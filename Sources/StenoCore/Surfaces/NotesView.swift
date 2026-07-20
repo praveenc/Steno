@@ -6,7 +6,7 @@ import AppKit
 /// transcript and summary files; the Obsidian vault layout is deferred to
 /// notes-vault.
 struct NotesView: View {
-    @State private var model = NotesBrowserModel.makeDefault()
+    let model: NotesBrowserModel
     @State private var searchText = ""
 
     var body: some View {
@@ -58,8 +58,8 @@ struct NotesView: View {
             Text("No meetings yet")
                 .font(.title2.weight(.semibold))
             Text("""
-            Recorded meetings show up here. Start watching on the Record tab, \
-            then join a Zoom, WebEx, or Slack meeting.
+            Recorded meetings show up here. Join a Zoom, WebEx, or Slack \
+            meeting and Steno captures it automatically.
             """)
             .font(.callout)
             .foregroundStyle(.secondary)

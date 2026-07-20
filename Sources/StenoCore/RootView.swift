@@ -38,6 +38,11 @@ public struct RootView: View {
         .onChange(of: model.engine.lastSavedURL) { _, url in
             model.handleTranscriptSaved(url)
         }
+        .onChange(of: model.summarizer.status) { _, status in
+            // A background summary finished: refresh the Notes list so the new
+            // summary appears without the user pressing Refresh.
+            if case .done = status { model.notes.refresh() }
+        }
         .task { await model.backfill() }
         .sheet(isPresented: onboardingPresented) {
             OnboardingView(model: model)
@@ -56,7 +61,7 @@ public struct RootView: View {
     @ViewBuilder
     private func detail(for surface: Surface) -> some View {
         switch surface {
-        case .notes: NotesView()
+        case .notes: NotesView(model: model.notes)
         case .settings:
             SettingsView(
                 summarization: model.summarization,

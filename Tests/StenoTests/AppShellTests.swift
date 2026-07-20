@@ -63,3 +63,14 @@ struct CapturePillTests {
         )
     }
 }
+
+
+@MainActor
+@Suite("App model wiring")
+struct AppModelWiringTests {
+    @Test("Notes model and the app share one summarization coordinator")
+    func sharesCoordinator() {
+        let model = AppModel()
+        #expect(model.notes.coordinator === model.summarizer)
+    }
+}

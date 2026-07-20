@@ -11,6 +11,8 @@ struct SettingsView: View {
     @Bindable var capture: CaptureSettingsModel
     let onRunSetupAgain: () -> Void
     @State private var keyInput: String = ""
+    @State private var profileDraft: String = ""
+    @State private var modelDraft: String = ""
 
     var body: some View {
         Form {
@@ -65,6 +67,21 @@ struct SettingsView: View {
                     .foregroundStyle(.secondary)
             }
 
+            Section("Provider configuration") {
+                if summarization.selectedProvider == .bedrockRuntimeSigV4 {
+                    TextField("AWS profile", text: $profileDraft)
+                        .onSubmit { commitProfile() }
+                    Text("The AWS profile used to sign Bedrock requests. Leave blank to use your default or environment AWS profile. Press Return to apply.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                TextField("Model", text: $modelDraft)
+                    .onSubmit { commitModel() }
+                Text("The model identifier or alias for this provider. Press Return to apply. A blank value keeps the current model.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+
             Section("Provider Key") {
                 keySourceRow
                 if summarization.selectedProvider == .kiroCLI {
@@ -96,7 +113,6 @@ struct SettingsView: View {
                 } else {
                     LabeledContent("Endpoint", value: summarization.settings.endpointBaseURL.absoluteString)
                 }
-                LabeledContent("Model", value: summarization.settings.model)
                 LabeledContent("Reasoning", value: summarization.settings.reasoningEffort.displayName)
             }
 
@@ -109,10 +125,33 @@ struct SettingsView: View {
         }
         .formStyle(.grouped)
         .navigationTitle(Surface.settings.title)
+        .onAppear { seedProviderDrafts() }
+        .onChange(of: summarization.selectedProvider) { seedProviderDrafts() }
     }
 
     private var trimmedKeyInput: String {
         keyInput.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// Seed the editable draft fields from the current settings. Called on
+    /// appear and whenever the selected provider changes, so a provider switch
+    /// that resets the model is reflected in the field.
+    private func seedProviderDrafts() {
+        profileDraft = summarization.awsProfileName
+        modelDraft = summarization.modelIdentifier
+    }
+
+    /// Commit the AWS profile draft, then re-seed from the stored value.
+    private func commitProfile() {
+        summarization.setAWSProfile(profileDraft)
+        profileDraft = summarization.awsProfileName
+    }
+
+    /// Commit the model draft, then re-seed so an ignored empty submission
+    /// snaps the field back to the current model.
+    private func commitModel() {
+        summarization.setModel(modelDraft)
+        modelDraft = summarization.modelIdentifier
     }
 
     private func chooseVault() {

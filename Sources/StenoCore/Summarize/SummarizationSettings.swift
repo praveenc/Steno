@@ -13,6 +13,11 @@ struct SummarizationSettings: Codable, Sendable, Equatable {
     var reasoningEffort: ReasoningEffort
     var authScheme: AuthScheme
     var keyReference: KeyReference
+    /// The AWS profile name used to sign Bedrock SigV4 requests, remembered
+    /// independently of `keyReference` so it survives a round-trip through the
+    /// kiro-cli provider (which drops the profile from `keyReference`). An empty
+    /// string means the default or environment AWS profile.
+    var awsProfileName: String
     var automaticOnEnd: Bool
     var minimumTranscriptCharacters: Int
     /// nil means the default summaries directory.
@@ -29,6 +34,7 @@ struct SummarizationSettings: Codable, Sendable, Equatable {
         reasoningEffort: ReasoningEffort,
         authScheme: AuthScheme,
         keyReference: KeyReference,
+        awsProfileName: String = "001",
         automaticOnEnd: Bool,
         minimumTranscriptCharacters: Int,
         summariesDirectoryPath: String? = nil,
@@ -41,6 +47,7 @@ struct SummarizationSettings: Codable, Sendable, Equatable {
         self.reasoningEffort = reasoningEffort
         self.authScheme = authScheme
         self.keyReference = keyReference
+        self.awsProfileName = awsProfileName
         self.automaticOnEnd = automaticOnEnd
         self.minimumTranscriptCharacters = minimumTranscriptCharacters
         self.summariesDirectoryPath = summariesDirectoryPath
@@ -61,6 +68,7 @@ struct SummarizationSettings: Codable, Sendable, Equatable {
             reasoningEffort: .high,
             authScheme: .bearer,
             keyReference: .awsProfile("001"),
+            awsProfileName: "001",
             automaticOnEnd: true,
             minimumTranscriptCharacters: 200,
             summariesDirectoryPath: nil,
@@ -70,7 +78,7 @@ struct SummarizationSettings: Codable, Sendable, Equatable {
 
     enum CodingKeys: String, CodingKey {
         case enabled, providerFamily, endpointBaseURL, model, reasoningEffort
-        case authScheme, keyReference, automaticOnEnd, minimumTranscriptCharacters
+        case authScheme, keyReference, awsProfileName, automaticOnEnd, minimumTranscriptCharacters
         case summariesDirectoryPath, notesVaultPath
     }
 
@@ -86,6 +94,7 @@ struct SummarizationSettings: Codable, Sendable, Equatable {
         reasoningEffort = (try? c.decode(ReasoningEffort.self, forKey: .reasoningEffort)) ?? d.reasoningEffort
         authScheme = (try? c.decode(AuthScheme.self, forKey: .authScheme)) ?? d.authScheme
         keyReference = (try? c.decode(KeyReference.self, forKey: .keyReference)) ?? d.keyReference
+        awsProfileName = (try? c.decode(String.self, forKey: .awsProfileName)) ?? d.awsProfileName
         automaticOnEnd = (try? c.decode(Bool.self, forKey: .automaticOnEnd)) ?? d.automaticOnEnd
         minimumTranscriptCharacters = (try? c.decode(Int.self, forKey: .minimumTranscriptCharacters)) ?? d.minimumTranscriptCharacters
         summariesDirectoryPath = try? c.decode(String.self, forKey: .summariesDirectoryPath)
@@ -119,7 +128,7 @@ struct SummarizationSettings: Codable, Sendable, Equatable {
             if case .awsProfile = s.keyReference {
                 // Keep the already-configured profile.
             } else {
-                s.keyReference = SummarizationSettings.defaults.keyReference
+                s.keyReference = .awsProfile(s.awsProfileName)
             }
         }
         return s

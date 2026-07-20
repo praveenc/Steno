@@ -14,6 +14,7 @@ struct SummarizationSettingsTests {
         #expect(d.reasoningEffort == .high)
         #expect(d.authScheme == .bearer)
         #expect(d.keyReference == .awsProfile("001"))
+        #expect(d.awsProfileName == "001")
         #expect(d.automaticOnEnd)
         #expect(d.minimumTranscriptCharacters == 200)
     }
@@ -66,6 +67,35 @@ struct SummarizationSettingsTests {
         // A partial older file with no notesVaultPath decodes to nil.
         try Data("{ \"enabled\": true }".utf8).write(to: url)
         #expect(SummarizationSettings.load(from: url).notesVaultPath == nil)
+    }
+
+    @Test("awsProfileName round-trips, and a file without it decodes to 001")
+    func awsProfileNameRoundTrip() throws {
+        let dir = summTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let url = dir.appendingPathComponent("profile.json")
+        var s = SummarizationSettings.defaults
+        s.awsProfileName = "dev"
+        try s.save(to: url)
+        #expect(SummarizationSettings.load(from: url).awsProfileName == "dev")
+
+        // An older file without awsProfileName decodes to the default 001.
+        try Data("{ \"enabled\": true }".utf8).write(to: url)
+        #expect(SummarizationSettings.load(from: url).awsProfileName == "001")
+    }
+
+    @Test("normalized points a non-profile reference at the remembered AWS profile")
+    func normalizeUsesRememberedProfile() {
+        var s = SummarizationSettings.defaults
+        s.providerFamily = .anthropicMessages
+        s.endpointBaseURL = URL(string: "https://bedrock-runtime.us-west-2.amazonaws.com")!
+        s.model = "global.anthropic.claude-sonnet-4-6"
+        s.keyReference = .environment("AWS_BEARER_TOKEN_BEDROCK")
+        s.awsProfileName = "dev"
+        let n = s.normalized()
+        #expect(n.providerFamily == .bedrockRuntimeSigV4)
+        #expect(n.keyReference == .awsProfile("dev"))
     }
     @Test("normalized rewrites a Claude Bedrock Mantle config to the SigV4 runtime provider")
     func normalizeRewritesClaudeToSigV4() {

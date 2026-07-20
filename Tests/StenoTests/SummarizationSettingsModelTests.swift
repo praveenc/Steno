@@ -178,4 +178,56 @@ struct SummarizationSettingsModelTests {
         model.setNotesVault("   ")
         #expect(model.notesVaultPath == nil)
     }
+
+    @Test("setAWSProfile updates the profile and the live key reference and persists")
+    func setAWSProfilePersists() {
+        let (model, url, _) = makeModel()
+        model.setAWSProfile("  dev  ")
+        #expect(model.awsProfileName == "dev")
+        #expect(model.settings.keyReference == .awsProfile("dev"))
+        let reloaded = SummarizationSettings.load(from: url)
+        #expect(reloaded.awsProfileName == "dev")
+        #expect(reloaded.keyReference == .awsProfile("dev"))
+    }
+
+    @Test("setAWSProfile with a blank name means the default profile")
+    func setAWSProfileBlank() {
+        let (model, _, _) = makeModel()
+        model.setAWSProfile("   ")
+        #expect(model.awsProfileName == "")
+        #expect(model.settings.keyReference == .awsProfile(""))
+        #expect(model.keySource == .awsProfile("default"))
+    }
+
+    @Test("setModel updates the model and persists")
+    func setModelPersists() {
+        let (model, url, _) = makeModel()
+        model.setModel("  custom.model  ")
+        #expect(model.modelIdentifier == "custom.model")
+        #expect(SummarizationSettings.load(from: url).model == "custom.model")
+    }
+
+    @Test("setModel ignores a blank value and leaves the model unchanged")
+    func setModelBlankIgnored() {
+        let (model, _, _) = makeModel()
+        let before = model.modelIdentifier
+        model.setModel("   ")
+        #expect(model.modelIdentifier == before)
+    }
+
+    @Test("selecting kiro-cli and then Bedrock restores the remembered AWS profile")
+    func providerSwitchPreservesProfile() {
+        let (model, _, _) = makeModel()
+        model.setAWSProfile("dev")
+        #expect(model.settings.keyReference == .awsProfile("dev"))
+
+        model.selectProvider(.kiroCLI)
+        #expect(model.settings.keyReference == .kiroCLI)
+        // The remembered profile survives the switch away from Bedrock.
+        #expect(model.awsProfileName == "dev")
+
+        model.selectProvider(.bedrockRuntimeSigV4)
+        #expect(model.settings.keyReference == .awsProfile("dev"))
+        #expect(model.awsProfileName == "dev")
+    }
 }

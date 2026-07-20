@@ -170,7 +170,7 @@ final class SummarizationSettingsModel {
             settings.endpointBaseURL = URL(string: "https://kiro-cli.local")!
         default:
             settings.providerFamily = .bedrockRuntimeSigV4
-            settings.keyReference = d.keyReference
+            settings.keyReference = .awsProfile(settings.awsProfileName)
             settings.model = d.model
             settings.endpointBaseURL = d.endpointBaseURL
             settings.reasoningEffort = d.reasoningEffort
@@ -183,6 +183,38 @@ final class SummarizationSettingsModel {
     /// the picker always shows a valid selection.
     var selectedProvider: ProviderFamily {
         settings.providerFamily == .kiroCLI ? .kiroCLI : .bedrockRuntimeSigV4
+    }
+
+    // MARK: - Editable provider fields
+
+    /// The remembered AWS profile name used to sign Bedrock SigV4 requests. An
+    /// empty string means the default or environment AWS profile.
+    var awsProfileName: String { settings.awsProfileName }
+
+    /// The active model identifier or alias for the selected provider.
+    var modelIdentifier: String { settings.model }
+
+    /// Set the AWS profile used for Bedrock SigV4 signing and persist it. The
+    /// name is remembered independently so it survives selecting the kiro-cli
+    /// provider and switching back. When Bedrock is the active provider the live
+    /// key reference is updated too. An empty name is allowed and means the
+    /// default or environment AWS profile.
+    func setAWSProfile(_ name: String) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        settings.awsProfileName = trimmed
+        if settings.providerFamily == .bedrockRuntimeSigV4 {
+            settings.keyReference = .awsProfile(trimmed)
+        }
+        persist()
+    }
+
+    /// Set the model identifier or alias for the active provider and persist it.
+    /// A blank value is ignored so the model is never cleared to an empty string.
+    func setModel(_ value: String) {
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        settings.model = trimmed
+        persist()
     }
 
     // MARK: - Derived

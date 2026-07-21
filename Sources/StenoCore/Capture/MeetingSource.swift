@@ -63,4 +63,16 @@ struct MeetingObservation: Equatable, Sendable {
 protocol MeetingSource {
     /// The current observation, or nil if no supported meeting is active.
     func currentObservation() -> MeetingObservation?
+
+    /// Whether the underlying capture process is still running even when no
+    /// observation is available. Lets the session coordinator hold a live
+    /// meeting through a screen share (meeting UI unreachable but the app is
+    /// alive) instead of finalizing on the short grace window.
+    func isCaptureProcessRunning() -> Bool
+}
+
+extension MeetingSource {
+    /// Sources with no separate capture process (fakes, non-Zoom platforms)
+    /// report false, preserving the short grace-window behavior.
+    func isCaptureProcessRunning() -> Bool { false }
 }

@@ -7,11 +7,17 @@ import Testing
 /// A scripted MeetingSource for tests: returns each queued observation in turn.
 final class FakeMeetingSource: MeetingSource {
     private var queue: [MeetingObservation?]
-    init(_ queue: [MeetingObservation?]) { self.queue = queue }
+    private let processRunning: Bool
+    init(_ queue: [MeetingObservation?], processRunning: Bool = false) {
+        self.queue = queue
+        self.processRunning = processRunning
+    }
 
     func currentObservation() -> MeetingObservation? {
         queue.isEmpty ? nil : queue.removeFirst()
     }
+
+    func isCaptureProcessRunning() -> Bool { processRunning }
 }
 
 private func utcCalendar() -> Calendar {
@@ -257,6 +263,30 @@ struct SessionCoordinatorTests {
         guard case let .started(session) = started else { Issue.record("no start"); return }
 
         let outcome = coord.advance(nil, now: t0.addingTimeInterval(91))
+        #expect(outcome == .ended(session))
+        #expect(coord.current == nil)
+    }
+
+    @Test("A running source process holds the session past the grace window")
+    func processRunningHoldsPastGrace() {
+        var coord = SessionCoordinator(graceWindow: 90, processRunningGrace: 600)
+        let started = coord.advance(obs(id: "m-1"), now: t0)
+        guard case let .started(session) = started else { Issue.record("no start"); return }
+
+        // Well past the 90s grace window, but the app is still running (screen
+        // share): the session must be held, not finalized.
+        let outcome = coord.advance(nil, sourceProcessRunning: true, now: t0.addingTimeInterval(200))
+        #expect(outcome == .idle)
+        #expect(coord.current == session)
+    }
+
+    @Test("A running source process still finalizes after the long timeout")
+    func processRunningFinalizesEventually() {
+        var coord = SessionCoordinator(graceWindow: 90, processRunningGrace: 600)
+        let started = coord.advance(obs(id: "m-1"), now: t0)
+        guard case let .started(session) = started else { Issue.record("no start"); return }
+
+        let outcome = coord.advance(nil, sourceProcessRunning: true, now: t0.addingTimeInterval(601))
         #expect(outcome == .ended(session))
         #expect(coord.current == nil)
     }

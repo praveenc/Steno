@@ -37,6 +37,15 @@ struct ZoomMeetingSource: MeetingSource {
         )
     }
 
+    /// True while the Zoom app is running, even if no meeting observation is
+    /// available. During a screen share Zoom hides the meeting window and can
+    /// move the caption table beyond AX reach; the app itself stays alive, so
+    /// we hold the session on the long process-running timeout rather than
+    /// finalizing and fragmenting the transcript.
+    func isCaptureProcessRunning() -> Bool {
+        axAppRoot(bundleId: Self.mainBundleId) != nil
+    }
+
     // MARK: - Detection
 
     /// The AX root whose tree currently contains the captions AXTable, probing

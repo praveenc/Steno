@@ -134,7 +134,11 @@ final class CaptureEngine {
     func tick(now: Date = Date()) {
         guard authorizer.isTrusted else { phase = .needsPermission; return }
         let observation = source.currentObservation()
-        switch coordinator.advance(observation, now: now) {
+        // Only probe the process when there is no observation: if the meeting
+        // UI just went unreachable (screen share) while the app is alive, hold
+        // the session on the long timeout instead of the short grace window.
+        let running = observation == nil && source.isCaptureProcessRunning()
+        switch coordinator.advance(observation, sourceProcessRunning: running, now: now) {
         case .started(let session):
             beginSession(session, with: observation)
         case .switched(_, let session):

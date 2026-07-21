@@ -259,4 +259,26 @@ struct CaptureEngineTests {
         #expect(spy.saved.first?.title == "Weekly sync")
         #expect(spy.saved.first?.count == 3)          // A, B, C
     }
+
+    @Test("A live source process holds the session past the grace window")
+    func processRunningHoldsSession() {
+        let dir = tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        // One observation, then the meeting UI goes unreachable while Zoom stays
+        // alive (screen share): the fake reports the process still running.
+        let source = FakeMeetingSource(
+            [makeObs(id: "m-1", title: "Weekly sync", text: "A\nB")],
+            processRunning: true
+        )
+        let eng = engine(source: source, dir: dir, graceWindow: 90)
+        let base = Date(timeIntervalSinceReferenceDate: 5_000_000)
+
+        eng.tick(now: base)
+        #expect(eng.phase == .capturing)
+        // Far past the 90s grace window with no observation, but the app is
+        // running: the session must not finalize (no fragmentation).
+        eng.tick(now: base.addingTimeInterval(200))
+        #expect(eng.phase == .capturing)
+        #expect(eng.activeSession?.meetingId == "m-1")
+    }
 }

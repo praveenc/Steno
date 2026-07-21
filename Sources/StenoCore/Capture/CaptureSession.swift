@@ -28,13 +28,23 @@ struct CaptureSession: Equatable, Sendable {
 /// - A different, non-empty meeting id ends the current session and starts a new
 ///   one. An empty id is always treated as a continuation, never a switch.
 struct SessionCoordinator {
+    /// Timeout used when the capture source process is GONE (fully quit): a
+    /// short window so a truly ended meeting finalizes promptly. This is also
+    /// the user-facing "grace window" exposed in Settings.
     var graceWindow: TimeInterval
+    /// Timeout used when the capture source process is still RUNNING but its
+    /// meeting UI is unreachable (screen share, minimized). Held much longer so
+    /// a live meeting is not fragmented into several transcripts: Zoom hides
+    /// its meeting window and can move the caption table beyond AX reach during
+    /// a share, and a flat grace window finalized mid-meeting and split notes.
+    var processRunningGrace: TimeInterval
 
     private(set) var current: CaptureSession?
     private var lastActive: Date?
 
-    init(graceWindow: TimeInterval = 60) {
+    init(graceWindow: TimeInterval = 60, processRunningGrace: TimeInterval = 600) {
         self.graceWindow = graceWindow
+        self.processRunningGrace = processRunningGrace
     }
 
     enum Outcome: Equatable {
@@ -45,9 +55,13 @@ struct SessionCoordinator {
         case switched(ended: CaptureSession, started: CaptureSession)
     }
 
-    mutating func advance(_ observation: MeetingObservation?, now: Date) -> Outcome {
+    mutating func advance(
+        _ observation: MeetingObservation?,
+        sourceProcessRunning: Bool = false,
+        now: Date
+    ) -> Outcome {
         guard let obs = observation else {
-            return handleNoMeeting(now: now)
+            return handleNoMeeting(sourceProcessRunning: sourceProcessRunning, now: now)
         }
 
         guard let session = current else {
@@ -69,16 +83,21 @@ struct SessionCoordinator {
         return .continued(session)
     }
 
-    private mutating func handleNoMeeting(now: Date) -> Outcome {
+    private mutating func handleNoMeeting(sourceProcessRunning: Bool, now: Date) -> Outcome {
         guard let session = current, let seen = lastActive else {
             return .idle
         }
-        if now.timeIntervalSince(seen) > graceWindow {
+        // While the source process is still running the meeting UI may just be
+        // unreachable (screen share, minimized), so hold far longer than when
+        // the process is gone. This is what keeps a live meeting from
+        // fragmenting into multiple transcripts across a screen share.
+        let timeout = sourceProcessRunning ? processRunningGrace : graceWindow
+        if now.timeIntervalSince(seen) > timeout {
             current = nil
             lastActive = nil
             return .ended(session)
         }
-        // Within the grace window: keep the session alive, awaiting a rejoin.
+        // Within the timeout: keep the session alive, awaiting a rejoin.
         return .idle
     }
 

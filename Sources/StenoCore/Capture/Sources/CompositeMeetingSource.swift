@@ -19,4 +19,10 @@ struct CompositeMeetingSource: MeetingSource {
         }
         return nil
     }
+
+    /// Running if any composed source's capture process is running, so a live
+    /// Zoom share holds the session even when no observation is available.
+    func isCaptureProcessRunning() -> Bool {
+        sources.contains { $0.isCaptureProcessRunning() }
+    }
 }

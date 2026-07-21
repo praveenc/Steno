@@ -126,6 +126,30 @@ struct SlackCaptionTests {
     }
 }
 
+// MARK: - Slack caption container detection
+
+@Suite("Slack caption container detection")
+struct SlackCaptionContainerTests {
+    @Test("List-like roles carrying a caption keyword match")
+    func matches() {
+        #expect(SlackMeetingSource.looksLikeCaptionContainer(role: "AXList", desc: "Transcript", title: ""))
+        #expect(SlackMeetingSource.looksLikeCaptionContainer(role: "AXScrollArea", desc: "", title: "Captions"))
+        // Descriptor drift: a keyword substring still matches.
+        #expect(SlackMeetingSource.looksLikeCaptionContainer(role: "AXList", desc: "Live captions (English)", title: ""))
+        // Case-insensitive.
+        #expect(SlackMeetingSource.looksLikeCaptionContainer(role: "AXGroup", desc: "TRANSCRIPT", title: ""))
+    }
+
+    @Test("Wrong role or missing keyword does not match")
+    func rejects() {
+        // Right keyword, wrong role: an incidental label is not the container.
+        #expect(!SlackMeetingSource.looksLikeCaptionContainer(role: "AXStaticText", desc: "Caption settings", title: ""))
+        #expect(!SlackMeetingSource.looksLikeCaptionContainer(role: "AXButton", desc: "Close transcript", title: ""))
+        // Right role, no keyword.
+        #expect(!SlackMeetingSource.looksLikeCaptionContainer(role: "AXList", desc: "Message list", title: "Thread"))
+    }
+}
+
 // MARK: - WebEx hub cell parsing
 
 @Suite("WebEx hub cell parsing")

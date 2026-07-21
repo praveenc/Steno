@@ -71,6 +71,28 @@ struct SummaryRenderingTests {
         #expect(SummaryMarkdownRenderer.render(s) == SummaryMarkdownRenderer.render(s))
     }
 
+    @Test("A body-bearing summary renders the body and forces the title H1")
+    func bodyRender() {
+        let s = MeetingSummary(
+            title: "Captured Title",
+            participants: ["Alice"],
+            body: "# Model Title\n\n## Executive Summary\nWe did things.\n"
+        )
+        let md = SummaryMarkdownRenderer.render(s)
+        #expect(md.hasPrefix("# Captured Title\n"))
+        #expect(!md.contains("# Model Title"))
+        #expect(md.contains("## Executive Summary"))
+        #expect(md.contains("We did things."))
+        #expect(md.hasSuffix("\n"))
+    }
+
+    @Test("A body with no title override keeps its own H1")
+    func bodyKeepsOwnH1() {
+        let s = MeetingSummary(title: "", body: "# Model Title\n\nContent.\n")
+        let md = SummaryMarkdownRenderer.render(s)
+        #expect(md.hasPrefix("# Model Title\n"))
+    }
+
     @Test("MeetingSummary round-trips through JSON")
     func jsonRoundTrip() throws {
         let s = fullSummary()

@@ -20,7 +20,7 @@ struct AnthropicMessagesProvider: SummarizationProvider {
         token: String,
         authScheme: AuthScheme = .bearer,
         transport: HTTPTransport,
-        maxTokens: Int = 4096
+        maxTokens: Int = 8192
     ) {
         self.baseURL = baseURL
         self.model = model

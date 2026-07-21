@@ -1,14 +1,22 @@
 import Foundation
 
-/// Renders a `MeetingSummary` to Markdown deterministically.
+/// Renders a `MeetingSummary` to Markdown.
 ///
-/// The layout is fixed and derived only from the summary's fields, so the
-/// on-disk format never depends on model wording. Optional sections with no
-/// items are omitted rather than emitted as empty headings. Rendering the same
-/// value always produces the same output, which keeps it unit testable and lets
-/// the later notes-vault stage parse a known shape.
+/// When the summary carries a free-form `body` (the model wrote the note as
+/// prose), that body is emitted directly, with its leading H1 forced to match
+/// the summary's title so the frontmatter title and the note heading always
+/// agree, even when a captured title overrode the model's.
+///
+/// Otherwise the legacy structured shape is rendered deterministically: the
+/// layout is fixed and derived only from the summary's fields, optional sections
+/// with no items are omitted, and rendering the same value always produces the
+/// same output.
 enum SummaryMarkdownRenderer {
     static func render(_ summary: MeetingSummary) -> String {
+        if !summary.body.isEmpty {
+            return renderBody(summary)
+        }
+
         var out: [String] = []
         out.append("# \(summary.title)")
 
@@ -29,6 +37,30 @@ enum SummaryMarkdownRenderer {
         }
 
         return out.joined(separator: "\n") + "\n"
+    }
+
+    /// Emit the free-form body, forcing its leading H1 to the summary's title.
+    private static func renderBody(_ summary: MeetingSummary) -> String {
+        var lines = summary.body.components(separatedBy: "\n")
+        dropLeadingBlanks(&lines)
+        let title = summary.title.trimmingCharacters(in: .whitespaces)
+        if !title.isEmpty {
+            if lines.first?.hasPrefix("# ") == true {
+                lines.removeFirst()
+                dropLeadingBlanks(&lines)
+            }
+            lines.insert(contentsOf: ["# \(title)", ""], at: 0)
+        }
+        var out = lines.joined(separator: "\n")
+        if !out.hasSuffix("\n") { out += "\n" }
+        return out
+    }
+
+    private static func dropLeadingBlanks(_ lines: inout [String]) {
+        while let first = lines.first,
+              first.trimmingCharacters(in: .whitespaces).isEmpty {
+            lines.removeFirst()
+        }
     }
 
     private static func appendBulletSection(

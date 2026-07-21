@@ -22,7 +22,7 @@ struct BedrockRuntimeProvider: SummarizationProvider {
         model: String,
         transport: HTTPTransport,
         credentials: AWSCredentialProviding,
-        maxTokens: Int = 4096
+        maxTokens: Int = 8192
     ) {
         self.endpointBaseURL = endpointBaseURL
         self.model = model

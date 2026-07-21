@@ -45,11 +45,52 @@ struct SummaryDecodingTests {
         #expect(s.topics == nil)
     }
 
-    @Test("Text with no JSON object throws a decode error")
-    func noObject() {
+    @Test("Empty output throws a decode error")
+    func emptyThrows() {
         #expect(throws: SummarizationError.self) {
-            _ = try SummaryDecoding.decodeSummary(fromModelText: "no json here")
+            _ = try SummaryDecoding.decodeSummary(fromModelText: "   \n  ")
         }
+    }
+
+    @Test("A Markdown note becomes the body, with title and participants parsed")
+    func markdownNote() throws {
+        let md = """
+        # Telemetry scoping
+
+        ## Participants
+        - Alice
+        - Bob
+
+        ## Executive Summary
+        The team scoped the telemetry work.
+
+        ## Discussion
+        ### Rollout
+        Alice said, "ship it Friday". Bob raised a risk.
+        """
+        let s = try SummaryDecoding.decodeSummary(fromModelText: md)
+        #expect(s.title == "Telemetry scoping")
+        #expect(s.participants == ["Alice", "Bob"])
+        #expect(s.body.contains("Alice said, \"ship it Friday\"."))
+        #expect(s.overview.isEmpty)
+        #expect(s.keyPoints.isEmpty)
+    }
+
+    @Test("A fenced Markdown note is unwrapped into the body")
+    func fencedMarkdown() throws {
+        let md = "```markdown\n# Sync\n\n## Participants\n- Cara\n\nBody text.\n```"
+        let s = try SummaryDecoding.decodeSummary(fromModelText: md)
+        #expect(s.title == "Sync")
+        #expect(s.participants == ["Cara"])
+        #expect(s.body.contains("Body text."))
+        #expect(!s.body.contains("```"))
+    }
+
+    @Test("Prose with no JSON object and no heading becomes the body")
+    func proseBody() throws {
+        let s = try SummaryDecoding.decodeSummary(fromModelText: "just some prose, no heading")
+        #expect(s.title.isEmpty)
+        #expect(s.body == "just some prose, no heading")
     }
 }
 

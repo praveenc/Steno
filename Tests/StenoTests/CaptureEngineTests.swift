@@ -230,6 +230,43 @@ struct CaptureEngineTests {
         #expect(eng.activeSession == nil)
     }
 
+    @Test("Finish current session finalizes but keeps watching")
+    func finishKeepsWatching() {
+        let dir = tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let spy = SpyNotifier()
+        let source = FakeMeetingSource([
+            makeObs(id: "m-1", title: "Standup", text: "A\nB"),
+            makeObs(id: "m-2", title: "Design", text: "C\nD")
+        ])
+        let eng = CaptureEngine(
+            source: source,
+            store: TranscriptStore(directory: dir),
+            authorizer: AlwaysTrustedAuthorizer(),
+            notifier: spy,
+            graceWindow: 90,
+            calendar: .current
+        )
+        let base = Date(timeIntervalSinceReferenceDate: 5_000_000)
+
+        eng.tick(now: base)
+        #expect(eng.phase == .capturing)
+
+        // Manual finish: transcript is saved and the session is cleared, so a
+        // later summarize-on-end sees it exactly like a natural end.
+        eng.finishCurrentSession()
+        #expect(eng.phase == .idle)
+        #expect(eng.activeSession == nil)
+        #expect(spy.saved.count == 1)
+        #expect(spy.saved.first?.title == "Standup")
+
+        // The watcher was not stopped: the next observed meeting starts fresh.
+        eng.tick(now: base.addingTimeInterval(5))
+        #expect(eng.phase == .capturing)
+        #expect(eng.activeSession?.meetingId == "m-2")
+        #expect(eng.activeSession?.title == "Design")
+    }
+
     @Test("Notifies on recording start and once on transcript save")
     func notifiesLifecycle() {
         let dir = tempDir()
@@ -270,15 +307,21 @@ struct CaptureEngineTests {
             [makeObs(id: "m-1", title: "Weekly sync", text: "A\nB")],
             processRunning: true
         )
-        let eng = engine(source: source, dir: dir, graceWindow: 90)
+        let eng = engine(source: source, dir: dir, graceWindow: 30)
         let base = Date(timeIntervalSinceReferenceDate: 5_000_000)
 
         eng.tick(now: base)
         #expect(eng.phase == .capturing)
-        // Far past the 90s grace window with no observation, but the app is
-        // running: the session must not finalize (no fragmentation).
-        eng.tick(now: base.addingTimeInterval(200))
+        // Past the 30s grace window with no observation, but the app is still
+        // running: the session is held on the longer process-running grace so a
+        // screen share does not fragment the transcript.
+        eng.tick(now: base.addingTimeInterval(50))
         #expect(eng.phase == .capturing)
         #expect(eng.activeSession?.meetingId == "m-1")
+        // Once the process-running grace also elapses, a truly ended meeting
+        // finalizes instead of lingering for ten minutes.
+        eng.tick(now: base.addingTimeInterval(100))
+        #expect(eng.phase == .idle)
+        #expect(eng.activeSession == nil)
     }
 }

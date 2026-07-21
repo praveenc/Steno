@@ -129,6 +129,18 @@ final class CaptureEngine {
         phase = authorizer.isTrusted ? .idle : .needsPermission
     }
 
+    /// Finish the current session immediately, as if the meeting had ended,
+    /// without stopping the watcher. Lets the user close out a session that the
+    /// process-running grace is still holding open after a meeting ended, while
+    /// Steno keeps watching for the next one. Finalizing here summarizes and
+    /// reveals the transcript exactly like a natural end.
+    func finishCurrentSession() {
+        guard activeSession != nil || coordinator.current != nil else { return }
+        finalize()
+        coordinator.reset()
+        phase = .idle
+    }
+
     // MARK: - Poll cycle (testable)
 
     func tick(now: Date = Date()) {

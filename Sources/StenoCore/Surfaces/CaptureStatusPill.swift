@@ -270,6 +270,8 @@ private struct CaptureDetailPopover: View {
             Text("\(engine.capturedLineCount) lines captured")
                 .font(.callout)
                 .foregroundStyle(.secondary)
+            Button("Stop") { engine.finishCurrentSession() }
+                .buttonStyle(.bordered)
             Button("Show in Finder") { revealTranscriptsFolder() }
                 .buttonStyle(.link)
         }

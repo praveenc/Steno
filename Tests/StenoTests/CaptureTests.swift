@@ -291,6 +291,38 @@ struct SessionCoordinatorTests {
         #expect(coord.current == nil)
     }
 
+    @Test("The default process-running grace finalizes within about 90 seconds")
+    func defaultProcessRunningGraceIsShort() {
+        // No explicit processRunningGrace: exercise the shipped default so a
+        // regression back to a ten minute hold is caught.
+        var coord = SessionCoordinator(graceWindow: 30)
+        let started = coord.advance(obs(id: "m-1"), now: t0)
+        guard case let .started(session) = started else { Issue.record("no start"); return }
+
+        // Just inside the default grace: still held while the app runs.
+        let held = coord.advance(nil, sourceProcessRunning: true, now: t0.addingTimeInterval(89))
+        #expect(held == .idle)
+        #expect(coord.current == session)
+
+        // Past the default grace with the app still running: a truly ended
+        // meeting finalizes instead of lingering.
+        let ended = coord.advance(nil, sourceProcessRunning: true, now: t0.addingTimeInterval(91))
+        #expect(ended == .ended(session))
+        #expect(coord.current == nil)
+    }
+
+    @Test("reset clears the in-flight session but keeps the timeouts")
+    func resetClearsSession() {
+        var coord = SessionCoordinator(graceWindow: 30)
+        _ = coord.advance(obs(id: "m-1"), now: t0)
+        #expect(coord.current != nil)
+        coord.reset()
+        #expect(coord.current == nil)
+        // A fresh observation starts a new session rather than continuing.
+        let outcome = coord.advance(obs(id: "m-1"), now: t0.addingTimeInterval(5))
+        #expect({ if case .started = outcome { return true } else { return false } }())
+    }
+
     @Test("Idle when there is no meeting and no session")
     func idle() {
         var coord = SessionCoordinator()

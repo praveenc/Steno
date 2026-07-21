@@ -33,18 +33,28 @@ struct SessionCoordinator {
     /// the user-facing "grace window" exposed in Settings.
     var graceWindow: TimeInterval
     /// Timeout used when the capture source process is still RUNNING but its
-    /// meeting UI is unreachable (screen share, minimized). Held much longer so
-    /// a live meeting is not fragmented into several transcripts: Zoom hides
-    /// its meeting window and can move the caption table beyond AX reach during
-    /// a share, and a flat grace window finalized mid-meeting and split notes.
+    /// meeting UI is unreachable. Kept short: a genuine screen share now holds
+    /// the session on the active path (Zoom reports connected time even while
+    /// its window and caption table are out of AX reach), so this only needs to
+    /// bridge a brief AX dropout. A truly ended meeting, where connected time is
+    /// also gone, finalizes within about a minute and a half rather than lingering.
     var processRunningGrace: TimeInterval
 
     private(set) var current: CaptureSession?
     private var lastActive: Date?
 
-    init(graceWindow: TimeInterval = 60, processRunningGrace: TimeInterval = 600) {
+    init(graceWindow: TimeInterval = 60, processRunningGrace: TimeInterval = 90) {
         self.graceWindow = graceWindow
         self.processRunningGrace = processRunningGrace
+    }
+
+    /// Clear any in-flight session without changing the configured timeouts.
+    /// Used when the session is finalized out of band (a manual Stop) so the
+    /// next observed meeting starts a fresh session rather than continuing the
+    /// one that already ended.
+    mutating func reset() {
+        current = nil
+        lastActive = nil
     }
 
     enum Outcome: Equatable {

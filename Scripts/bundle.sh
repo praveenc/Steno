@@ -44,6 +44,13 @@ rm -rf "$APP_DIR"
 mkdir -p "$MACOS_DIR" "$RESOURCES_DIR"
 cp "$BIN" "$MACOS_DIR/$APP_NAME"
 
+ICON_SRC="$ROOT/Assets/AppIcon.icns"
+if [[ -f "$ICON_SRC" ]]; then
+    cp "$ICON_SRC" "$RESOURCES_DIR/AppIcon.icns"
+else
+    echo "warning: $ICON_SRC missing; run Scripts/make-icon.sh" >&2
+fi
+
 cat > "$CONTENTS/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -69,6 +76,8 @@ cat > "$CONTENTS/Info.plist" <<PLIST
     <string>$MIN_MACOS</string>
     <key>NSPrincipalClass</key>
     <string>NSApplication</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon</string>
     <key>NSHighResolutionCapable</key>
     <true/>
     <key>LSUIElement</key>

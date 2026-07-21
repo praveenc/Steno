@@ -105,13 +105,41 @@ enum NoteFile {
         if let raw = scalars(fromMarkdown: text)?["title"], !raw.isEmpty {
             return usableTitle(raw)
         }
-        for rawLine in text.split(separator: "\n", omittingEmptySubsequences: false) {
-            let line = String(rawLine).trimmingCharacters(in: .whitespaces)
+        // No usable frontmatter title: fall back to the first body H1, scanning
+        // past any frontmatter block (so the opening "---" does not end the scan)
+        // and tolerating a heading a model wrapped in a blockquote.
+        for rawLine in bodyAfterFrontmatter(text).split(separator: "\n", omittingEmptySubsequences: false) {
+            let line = TitleHygiene.stripBlockquoteMarker(
+                String(rawLine).trimmingCharacters(in: .whitespaces)
+            )
             if line.isEmpty { continue }
             guard line.hasPrefix("# ") else { return nil }
             return usableTitle(String(line.dropFirst(2)))
         }
         return nil
+    }
+
+    /// The note text with any leading YAML frontmatter block removed, so a body
+    /// H1 rescan is not blocked by the opening "---". Text without a leading
+    /// frontmatter block is returned unchanged.
+    private static func bodyAfterFrontmatter(_ text: String) -> String {
+        let lines = text.components(separatedBy: "\n")
+        var start = 0
+        while start < lines.count,
+              lines[start].trimmingCharacters(in: .whitespaces).isEmpty {
+            start += 1
+        }
+        guard start < lines.count,
+              lines[start].trimmingCharacters(in: .whitespaces) == "---" else {
+            return text
+        }
+        var end = start + 1
+        while end < lines.count,
+              lines[end].trimmingCharacters(in: .whitespaces) != "---" {
+            end += 1
+        }
+        if end < lines.count { end += 1 }
+        return lines[end...].joined(separator: "\n")
     }
 
     private static func usableTitle(_ raw: String) -> String? {

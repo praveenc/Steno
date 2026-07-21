@@ -55,6 +55,14 @@ struct TitleHygieneTests {
         #expect(TitleHygiene.clean("SCREEN SHARE PREVIEW") == TitleHygiene.fallback)
         #expect(TitleHygiene.clean("Zoom Meeting") == TitleHygiene.fallback)
     }
+
+    @Test("Blockquoted headings shed their leading markers")
+    func stripsBlockquoteMarker() {
+        #expect(TitleHygiene.stripBlockquoteMarker("> # Title") == "# Title")
+        #expect(TitleHygiene.stripBlockquoteMarker(">> ## Nested") == "## Nested")
+        #expect(TitleHygiene.stripBlockquoteMarker("# Plain") == "# Plain")
+        #expect(TitleHygiene.stripBlockquoteMarker(">no space") == "no space")
+    }
 }
 
 // MARK: - Filename

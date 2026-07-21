@@ -194,6 +194,7 @@ struct NotesBrowserModelTests {
     func parseH1() {
         #expect(NotesBrowserModel.generatedTitle(fromMarkdown: "# Roadmap review\n\n## Overview\n") == "Roadmap review")
         #expect(NotesBrowserModel.generatedTitle(fromMarkdown: "\n\n# Budget\n") == "Budget")
+        #expect(NotesBrowserModel.generatedTitle(fromMarkdown: "> # Blockquoted title\n") == "Blockquoted title")
     }
 
     @Test("generatedTitle returns nil without a usable heading")

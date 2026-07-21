@@ -30,4 +30,18 @@ enum TitleHygiene {
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
         return !trimmed.isEmpty && trimmed != fallback
     }
+
+    /// Remove any leading Markdown blockquote markers (">", each optionally
+    /// followed by a space, possibly repeated) from a line. A model sometimes
+    /// wraps its title heading in a blockquote ("> # Title"); stripping the
+    /// marker lets that line be recognized as the heading it is. A line without
+    /// a marker is returned unchanged.
+    static func stripBlockquoteMarker(_ line: String) -> String {
+        var s = Substring(line)
+        while s.first == ">" {
+            s = s.dropFirst()
+            if s.first == " " { s = s.dropFirst() }
+        }
+        return String(s)
+    }
 }

@@ -116,6 +116,12 @@ struct NoteFileTests {
         #expect(NoteFile.title(fromMarkdown: "# Untitled\n") == nil)
     }
 
+    @Test("title recovers a blockquoted body H1 when the frontmatter title is empty")
+    func titleRecoversBlockquotedH1() {
+        let md = "---\ntitle: \"\"\ndate: 2026-07-21\n---\n\n> # Bedrock Governance Sync\n\n## Participants\n"
+        #expect(NoteFile.title(fromMarkdown: md) == "Bedrock Governance Sync")
+    }
+
     @Test("scalars parses top-level keys and ignores indented list items")
     func scalarsParse() {
         let text = "---\ntitle: \"T\"\nplatform: \"Zoom\"\npeople:\n  - \"Alice\"\n---\n\nbody\n"

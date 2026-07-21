@@ -93,6 +93,14 @@ struct SummaryRenderingTests {
         #expect(md.hasPrefix("# Model Title\n"))
     }
 
+    @Test("A blockquoted title and participants heading are still read")
+    func fromMarkdownReadsBlockquotedHeadings() {
+        let md = "> # Bedrock Governance Sync\n\n> ## Participants\n> - Ada\n> - Bo\n\nBody.\n"
+        let s = MeetingSummary.fromMarkdown(md)
+        #expect(s.title == "Bedrock Governance Sync")
+        #expect(s.participants == ["Ada", "Bo"])
+    }
+
     @Test("MeetingSummary round-trips through JSON")
     func jsonRoundTrip() throws {
         let s = fullSummary()

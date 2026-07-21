@@ -109,7 +109,10 @@ extension MeetingSummary {
     /// The text of the first level-one Markdown heading, or nil when there is none.
     private static func firstH1(in text: String) -> String? {
         for rawLine in text.split(separator: "\n", omittingEmptySubsequences: false) {
-            let line = String(rawLine)
+            // Tolerate a heading a model wrapped in a blockquote ("> # Title").
+            let line = TitleHygiene.stripBlockquoteMarker(
+                String(rawLine).trimmingCharacters(in: .whitespaces)
+            )
             guard line.hasPrefix("# ") else { continue }
             let title = String(line.dropFirst(2)).trimmingCharacters(in: .whitespaces)
             return title.isEmpty ? nil : title
@@ -126,7 +129,9 @@ extension MeetingSummary {
         var collecting = false
         var out: [String] = []
         for rawLine in lines {
-            let line = rawLine.trimmingCharacters(in: .whitespaces)
+            let line = TitleHygiene.stripBlockquoteMarker(
+                rawLine.trimmingCharacters(in: .whitespaces)
+            )
             if line.hasPrefix("## ") {
                 if collecting { break }
                 let heading = String(line.dropFirst(3))

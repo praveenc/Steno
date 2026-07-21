@@ -176,6 +176,24 @@ struct WebexOverlayTests {
     }
 }
 
+// MARK: - Zoom meeting-active signal
+
+@Suite("Zoom meeting-active signal")
+struct ZoomMeetingActiveTests {
+    @Test("Any single positive signal keeps the meeting active")
+    func anySignal() {
+        #expect(ZoomMeetingSource.isMeetingActive(hasWindow: true, hasCaptionRoot: false, hasConnectedTime: false))
+        #expect(ZoomMeetingSource.isMeetingActive(hasWindow: false, hasCaptionRoot: true, hasConnectedTime: false))
+        // The screen-share case: window and caption table gone, timer alone holds.
+        #expect(ZoomMeetingSource.isMeetingActive(hasWindow: false, hasCaptionRoot: false, hasConnectedTime: true))
+    }
+
+    @Test("No signal reports no meeting")
+    func noSignal() {
+        #expect(!ZoomMeetingSource.isMeetingActive(hasWindow: false, hasCaptionRoot: false, hasConnectedTime: false))
+    }
+}
+
 // MARK: - Composite probe order
 
 @Suite("Composite meeting source")

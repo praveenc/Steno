@@ -12,11 +12,21 @@ struct ZoomMeetingSource: MeetingSource {
     static let mainBundleId = "us.zoom.xos"
     static let captionRootBundleIds = ["us.zoom.xos", "us.zoom.caphost", "us.zoom.CptHost"]
     static let captionTableDesc = "Closed caption subtitles"
+    /// Substrings on Zoom's connected-time element that prove a live call.
+    /// Unmetered accounts show "My connected time is HH:MM:SS"; the free
+    /// 40-minute plan shows "Time remaining, ...". Either one survives a
+    /// screen share when the meeting window and caption table are unreachable.
+    static let connectedTimeMarkers = ["connected time", "Time remaining"]
 
     func currentObservation() -> MeetingObservation? {
         guard let main = axAppRoot(bundleId: Self.mainBundleId) else { return nil }
         let captionRoot = Self.findCaptionRoot()
-        guard Self.hasMeetingWindow(main) || captionRoot != nil else { return nil }
+        let active = Self.isMeetingActive(
+            hasWindow: Self.hasMeetingWindow(main),
+            hasCaptionRoot: captionRoot != nil,
+            hasConnectedTime: Self.hasConnectedTime(main)
+        )
+        guard active else { return nil }
 
         let lines = Self.readCaptions(captionRoot ?? main)
         return MeetingObservation(
@@ -48,6 +58,23 @@ struct ZoomMeetingSource: MeetingSource {
             if findElement(child, role: "AXTable", desc: captionTableDesc, maxDepth: 5) != nil { return true }
         }
         return findElement(zoom, role: "AXTable", desc: captionTableDesc, maxDepth: 7) != nil
+    }
+
+    /// Whether any signal proves a live Zoom call. The connected-time timer is
+    /// the screen-share lifeline: while sharing, Zoom hides the "Zoom Meeting"
+    /// window and can move the caption table beyond AX reach, but the
+    /// connected-time element stays in the floating toolbar / share status bar.
+    /// Treating its absence as "no meeting" fragmented one long shared meeting
+    /// into several transcripts and weakened the summarized notes.
+    static func isMeetingActive(hasWindow: Bool, hasCaptionRoot: Bool, hasConnectedTime: Bool) -> Bool {
+        hasWindow || hasCaptionRoot || hasConnectedTime
+    }
+
+    /// True when Zoom's connected-time timer is present anywhere in the main
+    /// app tree (`us.zoom.xos`), which keeps the element reachable throughout a
+    /// screen share even after the meeting window and caption table drop out.
+    static func hasConnectedTime(_ zoom: AXUIElement) -> Bool {
+        connectedTimeMarkers.contains { findElement(zoom, desc: $0, maxDepth: 8) != nil }
     }
 
     // MARK: - Captions

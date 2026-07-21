@@ -181,13 +181,13 @@ struct KiroCLIProviderTests {
         #expect(token == "kiro-cli")
     }
 
-    @Test("normalized leaves a kiro-cli configuration untouched")
+    @Test("normalized leaves a kiro-cli configuration with a chosen model untouched")
     func normalizedLeavesKiroCLI() {
         let settings = SummarizationSettings(
             enabled: true,
             providerFamily: .kiroCLI,
             endpointBaseURL: URL(string: "https://bedrock-runtime.us-west-2.amazonaws.com")!,
-            model: "claude-sonnet-4.6",
+            model: "claude-opus-4.7",
             reasoningEffort: .high,
             authScheme: .bearer,
             keyReference: .kiroCLI,
@@ -198,6 +198,7 @@ struct KiroCLIProviderTests {
         #expect(normalized.providerFamily == .kiroCLI)
         #expect(normalized.keyReference == .kiroCLI)
         #expect(normalized.endpointBaseURL == settings.endpointBaseURL)
+        #expect(normalized.model == "claude-opus-4.7")
     }
 }
 

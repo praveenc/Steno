@@ -13,6 +13,8 @@ struct SettingsView: View {
     @State private var keyInput: String = ""
     @State private var profileDraft: String = ""
     @State private var modelDraft: String = ""
+    @State private var modelOptions: [ModelOption] = []
+    @State private var modelIsCustom = false
 
     var body: some View {
         TabView {
@@ -26,6 +28,7 @@ struct SettingsView: View {
         .navigationTitle(Surface.settings.title)
         .onAppear { seedProviderDrafts() }
         .onChange(of: summarization.selectedProvider) { seedProviderDrafts() }
+        .task(id: summarization.selectedProvider) { await loadModelOptions() }
     }
 
     @ViewBuilder private var generalForm: some View {
@@ -103,11 +106,23 @@ struct SettingsView: View {
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
-                TextField("Model", text: $modelDraft)
-                    .onSubmit { commitModel() }
-                Text("The model identifier or alias for this provider. Press Return to apply. A blank value keeps the current model.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+                Picker("Model", selection: modelSelectionBinding) {
+                    ForEach(modelOptions) { option in
+                        Text(option.label).tag(option.id)
+                    }
+                    Text("Custom...").tag("custom")
+                }
+                if showsCustomModelField {
+                    TextField("Model id", text: $modelDraft)
+                        .onSubmit { commitModel() }
+                    Text("A model identifier or alias that is not in the list. Press Return to apply. A blank value keeps the current model.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                } else {
+                    Text("The model this provider uses. Pick Custom to enter an identifier that is not listed.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
             }
 
             Section("Provider Key") {
@@ -176,6 +191,7 @@ struct SettingsView: View {
     private func seedProviderDrafts() {
         profileDraft = summarization.awsProfileName
         modelDraft = summarization.modelIdentifier
+        modelIsCustom = false
     }
 
     /// Commit the AWS profile draft, then re-seed from the stored value.
@@ -189,6 +205,35 @@ struct SettingsView: View {
     private func commitModel() {
         summarization.setModel(modelDraft)
         modelDraft = summarization.modelIdentifier
+    }
+
+    /// Whether the model field shows as free-text custom entry: either the user
+    /// picked Custom, or the active model is not one of the listed options.
+    private var showsCustomModelField: Bool {
+        modelIsCustom || !modelOptions.contains { $0.id == summarization.modelIdentifier }
+    }
+
+    /// Binds the model picker. Selecting a listed model commits it immediately;
+    /// selecting Custom reveals the text field without changing the model.
+    private var modelSelectionBinding: Binding<String> {
+        Binding(
+            get: { showsCustomModelField ? "custom" : summarization.modelIdentifier },
+            set: { newValue in
+                if newValue == "custom" {
+                    modelIsCustom = true
+                } else {
+                    modelIsCustom = false
+                    summarization.setModel(newValue)
+                    modelDraft = newValue
+                }
+            }
+        )
+    }
+
+    /// Load the selectable models for the active provider. kiro-cli is queried
+    /// live; a failure falls back to a small hardcoded list.
+    private func loadModelOptions() async {
+        modelOptions = await ModelCatalog.options(for: summarization.selectedProvider)
     }
 
     private func chooseVault() {

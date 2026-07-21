@@ -4,13 +4,13 @@ import Testing
 
 @Suite("Summarization settings")
 struct SummarizationSettingsTests {
-    @Test("Defaults are the Bedrock runtime SigV4 provider in us-west-2 with the Claude Sonnet model and AWS profile 001")
+    @Test("Defaults are the Bedrock runtime SigV4 provider in us-west-2 with the Claude Opus model and AWS profile 001")
     func defaults() {
         let d = SummarizationSettings.defaults
         #expect(d.enabled)
         #expect(d.providerFamily == .bedrockRuntimeSigV4)
         #expect(d.endpointBaseURL.absoluteString == "https://bedrock-runtime.us-west-2.amazonaws.com")
-        #expect(d.model == "global.anthropic.claude-sonnet-4-6")
+        #expect(d.model == "global.anthropic.claude-opus-4-6")
         #expect(d.reasoningEffort == .high)
         #expect(d.authScheme == .bearer)
         #expect(d.keyReference == .awsProfile("001"))
@@ -298,5 +298,46 @@ struct NotesDirectoryResolutionTests {
         s.summariesDirectoryPath = "/tmp/custom-summaries"
         let dir = SummarizationCoordinator.resolveNotesDirectory(s)
         #expect(dir.path == "/Users/me/Vault/Steno")
+    }
+}
+
+
+@Suite("Default model bump migration")
+struct DefaultModelMigrationTests {
+    @Test("kiro-cli on the previous default model is bumped to the current default")
+    func kiroBumpsOldDefault() {
+        var s = SummarizationSettings.defaults
+        s.providerFamily = .kiroCLI
+        s.keyReference = .kiroCLI
+        s.model = KiroCLIProvider.previousDefaultModel
+        let n = s.normalized()
+        #expect(n.model == KiroCLIProvider.defaultModel)
+        #expect(n.model == "claude-opus-4.6")
+    }
+
+    @Test("kiro-cli on a chosen model is left alone")
+    func kiroKeepsChosenModel() {
+        var s = SummarizationSettings.defaults
+        s.providerFamily = .kiroCLI
+        s.keyReference = .kiroCLI
+        s.model = "claude-opus-4.7"
+        let n = s.normalized()
+        #expect(n.model == "claude-opus-4.7")
+    }
+
+    @Test("Bedrock on the previous default model is bumped to the current default")
+    func bedrockBumpsOldDefault() {
+        var s = SummarizationSettings.defaults
+        s.model = SummarizationSettings.previousBedrockDefaultModel
+        let n = s.normalized()
+        #expect(n.model == "global.anthropic.claude-opus-4-6")
+    }
+
+    @Test("Bedrock on a chosen model is left alone")
+    func bedrockKeepsChosenModel() {
+        var s = SummarizationSettings.defaults
+        s.model = "global.anthropic.claude-opus-4-7"
+        let n = s.normalized()
+        #expect(n.model == "global.anthropic.claude-opus-4-7")
     }
 }

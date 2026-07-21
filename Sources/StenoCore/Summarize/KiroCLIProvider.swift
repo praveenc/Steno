@@ -32,7 +32,13 @@ struct KiroCLIProvider: SummarizationProvider {
 
     /// The default kiro-cli model alias. This is a kiro-cli alias, not a Bedrock
     /// model id.
-    static let defaultModel = "claude-sonnet-4.6"
+    static let defaultModel = "claude-opus-4.6"
+
+    /// The previous default kiro-cli model. The migration in
+    /// `SummarizationSettings.normalized()` bumps a configuration still on this
+    /// untouched old default up to `defaultModel`, so upgrading the app upgrades
+    /// an unchanged model choice. A model the user picked is never touched.
+    static let previousDefaultModel = "claude-sonnet-4.6"
 
     init(
         model: String,

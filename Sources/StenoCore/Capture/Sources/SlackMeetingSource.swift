@@ -90,14 +90,24 @@ struct SlackMeetingSource: MeetingSource {
     static let captionKeywords = ["transcript", "caption"]
 
     static func readCaptions(huddleWindow: AXUIElement, slackRoot: AXUIElement) -> [CapturedLine] {
-        guard let container = findCaptionContainer(huddleWindow: huddleWindow, slackRoot: slackRoot) else {
-            // No caption container anywhere. Record the AX structure once
-            // (throttled) so a recurring miss is diagnosable; capture itself
-            // never depended on this and continues to report an empty huddle.
-            SlackCaptureDiagnostics.dumpIfStale(huddleWindow: huddleWindow, slackRoot: slackRoot)
-            return []
+        // Primary: a labeled caption container (Transcript/Captions panel) whose
+        // children are the alternating speaker/text static texts.
+        if let container = findCaptionContainer(huddleWindow: huddleWindow, slackRoot: slackRoot) {
+            let lines = parseCaptions(fromStaticTexts: collectStaticTexts(container))
+            if !lines.isEmpty { return lines }
         }
-        return parseCaptions(fromStaticTexts: collectStaticTexts(container))
+        // Fallback: some Slack builds render each caption as a single combined
+        // "Speaker: text" static text inside an unlabeled group with no caption
+        // descriptor, so the labeled search above finds nothing. Recognize those
+        // lines by shape within the huddle window only (never the main workspace
+        // window, which holds unrelated chat messages of the same shape).
+        let combined = readCombinedCaptions(huddleWindow: huddleWindow)
+        if !combined.isEmpty { return combined }
+        // Nothing either way. Record the AX structure once (throttled) so a
+        // recurring miss is diagnosable; capture never depended on this and keeps
+        // reporting an empty huddle.
+        SlackCaptureDiagnostics.dumpIfStale(huddleWindow: huddleWindow, slackRoot: slackRoot)
+        return []
     }
 
     /// Locate Slack's caption container. Searches the huddle window first, then
@@ -153,6 +163,73 @@ struct SlackMeetingSource: MeetingSource {
         }
         walk(container, depth: 0)
         return texts
+    }
+
+    // MARK: - Combined-caption fallback
+
+    /// Speaker-side labels that are UI chrome, not people. Kept small; the
+    /// multi-word / parenthesized-org requirement below already rejects most
+    /// single-word labels on its own.
+    static let combinedCaptionSpeakerDenylist = [
+        "send to", "host key", "attendee id", "access code",
+        "meeting number", "video address", "audio connection",
+    ]
+
+    /// Predicate: a single AXStaticText value that already carries a full
+    /// "Speaker: text" caption. Newer Slack renders each caption line as one
+    /// static text inside an unlabeled group, so the line is recognized by shape
+    /// instead of by a container descriptor. Mirrors the WebEx overlay heuristic:
+    /// a multi-word (or parenthesized-org) speaker before ": " and non-empty text.
+    static func looksLikeCombinedCaption(_ value: String) -> Bool {
+        let v = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard v.count > 8, let colon = v.range(of: ": ") else { return false }
+        let speaker = v[..<colon.lowerBound].trimmingCharacters(in: .whitespaces)
+        let text = v[colon.upperBound...].trimmingCharacters(in: .whitespaces)
+        guard speaker.count >= 2, speaker.count <= 60, !text.isEmpty,
+              speaker.contains(" ") || speaker.contains("(") else { return false }
+        let lower = speaker.lowercased()
+        return !combinedCaptionSpeakerDenylist.contains { lower == $0 || lower.hasPrefix($0) }
+    }
+
+    /// Pure parse of combined "Speaker: text" caption static texts into lines.
+    /// Each leaf carries its own speaker, unlike the alternating speaker/text
+    /// layout that parseCaptions(fromStaticTexts:) handles. Non-caption values
+    /// are dropped.
+    static func parseCombinedCaptions(fromStaticTexts texts: [String]) -> [CapturedLine] {
+        var lines: [CapturedLine] = []
+        for t in texts {
+            let v = t.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard looksLikeCombinedCaption(v), let colon = v.range(of: ": ") else { continue }
+            let speaker = String(v[..<colon.lowerBound]).trimmingCharacters(in: .whitespaces)
+            let text = String(v[colon.upperBound...]).trimmingCharacters(in: .whitespaces)
+            lines.append(CapturedLine(speaker: speaker, text: text))
+        }
+        return lines
+    }
+
+    /// Collect AXStaticText values that look like combined captions. Scans deeper
+    /// than collectStaticTexts because the caption group can sit well inside the
+    /// huddle window's web area.
+    static func collectCaptionLikeStaticTexts(_ root: AXUIElement, maxDepth: Int = 20) -> [String] {
+        var texts: [String] = []
+        func walk(_ el: AXUIElement, depth: Int) {
+            guard depth <= maxDepth else { return }
+            if axRole(el) == "AXStaticText" {
+                let v = axValueText(el)
+                if looksLikeCombinedCaption(v) { texts.append(v) }
+            }
+            for child in axChildren(el) { walk(child, depth: depth + 1) }
+        }
+        walk(root, depth: 0)
+        return texts
+    }
+
+    /// Content-based fallback: scan the huddle window for AXStaticText leaves that
+    /// are themselves full "Speaker: text" captions. Used when no labeled caption
+    /// container exists. Scoped to the huddle window so unrelated chat messages in
+    /// the main workspace window are never mistaken for captions.
+    static func readCombinedCaptions(huddleWindow: AXUIElement) -> [CapturedLine] {
+        parseCombinedCaptions(fromStaticTexts: collectCaptionLikeStaticTexts(huddleWindow))
     }
 
     /// Pure parse of Slack's flat static-text list into speaker/text lines.

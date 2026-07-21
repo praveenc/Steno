@@ -150,6 +150,41 @@ struct SlackCaptionContainerTests {
     }
 }
 
+// MARK: - Slack combined caption fallback
+
+@Suite("Slack combined caption fallback")
+struct SlackCombinedCaptionTests {
+    @Test("Recognizes combined Speaker: text captions")
+    func recognizes() {
+        #expect(SlackMeetingSource.looksLikeCombinedCaption("Alice Smith: yes that works."))
+        #expect(SlackMeetingSource.looksLikeCombinedCaption("JP Ruiz (AWS): I understand this"))
+    }
+
+    @Test("Rejects UI labels, single-word speakers, and colon-free lines")
+    func rejects() {
+        #expect(!SlackMeetingSource.looksLikeCombinedCaption("Status: Connected"))
+        #expect(!SlackMeetingSource.looksLikeCombinedCaption("Huddle with Alice Smith"))
+        #expect(!SlackMeetingSource.looksLikeCombinedCaption("Captions are being generated"))
+        #expect(!SlackMeetingSource.looksLikeCombinedCaption("Send to: everyone"))
+        #expect(!SlackMeetingSource.looksLikeCombinedCaption("Hi: yo"))
+    }
+
+    @Test("Parses each combined leaf into its own line, dropping chrome")
+    func parses() {
+        let texts = [
+            "Huddle with ",
+            "Alice Smith",
+            "Alice Smith: yes that works.",
+            "Bob Jones: sounds good to me",
+        ]
+        let lines = SlackMeetingSource.parseCombinedCaptions(fromStaticTexts: texts)
+        #expect(lines == [
+            CapturedLine(speaker: "Alice Smith", text: "yes that works."),
+            CapturedLine(speaker: "Bob Jones", text: "sounds good to me"),
+        ])
+    }
+}
+
 // MARK: - WebEx hub cell parsing
 
 @Suite("WebEx hub cell parsing")

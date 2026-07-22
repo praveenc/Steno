@@ -108,6 +108,78 @@ struct TranscriptWriterTests {
         #expect(text == "A: one\nB: two\n")
     }
 
+    @Test("A rewrite to shorter content leaves no stale remainder")
+    func rewriteToShorterLeavesNoTail() throws {
+        let dir = tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let store = TranscriptStore(directory: dir)
+        let session = CaptureSession(
+            platform: .zoom, meetingId: "s", title: "Sync",
+            startedAt: Date(timeIntervalSinceReferenceDate: 0)
+        )
+        let writer = try store.makeWriter(for: session)
+        try writer.rewrite(String(repeating: "long line of caption text\n", count: 50))
+        try writer.rewrite("short")
+        writer.close()
+        let text = try String(contentsOf: writer.url, encoding: .utf8)
+        #expect(text == "short\n")
+    }
+
+    @Test("Repeated rewrites round-trip to the final state")
+    func repeatedRewrites() throws {
+        let dir = tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let store = TranscriptStore(directory: dir)
+        let session = CaptureSession(
+            platform: .slack, meetingId: "r", title: "Huddle",
+            startedAt: Date(timeIntervalSinceReferenceDate: 0)
+        )
+        let writer = try store.makeWriter(for: session)
+        for i in 1...5 { try writer.rewrite((1...i).map { "line \($0)" }.joined(separator: "\n")) }
+        writer.close()
+        let text = try String(contentsOf: writer.url, encoding: .utf8)
+        #expect(text == "line 1\nline 2\nline 3\nline 4\nline 5\n")
+    }
+
+    @Test("An empty rewrite yields an empty file")
+    func emptyRewrite() throws {
+        let dir = tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let store = TranscriptStore(directory: dir)
+        let session = CaptureSession(
+            platform: .zoom, meetingId: "e", title: "Empty",
+            startedAt: Date(timeIntervalSinceReferenceDate: 0)
+        )
+        let writer = try store.makeWriter(for: session)
+        try writer.rewrite("A: one\nB: two")
+        try writer.rewrite("")
+        writer.close()
+        let text = try String(contentsOf: writer.url, encoding: .utf8)
+        #expect(text.isEmpty)
+    }
+
+    @Test("The transcript path always resolves to a complete file across a rewrite")
+    func atomicVisibility() throws {
+        let dir = tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let store = TranscriptStore(directory: dir)
+        let session = CaptureSession(
+            platform: .zoom, meetingId: "a", title: "Atomic",
+            startedAt: Date(timeIntervalSinceReferenceDate: 0)
+        )
+        let writer = try store.makeWriter(for: session)
+        let first = "A: one\nB: two"
+        let second = "A: one\nB: two revised and longer\nC: three"
+        try writer.rewrite(first)
+        // A reader by path between rewrites sees a complete transcript.
+        #expect(try String(contentsOf: writer.url, encoding: .utf8) == first + "\n")
+        try writer.rewrite(second)
+        // After the next atomic replace it sees the complete new one, never a mix.
+        let after = try String(contentsOf: writer.url, encoding: .utf8)
+        #expect(after == second + "\n")
+        #expect(!after.contains("twoC"))  // no torn concatenation of old+new
+        writer.close()
+    }
 }
 
 // MARK: - Capture engine

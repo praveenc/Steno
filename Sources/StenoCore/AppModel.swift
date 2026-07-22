@@ -20,9 +20,6 @@ final class AppModel {
     let onboarding: OnboardingModel
     let notes: NotesBrowserModel
 
-    /// Context for the in-progress session, captured while it is active so it is
-    /// available when the saved-transcript signal arrives.
-    @ObservationIgnored private var pendingContext: MeetingContext?
     @ObservationIgnored private var didStart = false
 
     init(
@@ -85,23 +82,16 @@ final class AppModel {
         refreshAndResume()
     }
 
-    /// Note the active session so a later summarize request has its context.
-    func noteActiveSession(_ session: CaptureSession?) {
-        guard let session else { return }
-        pendingContext = MeetingContext(
-            title: session.title,
-            platform: session.platform.displayName,
-            date: session.startedAt
-        )
-    }
-
-    /// The engine saved a transcript: hand it to the summarizer. The coordinator
-    /// itself honors the automatic-on-end setting, so this is a best-effort call.
-    func handleTranscriptSaved(_ url: URL?) {
-        guard let url else { return }
+    /// The engine saved a transcript paired with its session's context: hand the
+    /// pair to the summarizer. Because the URL and context arrive as one value,
+    /// a transcript is never summarized with a later session's context (the
+    /// platform-switch desync). The coordinator honors the automatic-on-end
+    /// setting, so this is a best-effort call.
+    func handleTranscriptSaved(_ saved: SavedTranscript?) {
+        guard let saved else { return }
         summarizer.handleSessionEnd(
-            transcriptURL: url,
-            context: pendingContext ?? .fromTranscript(url)
+            transcriptURL: saved.url,
+            context: saved.context
         )
         // Show the newly captured meeting right away, even when automatic
         // summarization is off; its summary status fills in when a run completes.
@@ -109,12 +99,13 @@ final class AppModel {
     }
 
     /// Manually summarize the most recently saved transcript, ignoring the
-    /// automatic-on-end setting.
+    /// automatic-on-end setting. Uses the context captured at finalize so it
+    /// matches the transcript even if a different meeting is now active.
     func summarizeLastTranscript() {
-        guard let url = engine.lastSavedURL else { return }
+        guard let saved = engine.lastSaved else { return }
         summarizer.summarizeManually(
-            transcriptURL: url,
-            context: pendingContext ?? .fromTranscript(url)
+            transcriptURL: saved.url,
+            context: saved.context
         )
     }
 

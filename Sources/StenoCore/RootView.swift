@@ -32,11 +32,8 @@ public struct RootView: View {
         } detail: {
             detail(for: selection ?? .notes)
         }
-        .onChange(of: model.engine.activeSession) { _, session in
-            model.noteActiveSession(session)
-        }
-        .onChange(of: model.engine.lastSavedURL) { _, url in
-            model.handleTranscriptSaved(url)
+        .onChange(of: model.engine.lastSaved) { _, saved in
+            model.handleTranscriptSaved(saved)
         }
         .onChange(of: model.summarizer.status) { _, status in
             // A background summary finished: refresh the Notes list so the new

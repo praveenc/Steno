@@ -18,6 +18,15 @@ struct CaptureSession: Equatable, Sendable {
     }
 }
 
+/// A finalized transcript paired with the context of the session that produced
+/// it. Emitted as one value by the capture engine so the summarize-on-end
+/// trigger receives the transcript URL and its meeting context together and can
+/// never pair a transcript with a later session's context.
+struct SavedTranscript: Equatable, Sendable {
+    let url: URL
+    let context: MeetingContext
+}
+
 /// Pure state machine that turns a stream of observations over time into
 /// session start, continue, end, and switch decisions.
 ///

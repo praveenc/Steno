@@ -17,8 +17,14 @@ final class CaptureEngine {
     private(set) var capturedLineCount = 0
     private(set) var isPolling = false
     private(set) var lastError: String?
+    /// The most recently saved transcript paired with the context of the session
+    /// that produced it, set atomically at finalize so an observer never sees the
+    /// URL without its matching context (or a later session's context). This is
+    /// the sound signal for the summarize-on-end trigger.
+    private(set) var lastSaved: SavedTranscript?
     /// The most recently saved transcript file, for a "last saved" affordance.
-    private(set) var lastSavedURL: URL?
+    /// Derived from `lastSaved` so it can never disagree with the paired context.
+    var lastSavedURL: URL? { lastSaved?.url }
     /// A short human summary of the last save, for example "Weekly sync (12 lines)".
     private(set) var lastSavedSummary: String?
 
@@ -205,7 +211,17 @@ final class CaptureEngine {
         if let writer, let session = activeSession, accumulator.lines.count > 0 {
             let count = accumulator.lines.count
             let lineWord = count == 1 ? "line" : "lines"
-            lastSavedURL = writer.url
+            // Pair the saved transcript with the context of the session being
+            // finalized, set as one value so an observer can never read the URL
+            // with a later session's context (the platform-switch desync).
+            lastSaved = SavedTranscript(
+                url: writer.url,
+                context: MeetingContext(
+                    title: session.title,
+                    platform: session.platform.displayName,
+                    date: session.startedAt
+                )
+            )
             lastSavedSummary = "\(session.title) (\(count) \(lineWord))"
             // Persist the captured title beside the transcript so a later
             // summarize or re-summarize can prefer it over an AI title.

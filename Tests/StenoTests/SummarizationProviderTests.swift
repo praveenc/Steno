@@ -94,6 +94,39 @@ struct SummaryDecodingTests {
     }
 }
 
+@Suite("Summary prompt")
+struct SummaryPromptTests {
+    @Test("The instruction requests the rich standalone structure and evidence rules")
+    func richStructure() {
+        let p = SummaryPrompt.instruction()
+        // Required rich sections are named.
+        #expect(p.contains("Executive Summary"))
+        #expect(p.contains("Background and Context"))
+        #expect(p.contains("Discussion"))
+        #expect(p.contains("Key Decisions"))
+        #expect(p.contains("Action Items"))
+        // Optional rich sections are offered.
+        #expect(p.contains("Strategic Considerations"))
+        #expect(p.contains("Appendix"))
+        // Still asks for Participants so the frontmatter can be seeded.
+        #expect(p.contains("Participants"))
+        // Evidence-first guardrails survive.
+        #expect(p.lowercased().contains("do not invent"))
+        #expect(p.contains("ONLY the"))
+        // Owner + deadline expectation for action items.
+        #expect(p.contains("owner") && p.contains("deadline"))
+    }
+
+    @Test("User content carries the meeting header then the transcript")
+    func userContentShape() {
+        let content = SummaryPrompt.userContent(request())
+        #expect(content.contains("Meeting title: Weekly sync"))
+        #expect(content.contains("Platform: Zoom"))
+        #expect(content.contains("Transcript:"))
+        #expect(content.contains("Alice: hello"))
+    }
+}
+
 @Suite("OpenAI-compatible provider")
 struct OpenAICompatibleProviderTests {
     private func envelope(_ modelText: String) -> String {

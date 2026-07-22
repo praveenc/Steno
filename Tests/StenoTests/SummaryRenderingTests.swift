@@ -93,6 +93,74 @@ struct SummaryRenderingTests {
         #expect(md.hasPrefix("# Model Title\n"))
     }
 
+    @Test("A blockquoted leading title is not duplicated under the forced title")
+    func bodyDropsBlockquotedTitle() {
+        // A model sometimes wraps the leading heading in a blockquote. The forced
+        // title must replace it, not sit above a leftover "> # ..." copy.
+        let s = MeetingSummary(
+            title: "Captured Title",
+            body: "> # Model Title\n\n## Executive Summary\nWe did things.\n"
+        )
+        let md = SummaryMarkdownRenderer.render(s)
+        #expect(md.hasPrefix("# Captured Title\n"))
+        #expect(!md.contains("> # Model Title"))
+        #expect(!md.contains("Model Title"))
+        #expect(md.contains("## Executive Summary"))
+    }
+
+    @Test("Participants are stripped from the body so they live only in the frontmatter")
+    func bodyStripsParticipants() {
+        // The model emits a Participants list (used to seed the frontmatter), but
+        // the rendered body must not repeat it.
+        let s = MeetingSummary(
+            title: "Sync",
+            participants: ["Alice", "Bob"],
+            body: "# Sync\n\n## Participants\n- Alice\n- Bob\n\n## Executive Summary\nWe met.\n"
+        )
+        let md = SummaryMarkdownRenderer.render(s)
+        #expect(!md.contains("## Participants"))
+        #expect(md.contains("## Executive Summary"))
+        #expect(md.contains("We met."))
+        // The section under the next heading survives intact.
+        #expect(md.hasPrefix("# Sync\n"))
+    }
+
+    @Test("An Attendees heading is stripped the same as Participants")
+    func bodyStripsAttendees() {
+        let s = MeetingSummary(
+            title: "Sync",
+            body: "# Sync\n\n## Attendees\n- Alice\n\n## Discussion\n### Topic\nBody.\n"
+        )
+        let md = SummaryMarkdownRenderer.render(s)
+        #expect(!md.contains("## Attendees"))
+        #expect(md.contains("## Discussion"))
+        #expect(md.contains("Body."))
+    }
+
+    @Test("Stripping participants leaves the rest of the note through NoteFile.render")
+    func noteFileRenderDedupsParticipants() {
+        // End to end: NoteFile writes people to the frontmatter and the body no
+        // longer repeats them.
+        let s = MeetingSummary(
+            title: "Weekly sync",
+            participants: ["Alice", "Bob"],
+            body: "# Weekly sync\n\n## Participants\n- Alice\n- Bob\n\n## Executive Summary\nProgress.\n"
+        )
+        let note = NoteFile.render(
+            summary: s,
+            date: Date(timeIntervalSince1970: 1_700_000_000),
+            platform: "Zoom",
+            source: "Zoom_unknown_2026-07-22_08-00-44.txt"
+        )
+        // Frontmatter carries the people.
+        #expect(note.contains("people:"))
+        #expect(note.contains("  - \"Alice\""))
+        #expect(note.contains("  - \"Bob\""))
+        // The body does not repeat a Participants section.
+        #expect(!note.contains("## Participants"))
+        #expect(note.contains("## Executive Summary"))
+    }
+
     @Test("A blockquoted title and participants heading are still read")
     func fromMarkdownReadsBlockquotedHeadings() {
         let md = "> # Bedrock Governance Sync\n\n> ## Participants\n> - Ada\n> - Bo\n\nBody.\n"

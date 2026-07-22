@@ -189,7 +189,11 @@ struct CaptureEngineTests {
             .filter { $0.hasSuffix(".txt") }
         #expect(files.count == 1)
         let content = try String(contentsOf: dir.appendingPathComponent(files[0]), encoding: .utf8)
-        #expect(content == "A\nB\nC\nD\n")
+        // A and B are stamped at the first tick, C and D at their arrival ticks.
+        let t0 = TranscriptTimestamp.bracket(base)
+        let t2 = TranscriptTimestamp.bracket(base.addingTimeInterval(2))
+        let t4 = TranscriptTimestamp.bracket(base.addingTimeInterval(4))
+        #expect(content == "\(t0) A\n\(t0) B\n\(t2) C\n\(t4) D\n")
 
         // The captured title is persisted in a sidecar beside the transcript.
         let transcript = dir.appendingPathComponent(files[0])

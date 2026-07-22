@@ -34,56 +34,60 @@ struct TranscriptAccumulator {
     /// newly appended or updated in place (in order), for a live "what changed"
     /// signal. The full deduplicated transcript is always `lines`.
     @discardableResult
-    mutating func ingest(visible: [CapturedLine]) -> [CapturedLine] {
+    mutating func ingest(visible: [CapturedLine], now: Date = Date()) -> [CapturedLine] {
         var changed: [CapturedLine] = []
         for raw in visible {
             let speaker = raw.speaker.trimmingCharacters(in: .whitespaces)
             let text = raw.text.trimmingCharacters(in: .whitespaces)
             guard !text.isEmpty else { continue }
-            let candidate = CapturedLine(speaker: speaker, text: text)
-            let key = Self.key(candidate)
+            let key = Self.key(CapturedLine(speaker: speaker, text: text))
 
             // 1. Already captured verbatim within the rolling window: skip.
             if knownKeys.contains(key) { continue }
 
             let lookbackStart = max(0, lines.count - Self.progressiveLookback)
 
-            // 2. Progressive build: candidate extends a recent same-speaker line.
+            // 2. Progressive build: candidate extends a recent same-speaker
+            //    line. Keep that line's original stamp; the utterance began
+            //    then, so its start is the true moment, not this poll's.
             if let idx = lines[lookbackStart...].lastIndex(where: {
-                $0.speaker == candidate.speaker
-                    && candidate.text.hasPrefix($0.text)
-                    && candidate.text.count > $0.text.count
+                $0.speaker == speaker
+                    && text.hasPrefix($0.text)
+                    && text.count > $0.text.count
             }) {
+                let started = lines[idx].timestamp ?? now
+                let grown = CapturedLine(speaker: speaker, text: text, timestamp: started)
                 replaceKey(old: Self.key(lines[idx]), new: key)
-                lines[idx] = candidate
-                changed.append(candidate)
+                lines[idx] = grown
+                changed.append(grown)
                 continue
             }
 
             // 3. A shorter re-read of a line we already hold in full: ignore.
             if lines[lookbackStart...].contains(where: {
-                $0.speaker == candidate.speaker && $0.text.hasPrefix(candidate.text)
+                $0.speaker == speaker && $0.text.hasPrefix(text)
             }) {
                 continue
             }
 
-            // 4. Genuinely new line: append.
-            lines.append(candidate)
+            // 4. Genuinely new line: append, stamped with this poll's time.
+            let appended = CapturedLine(speaker: speaker, text: text, timestamp: now)
+            lines.append(appended)
             insertKey(key)
-            changed.append(candidate)
+            changed.append(appended)
         }
         return changed
     }
 
     /// Convenience for callers with flat text (one line per row, no speaker).
     @discardableResult
-    mutating func ingest(visibleText: String) -> [CapturedLine] {
+    mutating func ingest(visibleText: String, now: Date = Date()) -> [CapturedLine] {
         let visible = visibleText
             .split(separator: "\n", omittingEmptySubsequences: false)
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty }
             .map { CapturedLine(text: $0) }
-        return ingest(visible: visible)
+        return ingest(visible: visible, now: now)
     }
 
     /// The full deduplicated transcript rendered as plain text.

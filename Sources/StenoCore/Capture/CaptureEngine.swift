@@ -152,14 +152,14 @@ final class CaptureEngine {
         let running = observation == nil && source.isCaptureProcessRunning()
         switch coordinator.advance(observation, sourceProcessRunning: running, now: now) {
         case .started(let session):
-            beginSession(session, with: observation)
+            beginSession(session, with: observation, now: now)
         case .switched(_, let session):
             finalize()
-            beginSession(session, with: observation)
+            beginSession(session, with: observation, now: now)
         case .continued(let session):
             activeSession = session
             phase = .capturing
-            ingest(observation)
+            ingest(observation, now: now)
         case .ended:
             finalize()
             phase = .idle
@@ -173,7 +173,7 @@ final class CaptureEngine {
 
     // MARK: - Internals
 
-    private func beginSession(_ session: CaptureSession, with observation: MeetingObservation?) {
+    private func beginSession(_ session: CaptureSession, with observation: MeetingObservation?, now: Date) {
         accumulator = TranscriptAccumulator()
         capturedLineCount = 0
         do {
@@ -186,12 +186,12 @@ final class CaptureEngine {
         activeSession = session
         phase = .capturing
         notifier.recordingStarted(title: session.title, platform: session.platform.displayName)
-        ingest(observation)
+        ingest(observation, now: now)
     }
 
-    private func ingest(_ observation: MeetingObservation?) {
+    private func ingest(_ observation: MeetingObservation?, now: Date = Date()) {
         guard let captions = observation?.captions, !captions.isEmpty else { return }
-        let changed = accumulator.ingest(visible: captions)
+        let changed = accumulator.ingest(visible: captions, now: now)
         guard !changed.isEmpty else { return }
         capturedLineCount = accumulator.lines.count
         do {

@@ -124,10 +124,17 @@ struct MeetingContext: Sendable, Equatable {
         }
         let mtime = (try? fileManager.attributesOfItem(atPath: url.path)[.modificationDate] as? Date) ?? nil
         let start = parsed?.start
-        // The transcript is appended to during capture, so its last-write time
-        // approximates when the meeting ended. Duration is that span, and only
-        // when the start is known and the last write is not before it.
+        // Duration comes first from the caption timestamps written into the
+        // transcript: the last stamp minus the first is the exact conversation
+        // span, and it survives edits, merges, and a later re-summarize. Only a
+        // legacy transcript with no stamps falls back to the file-name start to
+        // modification-time estimate.
         let duration: TimeInterval? = {
+            if let text = try? String(contentsOf: url, encoding: .utf8),
+               let span = TranscriptTimestamp.span(in: text),
+               span.last > span.first {
+                return span.last.timeIntervalSince(span.first)
+            }
             guard let start, let mtime, mtime > start else { return nil }
             return mtime.timeIntervalSince(start)
         }()

@@ -154,7 +154,10 @@ final class SummarizationCoordinator {
         }
         let transcript: String
         do {
-            transcript = try String(contentsOf: url, encoding: .utf8)
+            // Strip the leading [timestamp] brackets so the model sees the same
+            // bare "Speaker: text" transcript it was tuned on; the stamps are
+            // only there to measure duration, not summarization signal.
+            transcript = TranscriptTimestamp.strip(try String(contentsOf: url, encoding: .utf8))
         } catch {
             status = .failed("Could not read the transcript file")
             log("failed", detail: "Could not read the transcript file")

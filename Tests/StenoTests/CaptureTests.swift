@@ -147,7 +147,7 @@ struct TranscriptAccumulatorTests {
         acc.ingest(visible: [cap("Alice", "Can you")])
         acc.ingest(visible: [cap("Alice", "Can you hear")])
         acc.ingest(visible: [cap("Alice", "Can you hear me now")])
-        #expect(acc.lines == [cap("Alice", "Can you hear me now")])
+        #expect(acc.lines.map(\.text) == ["Can you hear me now"])
     }
 
     @Test("Interleaved in-place growth across sentences stays clean")
@@ -181,7 +181,7 @@ struct TranscriptAccumulatorTests {
         acc.ingest(visible: [cap("Bob", "This is the whole sentence")])
         let added = acc.ingest(visible: [cap("Bob", "This is the")])
         #expect(added.isEmpty)
-        #expect(acc.lines == [cap("Bob", "This is the whole sentence")])
+        #expect(acc.lines.map(\.text) == ["This is the whole sentence"])
     }
 
     @Test("A short utterance may recur once the rolling window rolls past it")
@@ -194,8 +194,8 @@ struct TranscriptAccumulatorTests {
             acc.ingest(visible: [cap("Speaker\(i)", "line number \(i)")])
         }
         acc.ingest(visible: [cap("Alice", "Yes")])   // window has rolled past the first
-        #expect(acc.lines.last == cap("Alice", "Yes"))
-        #expect(acc.lines.filter { $0 == cap("Alice", "Yes") }.count == 2)
+        #expect(acc.lines.last?.text == "Yes")
+        #expect(acc.lines.filter { $0.speaker == "Alice" && $0.text == "Yes" }.count == 2)
     }
 }
 

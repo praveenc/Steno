@@ -93,6 +93,16 @@ struct TranscriptAccumulator {
     /// The full deduplicated transcript rendered as plain text.
     var transcriptText: String { renderTranscript(lines) }
 
+    /// The wall-clock span from the first to the last timestamped caption, or nil
+    /// when fewer than two lines carry a timestamp or the last is not after the
+    /// first. This is the meeting's captured duration, computed from data already
+    /// in memory at finalize so the Notes list need not re-read the transcript.
+    var capturedDuration: TimeInterval? {
+        let stamps = lines.compactMap(\.timestamp)
+        guard let first = stamps.first, let last = stamps.last, last > first else { return nil }
+        return last.timeIntervalSince(first)
+    }
+
     // MARK: - Key window
 
     private static func key(_ line: CapturedLine) -> String { "\(line.speaker)\u{1}\(line.text)" }

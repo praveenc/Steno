@@ -124,12 +124,15 @@ struct MeetingContext: Sendable, Equatable {
         }
         let mtime = (try? fileManager.attributesOfItem(atPath: url.path)[.modificationDate] as? Date) ?? nil
         let start = parsed?.start
-        // Duration comes first from the caption timestamps written into the
-        // transcript: the last stamp minus the first is the exact conversation
-        // span, and it survives edits, merges, and a later re-summarize. Only a
-        // legacy transcript with no stamps falls back to the file-name start to
-        // modification-time estimate.
+        // Duration prefers the value persisted in the sidecar at finalize, so the
+        // Notes list need not re-read the whole transcript on every refresh. When
+        // it is absent (a legacy transcript, or a sidecar written before this
+        // field), fall back to the caption timestamp span read from the body,
+        // then to the file-name start to modification-time estimate.
         let duration: TimeInterval? = {
+            if let stored = sidecar?.duration, stored > 0 {
+                return stored
+            }
             if let text = try? String(contentsOf: url, encoding: .utf8),
                let span = TranscriptTimestamp.span(in: text),
                span.last > span.first {

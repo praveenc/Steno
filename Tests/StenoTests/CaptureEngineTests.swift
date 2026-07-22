@@ -271,6 +271,9 @@ struct CaptureEngineTests {
         let transcript = dir.appendingPathComponent(files[0])
         let sidecar = try #require(TranscriptSidecar.load(forTranscript: transcript))
         #expect(sidecar.title == "Design review")
+        // The duration is persisted too: the span from the first stamp (base, for
+        // A and B) to the last (base+4, for D) is 4 seconds.
+        #expect(sidecar.duration == 4)
     }
 
     @Test("A brief gap within grace keeps one session and appends after rejoin")

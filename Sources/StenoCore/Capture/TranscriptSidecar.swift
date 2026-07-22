@@ -15,6 +15,19 @@ struct TranscriptSidecar: Codable, Equatable, Sendable {
     var title: String
     var platform: String
     var startedAt: Date
+    /// The meeting's wall-clock length, computed from the caption timestamp span
+    /// at finalize. Optional: older sidecars written before this field decode to
+    /// nil, and the reader falls back to deriving the duration from the
+    /// transcript body. Persisting it here lets the Notes list show a meeting's
+    /// length without re-reading the whole transcript on every refresh.
+    var duration: TimeInterval?
+
+    init(title: String, platform: String, startedAt: Date, duration: TimeInterval? = nil) {
+        self.title = title
+        self.platform = platform
+        self.startedAt = startedAt
+        self.duration = duration
+    }
 
     /// The sidecar path for a transcript: the same base name with a `.meta.json`
     /// extension in place of `.txt`, in the same directory.

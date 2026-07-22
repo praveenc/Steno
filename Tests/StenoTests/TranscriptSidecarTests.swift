@@ -82,4 +82,51 @@ struct TranscriptSidecarTests {
         ).write(forTranscript: transcript)
         #expect(MeetingContext.fromTranscript(transcript).title == "Untitled meeting")
     }
+
+    @Test("a sidecar with a duration round-trips, and one without decodes to nil")
+    func durationRoundTrip() throws {
+        let dir = tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let transcript = dir.appendingPathComponent("Zoom_unknown_2026-07-18_10-00-00.txt")
+        let withDur = TranscriptSidecar(
+            title: "Sync", platform: "Zoom", startedAt: Date(), duration: 930
+        )
+        try withDur.write(forTranscript: transcript)
+        #expect(TranscriptSidecar.load(forTranscript: transcript)?.duration == 930)
+
+        // A sidecar JSON written without the duration field decodes to nil.
+        let noDurJSON = #"{"title":"Sync","platform":"Zoom","startedAt":"2026-07-18T10:00:00Z"}"#
+        try Data(noDurJSON.utf8).write(to: TranscriptSidecar.url(forTranscript: transcript))
+        #expect(TranscriptSidecar.load(forTranscript: transcript)?.duration == nil)
+    }
+
+    @Test("fromTranscript uses the sidecar duration and does not read the body for it")
+    func contextPrefersSidecarDuration() throws {
+        let dir = tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let transcript = dir.appendingPathComponent("Zoom_unknown_2026-07-18_10-00-00.txt")
+        // The body's caption span would yield 60s (10:00:00 to 10:01:00). The
+        // sidecar stores a distinct 930s, so if the sidecar wins the body span is
+        // not what surfaces.
+        let body = "[2026-07-18T10:00:00] Alice: start\n[2026-07-18T10:01:00] Bob: end\n"
+        try Data(body.utf8).write(to: transcript)
+        try TranscriptSidecar(
+            title: "Sync", platform: "Zoom", startedAt: Date(), duration: 930
+        ).write(forTranscript: transcript)
+        #expect(MeetingContext.fromTranscript(transcript).duration == 930)
+    }
+
+    @Test("fromTranscript falls back to the caption span when the sidecar has no duration")
+    func contextFallsBackToSpan() throws {
+        let dir = tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let transcript = dir.appendingPathComponent("Zoom_unknown_2026-07-18_10-00-00.txt")
+        let body = "[2026-07-18T10:00:00] Alice: start\n[2026-07-18T10:01:00] Bob: end\n"
+        try Data(body.utf8).write(to: transcript)
+        // Sidecar without a duration: the reader falls back to the body span (60s).
+        try TranscriptSidecar(
+            title: "Sync", platform: "Zoom", startedAt: Date()
+        ).write(forTranscript: transcript)
+        #expect(MeetingContext.fromTranscript(transcript).duration == 60)
+    }
 }

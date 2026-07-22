@@ -229,7 +229,8 @@ final class CaptureEngine {
             try? TranscriptSidecar(
                 title: session.title,
                 platform: session.platform.displayName,
-                startedAt: session.startedAt
+                startedAt: session.startedAt,
+                duration: accumulator.capturedDuration
             ).write(forTranscript: writer.url)
             notifier.transcriptSaved(title: session.title, lineCount: count, fileURL: writer.url)
         }

@@ -23,8 +23,7 @@ container):
    context as one `SavedTranscript` value, closing a SwiftUI observation-ordering hazard
    that could summarize a transcript with a different meeting's title on a platform switch.
 4. `crash-safe-transcript-write`: transcript rewrites are atomic (temp file plus rename),
-   so an interrupted write cannot corrupt a meeting's transcript. The dual grace timeouts
-   were reviewed and deliberately left as-is (distinct cases, not a live bug).
+   so an interrupted write cannot corrupt a meeting's transcript.
 5. `harden-summarization`: a shared `SubprocessRunner` bounds kiro-cli and
    credential_process with a timeout (a hung child no longer stalls the single-flight
    queue), the pending queue is deduped by transcript URL, and credential_process is
@@ -34,6 +33,19 @@ container):
    recompute an unchanging value.
 
 The suite grew from 295 to 331 tests over the track.
+
+## Recently shipped: screen-share transcript split fix
+
+`fix: detect Zoom connected-time by value` (bd254ff): a screen share was splitting one
+meeting into two transcripts. Root cause: Zoom exposes its connected-time timer as an
+AXStaticText value (the same attribute captions are read from), but `hasConnectedTime`
+searched only the AX description, so the screen-share lifeline never matched real Zoom.
+When a share hid the meeting window and moved the caption table out of AX reach, the
+observation went nil and the session finalized on the 90s process-running grace. Fixed
+with a description-or-value element finder used for connected-time, plus a value-based
+test matching how Zoom actually exposes the timer. This corrects an earlier review call
+that wrongly judged the grace timeouts to be "not a live bug": the timeouts are fine, but
+the signal meant to hold the session through them was silently failing.
 
 ## Known follow-ups (not yet scheduled)
 

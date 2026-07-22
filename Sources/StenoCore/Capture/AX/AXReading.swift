@@ -5,66 +5,89 @@ import AppKit
 // the proven NoteBuddy capture engines. These do no mutation: no menu presses,
 // no clipboard access, no synthesized events. Every reader is a pure tree walk.
 //
-// All calls happen synchronously on the main actor (from CaptureEngine.tick), so
-// AXUIElement never crosses an isolation boundary.
+// The readers walk an `AXNode` rather than a raw `AXUIElement`. In production the
+// node is `AXElementNode`, a thin adapter over a real `AXUIElement`; tests supply
+// an in-memory tree. This makes every reader exercisable without a live meeting
+// while preserving behavior exactly: the adapter reads the same attributes the
+// free functions used to read.
+//
+// All production calls happen synchronously on the main actor (from
+// CaptureEngine.tick), so `AXUIElement` never crosses an isolation boundary.
 
-/// Read an arbitrary AX attribute value from an element.
-func axValue(_ el: AXUIElement, _ attr: String) -> CFTypeRef? {
-    var v: CFTypeRef?
-    AXUIElementCopyAttributeValue(el, attr as CFString, &v)
-    return v
+/// The minimal, read-only view of an Accessibility node the caption readers
+/// need. `AXElementNode` implements it over a real `AXUIElement`; a test fake
+/// implements it over an in-memory tree.
+protocol AXNode {
+    /// AX role (empty string when unavailable).
+    var role: String { get }
+    /// AX description (empty string when unavailable).
+    var desc: String { get }
+    /// AX title (empty string when unavailable).
+    var title: String { get }
+    /// AX value coerced to a string (empty string when unavailable).
+    var valueText: String { get }
+    /// An arbitrary string-typed attribute read by name, or nil.
+    func attribute(_ name: String) -> String?
+    /// Direct children.
+    var children: [any AXNode] { get }
+    /// Top-level windows, for an application root node.
+    var windows: [any AXNode] { get }
 }
 
-/// Read a string-typed AX attribute from an element.
-func axString(_ el: AXUIElement, _ attr: String) -> String? { axValue(el, attr) as? String }
+/// Production `AXNode` backed by a live `AXUIElement`. Each member is exactly the
+/// `AXUIElementCopyAttributeValue` read the free functions used to perform.
+struct AXElementNode: AXNode {
+    let element: AXUIElement
 
-/// Direct children of an AX element.
-func axChildren(_ el: AXUIElement) -> [AXUIElement] {
-    (axValue(el, kAXChildrenAttribute) as? [AXUIElement]) ?? []
+    init(_ element: AXUIElement) { self.element = element }
+
+    private func rawValue(_ attr: String) -> CFTypeRef? {
+        var v: CFTypeRef?
+        AXUIElementCopyAttributeValue(element, attr as CFString, &v)
+        return v
+    }
+
+    func attribute(_ name: String) -> String? { rawValue(name) as? String }
+
+    var role: String { attribute(kAXRoleAttribute) ?? "" }
+    var desc: String { attribute(kAXDescriptionAttribute) ?? "" }
+    var title: String { attribute(kAXTitleAttribute) ?? "" }
+    var valueText: String { attribute(kAXValueAttribute) ?? "" }
+
+    var children: [any AXNode] {
+        ((rawValue(kAXChildrenAttribute) as? [AXUIElement]) ?? []).map(AXElementNode.init)
+    }
+
+    var windows: [any AXNode] {
+        ((rawValue(kAXWindowsAttribute) as? [AXUIElement]) ?? []).map(AXElementNode.init)
+    }
 }
-
-/// Top-level windows of an application AX root.
-func axWindows(_ app: AXUIElement) -> [AXUIElement] {
-    (axValue(app, kAXWindowsAttribute) as? [AXUIElement]) ?? []
-}
-
-/// AX role of an element (empty string if unavailable).
-func axRole(_ el: AXUIElement) -> String { axString(el, kAXRoleAttribute) ?? "" }
-
-/// AX description of an element (empty string if unavailable).
-func axDesc(_ el: AXUIElement) -> String { axString(el, kAXDescriptionAttribute) ?? "" }
-
-/// AX title of an element (empty string if unavailable).
-func axTitle(_ el: AXUIElement) -> String { axString(el, kAXTitleAttribute) ?? "" }
-
-/// AX value of an element as a string (empty string if unavailable).
-func axValueText(_ el: AXUIElement) -> String { axString(el, kAXValueAttribute) ?? "" }
 
 /// The AX application root for a running app with the given bundle id, or nil.
-func axAppRoot(bundleId: String) -> AXUIElement? {
+func axAppRoot(bundleId: String) -> AXElementNode? {
     NSWorkspace.shared.runningApplications
         .first { $0.bundleIdentifier == bundleId }
-        .map { AXUIElementCreateApplication($0.processIdentifier) }
+        .map { AXElementNode(AXUIElementCreateApplication($0.processIdentifier)) }
 }
 
-/// Depth-first search for the first element whose description contains `desc`.
-func findElement(_ el: AXUIElement, desc: String, maxDepth: Int = 10, depth: Int = 0) -> AXUIElement? {
+/// Depth-first search for the first node whose description contains `desc`.
+func findElement(_ el: any AXNode, desc: String, maxDepth: Int = 10, depth: Int = 0) -> (any AXNode)? {
     guard depth <= maxDepth else { return nil }
-    if axDesc(el).contains(desc) { return el }
-    for child in axChildren(el) {
+    if el.desc.contains(desc) { return el }
+    for child in el.children {
         if let found = findElement(child, desc: desc, maxDepth: maxDepth, depth: depth + 1) { return found }
     }
     return nil
 }
 
-/// Depth-first search for the first element matching BOTH a role AND a
-/// description substring. Role disambiguation matters for Zoom captions: during
-/// screen share a floating wrapper WINDOW shares the caption description, so a
-/// desc-only match returns the empty wrapper instead of the real AXTable.
-func findElement(_ el: AXUIElement, role: String, desc: String, maxDepth: Int = 12, depth: Int = 0) -> AXUIElement? {
+/// Depth-first search for the first node matching BOTH a role AND a description
+/// substring. Role disambiguation matters for Zoom captions: during screen share
+/// a floating wrapper WINDOW shares the caption description, so a desc-only match
+/// returns the empty wrapper instead of the real AXTable.
+func findElement(_ el: any AXNode, role: String, desc: String, maxDepth: Int = 12, depth: Int = 0) -> (any AXNode)? {
     guard depth <= maxDepth else { return nil }
-    if axRole(el) == role && axDesc(el).contains(desc) { return el }
-    for child in axChildren(el) {
+    if el.role == role && el.desc.contains(desc) { return el }
+    for child in el.children {
         if let found = findElement(child, role: role, desc: desc, maxDepth: maxDepth, depth: depth + 1) { return found }
     }
     return nil

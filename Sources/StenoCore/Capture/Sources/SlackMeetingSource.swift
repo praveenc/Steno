@@ -42,10 +42,10 @@ struct SlackMeetingSource: MeetingSource {
         return .fallback
     }
 
-    static func findHuddleWindow(_ slack: AXUIElement) -> AXUIElement? {
-        var fallback: AXUIElement?
-        for child in axChildren(slack) {
-            switch classify(axTitle(child)) {
+    static func findHuddleWindow(_ slack: any AXNode) -> (any AXNode)? {
+        var fallback: (any AXNode)?
+        for child in slack.children {
+            switch classify(child.title) {
             case .active: return child
             case .fallback: fallback = fallback ?? child
             case .reject, .unrelated: continue
@@ -73,8 +73,8 @@ struct SlackMeetingSource: MeetingSource {
         return title
     }
 
-    static func readTitle(_ window: AXUIElement) -> String {
-        readableTitle(fromWindowTitle: axTitle(window))
+    static func readTitle(_ window: any AXNode) -> String {
+        readableTitle(fromWindowTitle: window.title)
     }
 
     // MARK: - Captions
@@ -89,7 +89,7 @@ struct SlackMeetingSource: MeetingSource {
     /// descriptions above drift in a newer Slack build.
     static let captionKeywords = ["transcript", "caption"]
 
-    static func readCaptions(huddleWindow: AXUIElement, slackRoot: AXUIElement) -> [CapturedLine] {
+    static func readCaptions(huddleWindow: any AXNode, slackRoot: any AXNode) -> [CapturedLine] {
         // Primary: a labeled caption container (Transcript/Captions panel) whose
         // children are the alternating speaker/text static texts.
         if let container = findCaptionContainer(huddleWindow: huddleWindow, slackRoot: slackRoot) {
@@ -115,9 +115,9 @@ struct SlackMeetingSource: MeetingSource {
     /// panel in the main workspace window rather than the popped-out huddle
     /// window. Within each window it tries Slack's known descriptions first, then
     /// a role-gated keyword match to tolerate descriptor drift.
-    static func findCaptionContainer(huddleWindow: AXUIElement, slackRoot: AXUIElement) -> AXUIElement? {
+    static func findCaptionContainer(huddleWindow: any AXNode, slackRoot: any AXNode) -> (any AXNode)? {
         var windows = [huddleWindow]
-        windows.append(contentsOf: axChildren(slackRoot))
+        windows.append(contentsOf: slackRoot.children)
         for window in windows {
             for desc in captionContainerDescs {
                 if let el = findElement(window, desc: desc, maxDepth: 15) { return el }
@@ -129,12 +129,12 @@ struct SlackMeetingSource: MeetingSource {
 
     /// Depth-first search for a role-gated element whose description or title
     /// contains a caption keyword.
-    static func findKeywordContainer(_ el: AXUIElement, depth: Int = 0) -> AXUIElement? {
+    static func findKeywordContainer(_ el: any AXNode, depth: Int = 0) -> (any AXNode)? {
         guard depth <= 15 else { return nil }
-        if looksLikeCaptionContainer(role: axRole(el), desc: axDesc(el), title: axTitle(el)) {
+        if looksLikeCaptionContainer(role: el.role, desc: el.desc, title: el.title) {
             return el
         }
-        for child in axChildren(el) {
+        for child in el.children {
             if let found = findKeywordContainer(child, depth: depth + 1) { return found }
         }
         return nil
@@ -151,15 +151,15 @@ struct SlackMeetingSource: MeetingSource {
 
     /// Collect non-empty AXStaticText values under a container, shallow enough
     /// (depth <= 5) to stay within the caption list and skip surrounding chrome.
-    static func collectStaticTexts(_ container: AXUIElement) -> [String] {
+    static func collectStaticTexts(_ container: any AXNode) -> [String] {
         var texts: [String] = []
-        func walk(_ el: AXUIElement, depth: Int) {
+        func walk(_ el: any AXNode, depth: Int) {
             guard depth <= 5 else { return }
-            if axRole(el) == "AXStaticText" {
-                let val = axValueText(el)
+            if el.role == "AXStaticText" {
+                let val = el.valueText
                 if !val.isEmpty { texts.append(val) }
             }
-            for child in axChildren(el) { walk(child, depth: depth + 1) }
+            for child in el.children { walk(child, depth: depth + 1) }
         }
         walk(container, depth: 0)
         return texts
@@ -210,15 +210,15 @@ struct SlackMeetingSource: MeetingSource {
     /// Collect AXStaticText values that look like combined captions. Scans deeper
     /// than collectStaticTexts because the caption group can sit well inside the
     /// huddle window's web area.
-    static func collectCaptionLikeStaticTexts(_ root: AXUIElement, maxDepth: Int = 20) -> [String] {
+    static func collectCaptionLikeStaticTexts(_ root: any AXNode, maxDepth: Int = 20) -> [String] {
         var texts: [String] = []
-        func walk(_ el: AXUIElement, depth: Int) {
+        func walk(_ el: any AXNode, depth: Int) {
             guard depth <= maxDepth else { return }
-            if axRole(el) == "AXStaticText" {
-                let v = axValueText(el)
+            if el.role == "AXStaticText" {
+                let v = el.valueText
                 if looksLikeCombinedCaption(v) { texts.append(v) }
             }
-            for child in axChildren(el) { walk(child, depth: depth + 1) }
+            for child in el.children { walk(child, depth: depth + 1) }
         }
         walk(root, depth: 0)
         return texts
@@ -228,7 +228,7 @@ struct SlackMeetingSource: MeetingSource {
     /// are themselves full "Speaker: text" captions. Used when no labeled caption
     /// container exists. Scoped to the huddle window so unrelated chat messages in
     /// the main workspace window are never mistaken for captions.
-    static func readCombinedCaptions(huddleWindow: AXUIElement) -> [CapturedLine] {
+    static func readCombinedCaptions(huddleWindow: any AXNode) -> [CapturedLine] {
         parseCombinedCaptions(fromStaticTexts: collectCaptionLikeStaticTexts(huddleWindow))
     }
 

@@ -24,8 +24,8 @@ enum SlackCaptureDiagnostics {
     /// Write the dump unless a recent one exists. Best-effort: any failure is
     /// swallowed so diagnostics never disrupt capture.
     static func dumpIfStale(
-        huddleWindow: AXUIElement,
-        slackRoot: AXUIElement,
+        huddleWindow: any AXNode,
+        slackRoot: any AXNode,
         fileManager: FileManager = .default
     ) {
         let url = logURL(fileManager: fileManager)
@@ -42,7 +42,7 @@ enum SlackCaptureDiagnostics {
         try? text.write(to: url, atomically: true, encoding: .utf8)
     }
 
-    static func render(huddleWindow: AXUIElement, slackRoot: AXUIElement) -> String {
+    static func render(huddleWindow: any AXNode, slackRoot: any AXNode) -> String {
         let stamp = ISO8601DateFormatter().string(from: Date())
         var out = "Steno Slack capture diagnostic\n"
         out += "Generated: \(stamp)\n"
@@ -50,8 +50,8 @@ enum SlackCaptureDiagnostics {
         out += "Local only. May include caption text; do not share verbatim.\n\n"
 
         out += "== Slack windows ==\n"
-        for (index, window) in axChildren(slackRoot).enumerated() {
-            out += "[\(index)] role=\(axRole(window)) title=\"\(axTitle(window))\" desc=\"\(axDesc(window))\"\n"
+        for (index, window) in slackRoot.children.enumerated() {
+            out += "[\(index)] role=\(window.role) title=\"\(window.title)\" desc=\"\(window.desc)\"\n"
         }
 
         out += "\n== Huddle window tree ==\n"
@@ -61,7 +61,7 @@ enum SlackCaptureDiagnostics {
     }
 
     private static func appendTree(
-        _ el: AXUIElement,
+        _ el: any AXNode,
         depth: Int,
         count: inout Int,
         into out: inout String
@@ -69,17 +69,17 @@ enum SlackCaptureDiagnostics {
         guard depth <= maxDepth, count < maxNodes else { return }
         count += 1
         let indent = String(repeating: "  ", count: depth)
-        var line = "role=\(axRole(el))"
-        let desc = axDesc(el)
-        let title = axTitle(el)
+        var line = "role=\(el.role)"
+        let desc = el.desc
+        let title = el.title
         if !desc.isEmpty { line += " desc=\"\(desc)\"" }
         if !title.isEmpty { line += " title=\"\(title)\"" }
-        if axRole(el) == "AXStaticText" {
-            let val = axValueText(el)
+        if el.role == "AXStaticText" {
+            let val = el.valueText
             if !val.isEmpty { line += " value=\"\(val.prefix(80))\"" }
         }
         out += indent + line + "\n"
-        for child in axChildren(el) {
+        for child in el.children {
             appendTree(child, depth: depth + 1, count: &count, into: &out)
         }
     }

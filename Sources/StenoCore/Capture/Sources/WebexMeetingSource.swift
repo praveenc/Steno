@@ -32,7 +32,7 @@ struct WebexMeetingSource: MeetingSource {
 
     /// The app root and in-meeting window for the first WebEx process that
     /// currently hosts a meeting window, or nil.
-    static func findMeeting() -> (root: AXUIElement, window: AXUIElement)? {
+    static func findMeeting() -> (root: any AXNode, window: any AXNode)? {
         for bid in bundleIds {
             guard let root = axAppRoot(bundleId: bid) else { continue }
             if let window = findMeetingWindow(root) { return (root, window) }
@@ -41,26 +41,26 @@ struct WebexMeetingSource: MeetingSource {
     }
 
     /// The richest window whose subtree carries an in-call toolbar signal.
-    static func findMeetingWindow(_ root: AXUIElement) -> AXUIElement? {
-        let candidates = axWindows(root).filter { windowHasMeetingToolbar($0) }
-        return candidates.max { axChildren($0).count < axChildren($1).count }
+    static func findMeetingWindow(_ root: any AXNode) -> (any AXNode)? {
+        let candidates = root.windows.filter { windowHasMeetingToolbar($0) }
+        return candidates.max { $0.children.count < $1.children.count }
     }
 
     /// True when the subtree looks like a live meeting: a closed-caption or
     /// leave/end button, or the meeting-duration timer. Every signal is a
     /// meeting-only element so the always-running hub process does not mint
     /// phantom sessions.
-    static func windowHasMeetingToolbar(_ el: AXUIElement, depth: Int = 0) -> Bool {
+    static func windowHasMeetingToolbar(_ el: any AXNode, depth: Int = 0) -> Bool {
         if depth > 14 { return false }
-        let role = axRole(el)
+        let role = el.role
         if role == "AXButton" {
-            let label = (axTitle(el) + " " + axDesc(el)).lowercased()
+            let label = (el.title + " " + el.desc).lowercased()
             if label.contains("closed caption") || label == "cc" { return true }
             if label.contains("leave meeting") || label.contains("end meeting")
                 || label.contains("leave call") || label.contains("end call") { return true }
         }
-        if role == "AXStaticText", axDesc(el) == "Meeting duration" { return true }
-        for child in axChildren(el) {
+        if role == "AXStaticText", el.desc == "Meeting duration" { return true }
+        for child in el.children {
             if windowHasMeetingToolbar(child, depth: depth + 1) { return true }
         }
         return false
@@ -68,7 +68,7 @@ struct WebexMeetingSource: MeetingSource {
 
     // MARK: - Captions (panel > hub cells > floating overlay)
 
-    static func readAllCaptions(_ root: AXUIElement) -> [CapturedLine] {
+    static func readAllCaptions(_ root: any AXNode) -> [CapturedLine] {
         let panel = readPanelCaptions(root)
         if !panel.isEmpty { return panel }
         let hub = readHubCellCaptions(root)
@@ -77,34 +77,34 @@ struct WebexMeetingSource: MeetingSource {
     }
 
     /// Locate the "Captions" AXGroup (parent of the per-line groups).
-    static func findCaptionsGroup(_ el: AXUIElement, depth: Int = 0) -> AXUIElement? {
+    static func findCaptionsGroup(_ el: any AXNode, depth: Int = 0) -> (any AXNode)? {
         if depth > 16 { return nil }
-        if axRole(el) == "AXGroup" {
-            if axTitle(el) == "Captions" || axDesc(el) == "Captions" {
-                if axChildren(el).contains(where: { axRole($0) == "AXGroup" }) { return el }
+        if el.role == "AXGroup" {
+            if el.title == "Captions" || el.desc == "Captions" {
+                if el.children.contains(where: { $0.role == "AXGroup" }) { return el }
             }
         }
-        for child in axChildren(el) {
+        for child in el.children {
             if let found = findCaptionsGroup(child, depth: depth + 1) { return found }
         }
         return nil
     }
 
-    static func readPanelCaptions(_ root: AXUIElement) -> [CapturedLine] {
-        for win in axWindows(root) {
+    static func readPanelCaptions(_ root: any AXNode) -> [CapturedLine] {
+        for win in root.windows {
             let lines = readPanelCaptionsInWindow(win)
             if !lines.isEmpty { return lines }
         }
         return []
     }
 
-    static func readPanelCaptionsInWindow(_ window: AXUIElement) -> [CapturedLine] {
+    static func readPanelCaptionsInWindow(_ window: any AXNode) -> [CapturedLine] {
         guard let group = findCaptionsGroup(window) else { return [] }
         var out: [CapturedLine] = []
-        for line in axChildren(group) where axRole(line) == "AXGroup" {
-            let texts = axChildren(line)
-                .filter { axRole($0) == "AXStaticText" }
-                .compactMap { axString($0, kAXValueAttribute) ?? axString($0, kAXTitleAttribute) }
+        for line in group.children where line.role == "AXGroup" {
+            let texts = line.children
+                .filter { $0.role == "AXStaticText" }
+                .compactMap { $0.attribute(kAXValueAttribute) ?? $0.attribute(kAXTitleAttribute) }
                 .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
                 .filter { !$0.isEmpty }
             guard texts.count >= 2 else { continue }
@@ -134,14 +134,14 @@ struct WebexMeetingSource: MeetingSource {
         return CapturedLine(speaker: speaker.isEmpty ? "Unknown" : speaker, text: text)
     }
 
-    static func readHubCellCaptions(_ root: AXUIElement) -> [CapturedLine] {
+    static func readHubCellCaptions(_ root: any AXNode) -> [CapturedLine] {
         var out: [CapturedLine] = []
-        func scan(_ el: AXUIElement, _ depth: Int) {
+        func scan(_ el: any AXNode, _ depth: Int) {
             if depth > 26 { return }
-            if axRole(el) == "AXCell", let line = parseHubCell(desc: axDesc(el)) { out.append(line) }
-            for c in axChildren(el) { scan(c, depth + 1) }
+            if el.role == "AXCell", let line = parseHubCell(desc: el.desc) { out.append(line) }
+            for c in el.children { scan(c, depth + 1) }
         }
-        for w in axWindows(root) { scan(w, 0) }
+        for w in root.windows { scan(w, 0) }
         return out
     }
 
@@ -181,10 +181,10 @@ struct WebexMeetingSource: MeetingSource {
         return out
     }
 
-    static func readOverlayCaptions(_ root: AXUIElement) -> [CapturedLine] {
-        for win in axWindows(root) {
+    static func readOverlayCaptions(_ root: any AXNode) -> [CapturedLine] {
+        for win in root.windows {
             guard let textEl = findOverlayCaptionText(win) else { continue }
-            let raw = axString(textEl, kAXValueAttribute) ?? axString(textEl, kAXTitleAttribute) ?? ""
+            let raw = textEl.attribute(kAXValueAttribute) ?? textEl.attribute(kAXTitleAttribute) ?? ""
             let lines = parseOverlay(value: raw)
             if !lines.isEmpty { return lines }
         }
@@ -193,15 +193,15 @@ struct WebexMeetingSource: MeetingSource {
 
     /// The float caption element has role "" or AXStaticText, never an
     /// interactive/structural control. Match by value SHAPE only.
-    static func findOverlayCaptionText(_ el: AXUIElement, depth: Int = 0) -> AXUIElement? {
+    static func findOverlayCaptionText(_ el: any AXNode, depth: Int = 0) -> (any AXNode)? {
         if depth > 14 { return nil }
-        let role = axRole(el)
+        let role = el.role
         if role != "AXCell", role != "AXRow", role != "AXButton",
            role != "AXMenuButton", role != "AXPopUpButton", role != "AXCheckBox",
-           looksLikeCaptionValue(axValueText(el)) {
+           looksLikeCaptionValue(el.valueText) {
             return el
         }
-        for child in axChildren(el) {
+        for child in el.children {
             if let f = findOverlayCaptionText(child, depth: depth + 1) { return f }
         }
         return nil
@@ -209,8 +209,8 @@ struct WebexMeetingSource: MeetingSource {
 
     // MARK: - Title
 
-    static func readTitle(_ window: AXUIElement) -> String {
-        let title = axTitle(window)
+    static func readTitle(_ window: any AXNode) -> String {
+        let title = window.title
         if !title.isEmpty, title != "Webex" { return title }
         return "Webex Meeting"
     }

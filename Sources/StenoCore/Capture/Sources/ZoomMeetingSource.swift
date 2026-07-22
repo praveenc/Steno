@@ -51,7 +51,7 @@ struct ZoomMeetingSource: MeetingSource {
     /// The AX root whose tree currently contains the captions AXTable, probing
     /// the main process first, then the caption helpers. Role-aware so the
     /// share-mode floating wrapper window (same desc) is skipped.
-    static func findCaptionRoot() -> AXUIElement? {
+    static func findCaptionRoot() -> (any AXNode)? {
         for bundleId in captionRootBundleIds {
             guard let root = axAppRoot(bundleId: bundleId) else { continue }
             if findElement(root, role: "AXTable", desc: captionTableDesc, maxDepth: 8) != nil {
@@ -61,9 +61,9 @@ struct ZoomMeetingSource: MeetingSource {
         return nil
     }
 
-    static func hasMeetingWindow(_ zoom: AXUIElement) -> Bool {
-        for child in axChildren(zoom) {
-            if axTitle(child) == "Zoom Meeting" { return true }
+    static func hasMeetingWindow(_ zoom: any AXNode) -> Bool {
+        for child in zoom.children {
+            if child.title == "Zoom Meeting" { return true }
             if findElement(child, role: "AXTable", desc: captionTableDesc, maxDepth: 5) != nil { return true }
         }
         return findElement(zoom, role: "AXTable", desc: captionTableDesc, maxDepth: 7) != nil
@@ -82,22 +82,22 @@ struct ZoomMeetingSource: MeetingSource {
     /// True when Zoom's connected-time timer is present anywhere in the main
     /// app tree (`us.zoom.xos`), which keeps the element reachable throughout a
     /// screen share even after the meeting window and caption table drop out.
-    static func hasConnectedTime(_ zoom: AXUIElement) -> Bool {
+    static func hasConnectedTime(_ zoom: any AXNode) -> Bool {
         connectedTimeMarkers.contains { findElement(zoom, desc: $0, maxDepth: 8) != nil }
     }
 
     // MARK: - Captions
 
-    static func readCaptions(_ root: AXUIElement) -> [CapturedLine] {
+    static func readCaptions(_ root: any AXNode) -> [CapturedLine] {
         guard let table = findElement(root, role: "AXTable", desc: captionTableDesc) else { return [] }
         var lines: [CapturedLine] = []
-        for row in axChildren(table) {
-            for cell in axChildren(row) {
+        for row in table.children {
+            for cell in row.children {
                 var speaker = "", text = ""
-                for child in axChildren(cell) {
-                    switch axRole(child) {
-                    case "AXImage": speaker = axDesc(child)
-                    case "AXStaticText": text = axValueText(child)
+                for child in cell.children {
+                    switch child.role {
+                    case "AXImage": speaker = child.desc
+                    case "AXStaticText": text = child.valueText
                     default: break
                     }
                 }
@@ -113,18 +113,18 @@ struct ZoomMeetingSource: MeetingSource {
                                    "Closed caption", "Chat list", "Meeting info",
                                    "Share content", "Share screen"]
 
-    static func readTitle(_ zoom: AXUIElement) -> String {
+    static func readTitle(_ zoom: any AXNode) -> String {
         var title = ""
-        for window in axChildren(zoom) {
-            let windowTitle = axTitle(window)
+        for window in zoom.children {
+            let windowTitle = window.title
             let isZoomMeeting = windowTitle == "Zoom Meeting"
             let hasMeetingContent = !isZoomMeeting
                 && findElement(window, role: "AXTable", desc: captionTableDesc, maxDepth: 5) != nil
             guard isZoomMeeting || hasMeetingContent else { continue }
 
-            for child in axChildren(window) {
-                let d = axDesc(child)
-                if title.isEmpty, axRole(child) == "AXUnknown", d.count > 3,
+            for child in window.children {
+                let d = child.desc
+                if title.isEmpty, child.role == "AXUnknown", d.count > 3,
                    !skipTitleMarkers.contains(where: { d.contains($0) }) {
                     title = d
                 }
@@ -137,9 +137,9 @@ struct ZoomMeetingSource: MeetingSource {
             if let panel {
                 let skip = ["Meeting ID", "Host", "Invite", "Passcode", "http", "Topic",
                             "Meeting info", "meeting info"]
-                outer: for child in axChildren(panel) {
-                    for sub in axChildren(child) where axRole(sub) == "AXStaticText" {
-                        let val = axValueText(sub)
+                outer: for child in panel.children {
+                    for sub in child.children where sub.role == "AXStaticText" {
+                        let val = sub.valueText
                         if !val.isEmpty, val.count > 3, !skip.contains(where: { val.contains($0) }) {
                             title = val
                             break outer
@@ -153,12 +153,12 @@ struct ZoomMeetingSource: MeetingSource {
 
     // MARK: - Meeting id (non-invasive: only reads an already-open Meeting Info panel)
 
-    static func readMeetingId(_ zoom: AXUIElement) -> String {
+    static func readMeetingId(_ zoom: any AXNode) -> String {
         var foundLabel = false
         var candidate = ""
-        func search(_ el: AXUIElement, depth: Int = 0) {
+        func search(_ el: any AXNode, depth: Int = 0) {
             guard depth <= 12, candidate.isEmpty else { return }
-            let val = axValueText(el)
+            let val = el.valueText
             if val.hasPrefix("Meeting ID:") {
                 let digits = val.replacingOccurrences(of: "Meeting ID:", with: "")
                     .trimmingCharacters(in: .whitespaces)
@@ -172,7 +172,7 @@ struct ZoomMeetingSource: MeetingSource {
                     candidate = trimmed; return
                 }
             }
-            for c in axChildren(el) { search(c, depth: depth + 1) }
+            for c in el.children { search(c, depth: depth + 1) }
         }
         search(zoom)
         return candidate

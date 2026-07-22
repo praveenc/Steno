@@ -1,0 +1,273 @@
+import Foundation
+import Testing
+@testable import StenoCore
+
+// Fixture-backed tests for the Accessibility caption readers. These build an
+// in-memory AXNode tree that mirrors each platform's known meeting UI layout and
+// pin the reader's output, so a change that breaks one platform's parsing is
+// caught without a live meeting. The pure string helpers are covered separately
+// in MeetingSourceTests.
+
+// MARK: - Zoom
+
+@Suite("Zoom reader (fixture)")
+struct ZoomReaderFixtureTests {
+    /// Zoom renders captions as an AXTable (desc "Closed caption subtitles") whose
+    /// rows hold a cell with an AXImage (speaker in its description) and an
+    /// AXStaticText (the caption text in its value).
+    private func captionTable(_ rows: [(speaker: String, text: String)]) -> FakeAXNode {
+        FakeAXNode(
+            role: "AXTable",
+            desc: "Closed caption subtitles",
+            children: rows.map { row in
+                FakeAXNode(role: "AXRow", children: [
+                    FakeAXNode(role: "AXCell", children: [
+                        .image(speaker: row.speaker),
+                        .staticText(row.text),
+                    ])
+                ])
+            }
+        )
+    }
+
+    @Test("Reads the caption table into ordered speaker and text lines")
+    func readsTable() {
+        let root = FakeAXNode(children: [
+            captionTable([("Alice", "Hello everyone"), ("Bob", "Hi Alice")])
+        ])
+        let lines = ZoomMeetingSource.readCaptions(root)
+        #expect(lines == [
+            CapturedLine(speaker: "Alice", text: "Hello everyone"),
+            CapturedLine(speaker: "Bob", text: "Hi Alice"),
+        ])
+    }
+
+    @Test("Skips a row whose caption text is empty")
+    func skipsEmptyText() {
+        let root = FakeAXNode(children: [
+            captionTable([("Alice", "Present"), ("Bob", "")])
+        ])
+        let lines = ZoomMeetingSource.readCaptions(root)
+        #expect(lines == [CapturedLine(speaker: "Alice", text: "Present")])
+    }
+
+    @Test("Reports no captions when the table is absent")
+    func noTable() {
+        let root = FakeAXNode(children: [FakeAXNode(role: "AXGroup")])
+        #expect(ZoomMeetingSource.readCaptions(root).isEmpty)
+    }
+
+    @Test("hasMeetingWindow is true for the Zoom Meeting window")
+    func meetingWindow() {
+        let root = FakeAXNode(children: [FakeAXNode(role: "AXWindow", title: "Zoom Meeting")])
+        #expect(ZoomMeetingSource.hasMeetingWindow(root))
+    }
+
+    @Test("hasMeetingWindow is true when a window subtree holds the caption table")
+    func meetingWindowViaTable() {
+        let root = FakeAXNode(children: [
+            FakeAXNode(role: "AXWindow", title: "Some Window", children: [captionTable([("A", "hi")])])
+        ])
+        #expect(ZoomMeetingSource.hasMeetingWindow(root))
+    }
+
+    @Test("hasConnectedTime detects either connected-time marker (screen-share lifeline)")
+    func connectedTime() {
+        let unmetered = FakeAXNode(children: [
+            FakeAXNode(role: "AXStaticText", desc: "My connected time is 00:12:34")
+        ])
+        let free = FakeAXNode(children: [
+            FakeAXNode(role: "AXStaticText", desc: "Time remaining, 39:00")
+        ])
+        #expect(ZoomMeetingSource.hasConnectedTime(unmetered))
+        #expect(ZoomMeetingSource.hasConnectedTime(free))
+        #expect(!ZoomMeetingSource.hasConnectedTime(FakeAXNode(children: [.staticText("nothing")])))
+    }
+
+    @Test("Reads a meaningful title, skipping generic UI labels")
+    func title() {
+        let root = FakeAXNode(children: [
+            FakeAXNode(role: "AXWindow", title: "Zoom Meeting", children: [
+                FakeAXNode(role: "AXUnknown", desc: "Participants"),      // skipped
+                FakeAXNode(role: "AXUnknown", desc: "Weekly Planning Sync"),
+            ])
+        ])
+        #expect(ZoomMeetingSource.readTitle(root) == "Weekly Planning Sync")
+    }
+
+    @Test("Parses the meeting id from a Meeting ID: value")
+    func meetingId() {
+        let root = FakeAXNode(children: [
+            FakeAXNode(role: "AXStaticText", value: "Meeting ID: 123 456 7890")
+        ])
+        #expect(ZoomMeetingSource.readMeetingId(root) == "1234567890")
+    }
+}
+
+// MARK: - WebEx
+
+@Suite("WebEx reader (fixture)")
+struct WebexReaderFixtureTests {
+    /// The structured Captions panel: an AXGroup titled "Captions" whose children
+    /// are per-line AXGroups of [speaker, timestamp, text] static texts.
+    private func captionsPanel(_ lines: [(String, String)]) -> FakeAXNode {
+        FakeAXNode(
+            role: "AXGroup",
+            title: "Captions",
+            children: lines.map { speaker, text in
+                FakeAXNode(role: "AXGroup", children: [
+                    .staticText(speaker),
+                    .staticText("00:01"),
+                    .staticText(text),
+                ])
+            }
+        )
+    }
+
+    @Test("Reads the structured captions panel")
+    func panel() {
+        let root = FakeAXNode(children: [
+            FakeAXNode(role: "AXWindow", children: [captionsPanel([("Alice", "hello"), ("Bob", "hi there")])])
+        ])
+        let lines = WebexMeetingSource.readAllCaptions(root)
+        #expect(lines == [
+            CapturedLine(speaker: "Alice", text: "hello"),
+            CapturedLine(speaker: "Bob", text: "hi there"),
+        ])
+    }
+
+    @Test("Falls back to hub AXCell rows when no panel is present")
+    func hubCells() {
+        let root = FakeAXNode(children: [
+            FakeAXNode(role: "AXWindow", children: [
+                FakeAXNode(role: "AXCell", desc: "At 03:57, JP Ruiz (AWS), I understand. Row 41 of 43"),
+                FakeAXNode(role: "AXCell", desc: "At 03:58, Ana, Sounds good. Row 42 of 43"),
+            ])
+        ])
+        let lines = WebexMeetingSource.readAllCaptions(root)
+        #expect(lines == [
+            CapturedLine(speaker: "JP Ruiz (AWS)", text: "I understand"),
+            CapturedLine(speaker: "Ana", text: "Sounds good"),
+        ])
+    }
+
+    @Test("Falls back to the floating overlay when neither panel nor hub cells exist")
+    func overlay() {
+        let root = FakeAXNode(children: [
+            FakeAXNode(role: "AXWindow", children: [
+                FakeAXNode(role: "AXStaticText", value: "Alice Smith: Hello everyone\nBob Jones: Thanks")
+            ])
+        ])
+        let lines = WebexMeetingSource.readAllCaptions(root)
+        #expect(lines == [
+            CapturedLine(speaker: "Alice Smith", text: "Hello everyone"),
+            CapturedLine(speaker: "Bob Jones", text: "Thanks"),
+        ])
+    }
+
+    @Test("Prefers the panel over hub cells when both are present")
+    func panelWinsOverHub() {
+        let root = FakeAXNode(children: [
+            FakeAXNode(role: "AXWindow", children: [
+                captionsPanel([("Panel", "from panel")]),
+                FakeAXNode(role: "AXCell", desc: "At 03:57, Hub, from hub. Row 1 of 1"),
+            ])
+        ])
+        let lines = WebexMeetingSource.readAllCaptions(root)
+        #expect(lines == [CapturedLine(speaker: "Panel", text: "from panel")])
+    }
+
+    @Test("Detects a meeting window by an in-call toolbar signal")
+    func meetingWindowDetection() {
+        let root = FakeAXNode(children: [
+            FakeAXNode(role: "AXWindow", children: [
+                FakeAXNode(role: "AXButton", title: "Leave meeting")
+            ])
+        ])
+        #expect(WebexMeetingSource.findMeetingWindow(root) != nil)
+        // A window with no in-call control is not a meeting window.
+        let idle = FakeAXNode(children: [
+            FakeAXNode(role: "AXWindow", children: [FakeAXNode(role: "AXButton", title: "Settings")])
+        ])
+        #expect(WebexMeetingSource.findMeetingWindow(idle) == nil)
+    }
+}
+
+// MARK: - Slack
+
+@Suite("Slack reader (fixture)")
+struct SlackReaderFixtureTests {
+    /// A labeled caption container (desc "Transcript") holding the alternating
+    /// speaker/text static texts Slack renders.
+    private func labeledContainer(_ texts: [String]) -> FakeAXNode {
+        FakeAXNode(role: "AXList", desc: "Transcript", children: texts.map(FakeAXNode.staticText))
+    }
+
+    @Test("Reads a labeled caption container")
+    func labeled() {
+        let huddle = FakeAXNode(role: "AXWindow", title: "Huddle with Team", children: [
+            labeledContainer(["Alice Smith", "Hello there", "Bob Jones", "Hi back"])
+        ])
+        let root = FakeAXNode(children: [huddle])
+        let lines = SlackMeetingSource.readCaptions(huddleWindow: huddle, slackRoot: root)
+        #expect(lines == [
+            CapturedLine(speaker: "Alice Smith", text: "Hello there"),
+            CapturedLine(speaker: "Bob Jones", text: "Hi back"),
+        ])
+    }
+
+    @Test("Falls back to combined Speaker: text leaves in an unlabeled group")
+    func combinedFallback() {
+        let huddle = FakeAXNode(role: "AXWindow", title: "Huddle with Team", children: [
+            FakeAXNode(role: "AXGroup", children: [
+                .staticText("Alice Smith: yes that works."),
+                .staticText("Bob Jones: sounds good to me"),
+            ])
+        ])
+        let root = FakeAXNode(children: [huddle])
+        let lines = SlackMeetingSource.readCaptions(huddleWindow: huddle, slackRoot: root)
+        #expect(lines == [
+            CapturedLine(speaker: "Alice Smith", text: "yes that works."),
+            CapturedLine(speaker: "Bob Jones", text: "sounds good to me"),
+        ])
+    }
+
+    @Test("Finds the caption container in a sibling window, not the huddle window")
+    func crossWindow() {
+        let huddle = FakeAXNode(role: "AXWindow", title: "Huddle with Team")
+        let mainWindow = FakeAXNode(role: "AXWindow", title: "workspace", children: [
+            labeledContainer(["Carol Lee", "Over here"])
+        ])
+        let root = FakeAXNode(children: [huddle, mainWindow])
+        let lines = SlackMeetingSource.readCaptions(huddleWindow: huddle, slackRoot: root)
+        #expect(lines == [CapturedLine(speaker: "Carol Lee", text: "Over here")])
+    }
+
+    @Test("Reports no captions for a huddle with no caption content")
+    func empty() {
+        let huddle = FakeAXNode(role: "AXWindow", title: "Huddle with Team", children: [
+            FakeAXNode(role: "AXGroup", children: [.staticText("Some unrelated chrome")])
+        ])
+        let root = FakeAXNode(children: [huddle])
+        #expect(SlackMeetingSource.readCaptions(huddleWindow: huddle, slackRoot: root).isEmpty)
+    }
+
+    @Test("findHuddleWindow rejects post-call and browser windows")
+    func rejectsPostCall() {
+        let root = FakeAXNode(children: [
+            FakeAXNode(role: "AXWindow", title: "Huddle ended"),
+            FakeAXNode(role: "AXWindow", title: "Huddles"),
+        ])
+        #expect(SlackMeetingSource.findHuddleWindow(root) == nil)
+    }
+
+    @Test("findHuddleWindow selects an active huddle window")
+    func selectsActive() {
+        let root = FakeAXNode(children: [
+            FakeAXNode(role: "AXWindow", title: "general - Amazon - Slack"),
+            FakeAXNode(role: "AXWindow", title: "Huddle: @Alice - Amazon - Slack"),
+        ])
+        let window = SlackMeetingSource.findHuddleWindow(root)
+        #expect(window?.title == "Huddle: @Alice - Amazon - Slack")
+    }
+}

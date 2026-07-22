@@ -1,0 +1,61 @@
+import Foundation
+import ApplicationServices
+import Testing
+@testable import StenoCore
+
+// An in-memory AXNode for exercising the caption readers without a live meeting.
+// The readers walk `any AXNode`; this value type supplies role, description,
+// title, value, and children, and answers `attribute(_:)` for the handful of
+// named reads (kAXValueAttribute / kAXTitleAttribute) the WebEx panel and overlay
+// readers use for their value-then-title fallback.
+struct FakeAXNode: AXNode {
+    var role: String
+    var desc: String
+    var title: String
+    var valueText: String
+    var kids: [FakeAXNode]
+
+    init(
+        role: String = "",
+        desc: String = "",
+        title: String = "",
+        value: String = "",
+        children: [FakeAXNode] = []
+    ) {
+        self.role = role
+        self.desc = desc
+        self.title = title
+        self.valueText = value
+        self.kids = children
+    }
+
+    func attribute(_ name: String) -> String? {
+        switch name {
+        case kAXValueAttribute as String: return valueText.isEmpty ? nil : valueText
+        case kAXTitleAttribute as String: return title.isEmpty ? nil : title
+        case kAXDescriptionAttribute as String: return desc.isEmpty ? nil : desc
+        case kAXRoleAttribute as String: return role.isEmpty ? nil : role
+        default: return nil
+        }
+    }
+
+    var children: [any AXNode] { kids }
+
+    // An app root exposes its top-level windows through `windows`; model that by
+    // treating an explicitly tagged root's children as windows. For simplicity a
+    // node's windows are its children, which matches how the readers pass an app
+    // root and then iterate its windows.
+    var windows: [any AXNode] { kids }
+}
+
+// MARK: - Convenience builders
+
+extension FakeAXNode {
+    static func staticText(_ value: String) -> FakeAXNode {
+        FakeAXNode(role: "AXStaticText", value: value)
+    }
+
+    static func image(speaker: String) -> FakeAXNode {
+        FakeAXNode(role: "AXImage", desc: speaker)
+    }
+}

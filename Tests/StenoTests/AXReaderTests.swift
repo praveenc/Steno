@@ -84,6 +84,23 @@ struct ZoomReaderFixtureTests {
         #expect(!ZoomMeetingSource.hasConnectedTime(FakeAXNode(children: [.staticText("nothing")])))
     }
 
+    @Test("hasConnectedTime detects the marker in the AX value, as real Zoom stores it")
+    func connectedTimeInValue() {
+        // Zoom carries the connected-time timer as an AXStaticText VALUE, exactly
+        // like the caption text the reader pulls from `valueText`, not as a
+        // description. During a screen share this is the only surviving live
+        // signal, so missing it fragments the transcript. Model it the way Zoom
+        // actually exposes it.
+        let unmetered = FakeAXNode(children: [
+            FakeAXNode(role: "AXStaticText", value: "My connected time is 00:12:34")
+        ])
+        let free = FakeAXNode(children: [
+            FakeAXNode(role: "AXStaticText", value: "Time remaining, 39:00")
+        ])
+        #expect(ZoomMeetingSource.hasConnectedTime(unmetered))
+        #expect(ZoomMeetingSource.hasConnectedTime(free))
+    }
+
     @Test("Reads a meaningful title, skipping generic UI labels")
     func title() {
         let root = FakeAXNode(children: [

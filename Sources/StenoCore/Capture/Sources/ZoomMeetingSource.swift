@@ -82,8 +82,11 @@ struct ZoomMeetingSource: MeetingSource {
     /// True when Zoom's connected-time timer is present anywhere in the main
     /// app tree (`us.zoom.xos`), which keeps the element reachable throughout a
     /// screen share even after the meeting window and caption table drop out.
+    /// Zoom exposes the timer text as an AXStaticText value (the same attribute
+    /// the caption reader pulls), so this checks both value and description; a
+    /// desc-only search silently missed it and let long shared meetings split.
     static func hasConnectedTime(_ zoom: any AXNode) -> Bool {
-        connectedTimeMarkers.contains { findElement(zoom, desc: $0, maxDepth: 8) != nil }
+        connectedTimeMarkers.contains { findElement(zoom, descOrValue: $0, maxDepth: 8) != nil }
     }
 
     // MARK: - Captions

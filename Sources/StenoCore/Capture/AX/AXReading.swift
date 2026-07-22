@@ -80,6 +80,19 @@ func findElement(_ el: any AXNode, desc: String, maxDepth: Int = 10, depth: Int 
     return nil
 }
 
+/// Depth-first search for the first node whose description OR value contains
+/// `text`. Some live signals (Zoom's connected-time timer) are exposed as an
+/// AXStaticText value, not a description, so a desc-only search misses them; this
+/// checks both attributes.
+func findElement(_ el: any AXNode, descOrValue text: String, maxDepth: Int = 10, depth: Int = 0) -> (any AXNode)? {
+    guard depth <= maxDepth else { return nil }
+    if el.desc.contains(text) || el.valueText.contains(text) { return el }
+    for child in el.children {
+        if let found = findElement(child, descOrValue: text, maxDepth: maxDepth, depth: depth + 1) { return found }
+    }
+    return nil
+}
+
 /// Depth-first search for the first node matching BOTH a role AND a description
 /// substring. Role disambiguation matters for Zoom captions: during screen share
 /// a floating wrapper WINDOW shares the caption description, so a desc-only match

@@ -5,7 +5,7 @@ history see `CHANGELOG.md`.
 
 ## Active change
 
-None. Working tree clean. A hardening track is in progress (see Next action); three of
+None. Working tree clean. A hardening track is in progress (see Next action); four of
 its items are shipped and archived.
 
 ## Next action
@@ -22,11 +22,14 @@ on its own:
    transcript and its meeting context as one `SavedTranscript` value, closing a SwiftUI
    observation-ordering hazard that could summarize a transcript with a different
    meeting's title on a platform switch. Regression test included.
-4. `harden-capture-lifecycle`: NEXT. Consolidate the dual grace timeouts
-   (`graceWindow` / `processRunningGrace`) into one explicit state machine with pinned
-   transitions, and make the transcript write crash-safe (the current seek-0 / write /
-   truncate rewrite can corrupt the file on a mid-write crash).
-5. `harden-summarization`: add a subprocess timeout for kiro-cli and credential_process,
+4. `crash-safe-transcript-write`: SHIPPED and archived. Transcript rewrites are now atomic
+   (temp file plus rename), so an interrupted write can no longer corrupt a whole
+   meeting's transcript. The dual grace-timeout logic was reviewed and deliberately left
+   as-is: it is not a live bug, the two timeouts serve distinct cases (process gone vs
+   process alive but UI unreachable) and screen share is held by Zoom's connected-time
+   signal, not by a timeout.
+5. `harden-summarization`: NEXT. Add a subprocess timeout for kiro-cli and
+   credential_process (a hung child currently stalls the single-flight queue forever),
    dedupe the pending summarization queue by URL, and tokenize credential_process
    commands shell-style.
 6. `notes-browser-perf`: persist meeting duration in the sidecar at finalize and stop the

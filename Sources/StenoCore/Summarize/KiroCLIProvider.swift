@@ -139,58 +139,27 @@ struct KiroCLIProvider: SummarizationProvider {
         }
     }
 
-    /// A holder for stderr bytes written on one queue and read on another, gated
-    /// by a DispatchGroup so the write happens-before the read.
-    private final class DataBox: @unchecked Sendable {
-        var data = Data()
-    }
-
-    /// Run kiro-cli and return its stdout. The blocking work runs off the main
-    /// thread inside a continuation; stderr is drained on its own queue so a
-    /// large error stream cannot deadlock the stdout read. A nonzero exit becomes
-    /// a no-access error carrying a trimmed stderr snippet, never the prompt.
+    /// Run kiro-cli and return its stdout, bounded by a timeout so a hung child
+    /// (a stuck login, a wedged network call) fails one job instead of stalling
+    /// the single-flight summarization queue forever. A nonzero exit becomes a
+    /// no-access error carrying a trimmed stderr snippet, never the prompt.
     static let runProcessDefault: @Sendable (String, [String]) async throws -> Data = { executable, arguments in
-        try await withCheckedThrowingContinuation { continuation in
-            DispatchQueue.global(qos: .userInitiated).async {
-                let process = Process()
-                process.executableURL = URL(fileURLWithPath: executable)
-                process.arguments = arguments
-                process.currentDirectoryURL = KiroCLIProvider.workingDirectory()
-                let outPipe = Pipe()
-                let errPipe = Pipe()
-                process.standardOutput = outPipe
-                process.standardError = errPipe
-
-                let errorBox = DataBox()
-                let group = DispatchGroup()
-                group.enter()
-                DispatchQueue.global(qos: .utility).async {
-                    errorBox.data = errPipe.fileHandleForReading.readDataToEndOfFile()
-                    group.leave()
-                }
-
-                do {
-                    try process.run()
-                } catch {
-                    continuation.resume(throwing: error)
-                    return
-                }
-                let outData = outPipe.fileHandleForReading.readDataToEndOfFile()
-                process.waitUntilExit()
-                group.wait()
-
-                guard process.terminationStatus == 0 else {
-                    let errText = String(data: errorBox.data, encoding: .utf8) ?? ""
-                    continuation.resume(
-                        throwing: SummarizationError.noAccess(
-                            "kiro-cli exited \(process.terminationStatus): "
-                            + "\(String(errText.prefix(200))). If you are not signed in, run kiro-cli login."
-                        )
-                    )
-                    return
-                }
-                continuation.resume(returning: outData)
+        try await SubprocessRunner.run(
+            executable: executable,
+            arguments: arguments,
+            currentDirectory: KiroCLIProvider.workingDirectory(),
+            timeoutError: { seconds in
+                SummarizationError.noAccess(
+                    "kiro-cli did not respond within \(Int(seconds))s and was stopped. "
+                    + "If you are not signed in, run kiro-cli login."
+                )
+            },
+            failure: { status, stderr in
+                SummarizationError.noAccess(
+                    "kiro-cli exited \(status): \(String(stderr.prefix(200))). "
+                    + "If you are not signed in, run kiro-cli login."
+                )
             }
-        }
+        )
     }
 }

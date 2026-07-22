@@ -7,13 +7,6 @@ protocol AWSCredentialProviding: Sendable {
     func resolve() async throws -> AWSCredentials
 }
 
-/// A holder for a Data value written on one queue and read on another, gated by
-/// a DispatchGroup so the write happens-before the read. Marked unchecked so it
-/// can cross the concurrency boundary of the subprocess reader.
-private final class DataBox: @unchecked Sendable {
-    var data = Data()
-}
-
 /// Resolves AWS credentials the way the AWS CLI and SDKs do, in a narrow slice
 /// sufficient for Bedrock: environment variables first, then a named profile
 /// from `~/.aws/config` and `~/.aws/credentials`. A profile may carry static
@@ -129,10 +122,41 @@ struct AWSCredentialResolver: AWSCredentialProviding {
         return result
     }
 
+    /// Split a `credential_process` command line into argv, honoring single and
+    /// double quotes so a quoted path or a quoted argument stays one token. AWS
+    /// treats this value as a shell-style command line; this is a deliberately
+    /// minimal tokenizer (quotes and whitespace, no variable expansion or escape
+    /// processing), which matches how the value is used in practice.
+    static func tokenize(_ command: String) -> [String] {
+        var tokens: [String] = []
+        var current = ""
+        var inToken = false
+        var quote: Character?
+        for ch in command {
+            if let q = quote {
+                if ch == q { quote = nil } else { current.append(ch) }
+                continue
+            }
+            if ch == "\"" || ch == "'" {
+                quote = ch
+                inToken = true
+                continue
+            }
+            if ch == " " || ch == "\t" || ch == "\n" {
+                if inToken { tokens.append(current); current = ""; inToken = false }
+                continue
+            }
+            current.append(ch)
+            inToken = true
+        }
+        if inToken { tokens.append(current) }
+        return tokens
+    }
+
     // MARK: - credential_process
 
     private func runCredentialProcess(_ command: String) async throws -> AWSCredentials {
-        let parts = command.split(separator: " ").map(String.init)
+        let parts = AWSCredentialResolver.tokenize(command)
         guard let executable = parts.first else {
             throw SummarizationError.notConfigured("Empty credential_process command")
         }
@@ -164,50 +188,26 @@ struct AWSCredentialResolver: AWSCredentialProviding {
         )
     }
 
-    /// Runs an executable and returns its stdout. Blocking work is wrapped in a
-    /// continuation on a background queue; stderr is drained on its own queue so
-    /// a large error stream cannot deadlock the stdout read.
+    /// Runs a credential_process command and returns its stdout, bounded by a
+    /// timeout so a hung helper (one waiting on input, a wedged network call)
+    /// fails one summarization instead of stalling the single-flight queue.
+    /// stderr is drained on its own queue so a large error stream cannot deadlock
+    /// the stdout read.
     static let runProcessDefault: @Sendable (String, [String]) async throws -> Data = { executable, arguments in
-        try await withCheckedThrowingContinuation { continuation in
-            DispatchQueue.global(qos: .userInitiated).async {
-                let process = Process()
-                process.executableURL = URL(fileURLWithPath: executable)
-                process.arguments = arguments
-                let outPipe = Pipe()
-                let errPipe = Pipe()
-                process.standardOutput = outPipe
-                process.standardError = errPipe
-
-                let errorBox = DataBox()
-                let group = DispatchGroup()
-                group.enter()
-                DispatchQueue.global(qos: .utility).async {
-                    errorBox.data = errPipe.fileHandleForReading.readDataToEndOfFile()
-                    group.leave()
-                }
-
-                do {
-                    try process.run()
-                } catch {
-                    continuation.resume(throwing: error)
-                    return
-                }
-                let outData = outPipe.fileHandleForReading.readDataToEndOfFile()
-                process.waitUntilExit()
-                group.wait()
-
-                guard process.terminationStatus == 0 else {
-                    let errText = String(data: errorBox.data, encoding: .utf8) ?? ""
-                    continuation.resume(
-                        throwing: SummarizationError.noAccess(
-                            "credential_process exited \(process.terminationStatus): \(String(errText.prefix(200)))"
-                        )
-                    )
-                    return
-                }
-                continuation.resume(returning: outData)
+        try await SubprocessRunner.run(
+            executable: executable,
+            arguments: arguments,
+            timeoutError: { seconds in
+                SummarizationError.noAccess(
+                    "AWS credential_process did not respond within \(Int(seconds))s and was stopped."
+                )
+            },
+            failure: { status, stderr in
+                SummarizationError.noAccess(
+                    "credential_process exited \(status): \(String(stderr.prefix(200)))"
+                )
             }
-        }
+        )
     }
 
     private func nonEmpty(_ value: String?) -> String? {

@@ -40,7 +40,8 @@ struct StubProvider: SummarizationProvider {
 actor ConcurrencyTracker {
     private(set) var current = 0
     private(set) var maxObserved = 0
-    func enter() { current += 1; maxObserved = max(maxObserved, current) }
+    private(set) var totalEntered = 0
+    func enter() { current += 1; maxObserved = max(maxObserved, current); totalEntered += 1 }
     func leave() { current -= 1 }
 }
 

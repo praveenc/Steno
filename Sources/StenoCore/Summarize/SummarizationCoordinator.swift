@@ -40,6 +40,9 @@ final class SummarizationCoordinator {
     private struct Job { let url: URL; let context: MeetingContext }
     private var pending: [Job] = []
     private var draining = false
+    /// The URL of the job currently running, so a re-trigger for the same
+    /// transcript is not enqueued a second time while it is in flight.
+    private var runningURL: URL?
 
     init(
         settingsProvider: @escaping () -> SummarizationSettings,
@@ -92,14 +95,21 @@ final class SummarizationCoordinator {
     // MARK: - Serialized entry (single-flight)
 
     /// Enqueue one transcript and drain the queue serially. If a drain is already
-    /// in progress, this appends and returns; the active drain picks it up.
+    /// in progress, this appends and returns; the active drain picks it up. A
+    /// transcript already running or already queued is not enqueued again, so
+    /// repeated triggers (automatic-on-end plus a manual or re-summarize click)
+    /// collapse to one run rather than billing the model twice for the same file.
     func summarize(url: URL, context: MeetingContext) async {
+        let alreadyKnown = runningURL == url || pending.contains { $0.url == url }
+        guard !alreadyKnown else { return }
         pending.append(Job(url: url, context: context))
         guard !draining else { return }
         draining = true
         while !pending.isEmpty {
             let job = pending.removeFirst()
+            runningURL = job.url
             await runPipeline(url: job.url, context: job.context)
+            runningURL = nil
         }
         draining = false
     }

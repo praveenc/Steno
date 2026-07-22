@@ -5,7 +5,7 @@ history see `CHANGELOG.md`.
 
 ## Active change
 
-None. Working tree clean. A hardening track is in progress (see Next action); four of
+None. Working tree clean. A hardening track is in progress (see Next action); five of
 its items are shipped and archived.
 
 ## Next action
@@ -16,24 +16,21 @@ on its own:
 1. `chore: CI gate` (no spec): SHIPPED. GitHub Actions runs `swift build` + `swift test`
    on every push and pull request.
 2. `test-ax-readers`: SHIPPED and archived. A thin `AXNode` seam plus fixture-backed
-   tests now cover the per-platform Accessibility caption readers (previously only
-   manually verified).
-3. `fix-session-context-pairing`: SHIPPED and archived. The engine now emits a finalized
+   tests now cover the per-platform Accessibility caption readers.
+3. `fix-session-context-pairing`: SHIPPED and archived. The engine emits a finalized
    transcript and its meeting context as one `SavedTranscript` value, closing a SwiftUI
-   observation-ordering hazard that could summarize a transcript with a different
-   meeting's title on a platform switch. Regression test included.
-4. `crash-safe-transcript-write`: SHIPPED and archived. Transcript rewrites are now atomic
-   (temp file plus rename), so an interrupted write can no longer corrupt a whole
-   meeting's transcript. The dual grace-timeout logic was reviewed and deliberately left
-   as-is: it is not a live bug, the two timeouts serve distinct cases (process gone vs
-   process alive but UI unreachable) and screen share is held by Zoom's connected-time
-   signal, not by a timeout.
-5. `harden-summarization`: NEXT. Add a subprocess timeout for kiro-cli and
-   credential_process (a hung child currently stalls the single-flight queue forever),
-   dedupe the pending summarization queue by URL, and tokenize credential_process
-   commands shell-style.
-6. `notes-browser-perf`: persist meeting duration in the sidecar at finalize and stop the
-   full-disk re-read on every Notes refresh.
+   observation-ordering hazard on a platform switch.
+4. `crash-safe-transcript-write`: SHIPPED and archived. Transcript rewrites are atomic
+   (temp file plus rename), so an interrupted write cannot corrupt a transcript. Dual
+   grace timeouts reviewed and deliberately left as-is (not a live bug).
+5. `harden-summarization`: SHIPPED and archived. A shared `SubprocessRunner` bounds
+   kiro-cli and credential_process with a timeout (a hung child no longer stalls the
+   single-flight queue), the pending queue is deduped by transcript URL, and
+   credential_process is tokenized shell-style.
+6. `notes-browser-perf`: NEXT. Persist meeting duration in the sidecar at finalize and
+   stop the full-disk re-read on every Notes refresh (currently `refresh()` reads every
+   note's frontmatter and every transcript's full text to recompute an unchanging
+   duration, on every appear, status change, and save).
 
 ## History
 

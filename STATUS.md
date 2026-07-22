@@ -47,6 +47,22 @@ test matching how Zoom actually exposes the timer. This corrects an earlier revi
 that wrongly judged the grace timeouts to be "not a live bug": the timeouts are fine, but
 the signal meant to hold the session through them was silently failing.
 
+## Recently shipped: richer summary notes
+
+`feat: richer summary notes` (richer-summary-notes, archived): notes duplicated participants
+(frontmatter `people:` plus a body `## Participants` section) and could show two titles (a
+forced H1 above a leftover blockquoted copy the renderer did not recognize), and the summary
+was thinner than a comparable tool (NoteBuddy) produces from the same transcript. Fixed by
+stripping the participants section and any leading H1 (bare or blockquoted) from the rendered
+body, and rewriting the shared prompt to request a comprehensive standalone note (executive
+summary, background and context, per-topic discussion with decisions/outcomes, a
+key-decisions rollup with rationale and dependencies, owner-grouped action items with
+completion criteria, optional strategic considerations, risks, announcements, and an appendix
+with metadata and an FAQ), keeping the evidence-first rules and adding a self-review pass.
+Participants parsing is unchanged, so the frontmatter is still seeded. NoteBuddy's extra
+richness beyond this comes from post-write MCP enrichment (calendar, people, tasks), which is
+out of scope for Steno's local-only single-process model.
+
 ## Known follow-ups (not yet scheduled)
 
 - `SummaryStore.index` still reads every note's frontmatter on each Notes refresh to match

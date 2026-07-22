@@ -19,5 +19,5 @@
 ## 4. Verify and ship
 
 - [x] 4.1 `swift build` and `swift test` green on the host
-- [ ] 4.2 Sensitive-file check, then commit inside the git-ops container with a conventional message
-- [ ] 4.3 Archive the change and update STATUS.md
+- [x] 4.2 Sensitive-file check, then commit inside the git-ops container with a conventional message
+- [x] 4.3 Archive the change and update STATUS.md

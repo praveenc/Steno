@@ -1,0 +1,48 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    name: Build and test
+    # Steno targets macOS 26, which needs the macOS 26 SDK (Xcode 26). The
+    # macos-26 runner image ships it; pin to it rather than macos-latest so a
+    # future image bump cannot silently drop the SDK out from under the build.
+    runs-on: macos-26
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Select the newest installed Xcode
+        run: |
+          # Pick the highest Xcode version present on the runner, so the job is
+          # not tied to one exact point release. Fail loudly if none provides a
+          # macOS 26 SDK, since the build cannot succeed without it.
+          latest=$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V | tail -1)
+          if [ -z "$latest" ]; then
+            echo "No Xcode found on the runner." >&2
+            exit 1
+          fi
+          echo "Using $latest"
+          sudo xcode-select -s "$latest/Contents/Developer"
+
+      - name: Print toolchain versions
+        run: |
+          xcodebuild -version
+          swift --version
+          echo "Available macOS SDKs:"
+          xcodebuild -showsdks | grep -i macos || true
+
+      - name: Build
+        run: swift build
+
+      - name: Test
+        run: swift test

@@ -5,43 +5,32 @@ history see `CHANGELOG.md`.
 
 ## Active change
 
-`capture-meetings` (in progress): detect an active meeting in Zoom, WebEx, or Slack,
-capture its live transcript text via Accessibility, manage the session lifecycle, and
-write one raw transcript file per meeting. Proposal, design, specs, and tasks are
-complete and validated (`--strict`).
+None. The last shipped change (`timestamp captions for accurate duration`) is archived
+and the working tree is clean. A hardening track is queued (see Next action).
 
 ## Next action
 
-All implementation tasks are done and unit tested (57 tests passing). The three
-Accessibility meeting sources (Zoom, WebEx, Slack) are implemented and wired into the
-capture engine through a `CompositeMeetingSource` that probes each platform in order.
-Their readers are distilled from proven production capture code, so the AX hierarchy
-handling is faithful rather than guessed.
+Engineering-quality hardening, sequenced as separate changes so each ships and archives
+on its own:
 
-Captions now flow through the engine as structured `(speaker, text)` lines and the
-accumulator ports the proven caption dedupe: exact-duplicate suppression over a bounded
-rolling window, progressive-build collapse (a growing line replaces its shorter partial
-in place), and reverse-containment skip. The transcript file is rewritten from the
-deduplicated state on each change, so a still-visible or in-place caption is captured
-once rather than double-appended. This closes the earlier floating-caption limitation.
+1. `chore: CI gate` (no spec): GitHub Actions runs `swift build` + `swift test` on every
+   push and pull request, so regressions are caught automatically rather than by hand.
+2. `test-ax-readers`: introduce a thin `AXElement` seam and golden-tree fixtures so the
+   Accessibility caption readers (the most regression-prone code) are unit tested rather
+   than only manually verified.
+3. `harden-capture-lifecycle`: remove the observable side channel that threads session
+   context to the summarizer (a two-`onChange` ordering hazard on a platform switch),
+   consolidate the dual grace timeouts into one explicit state machine, and make the
+   transcript write crash-safe.
+4. `harden-summarization`: add a subprocess timeout for kiro-cli and credential_process,
+   dedupe the pending summarization queue by URL, and tokenize credential_process
+   commands shell-style.
+5. `notes-browser-perf`: persist meeting duration in the sidecar at finalize and stop the
+   full-disk re-read on every Notes refresh.
 
-Capture lifecycle notifications are in: a "Recording started" notification when a
-meeting is detected and a "Transcript saved" notification when a session ends, behind a
-`CaptureNotifying` protocol (silent by default, system notifications when bundled). The
-Record surface shows a continuous-save hint with a "Show in Finder" link while
-capturing, and a "last saved" chip with a reveal button when idle.
+## History
 
-Remaining is one checkpoint that needs a live meeting on this machine:
-
-- Task 6.3: the manual end-to-end check. Grant Accessibility to the built `Steno.app`,
-  join a Zoom, WebEx, or Slack meeting with live captions on, and confirm one transcript
-  file is written, grows, and contains no duplicated caption lines.
-
-## Phase sequence
-
-1. `scaffold-project` (done, archived): app shell, package, tests, conventions.
-2. `capture-meetings` (active): Accessibility capture of Zoom, WebEx, and Slack.
-3. `process-transcripts`: preprocess and deduplicate transcripts.
-4. `summarize-transcripts`: pluggable providers (Bedrock primary, Apple FoundationModels backup, plus OpenAI-compatible, Anthropic Messages, and OpenRouter adapters).
-5. `notes-vault`: Obsidian-compatible markdown notes and an index.
-6. `onboarding-setup`: first-run wizard for provider config and guided vault detection.
+Capture, summarization, notes browsing, onboarding, and settings are all shipped and
+archived (see `openspec/changes/archive/` and `CHANGELOG.md`). The full suite is 295
+tests. The one outstanding manual checkpoint from `capture-meetings` (a live-meeting end
+to end check) is a runtime verification, not code work.

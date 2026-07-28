@@ -276,6 +276,35 @@ struct CaptureEngineTests {
         #expect(sidecar.duration == 4)
     }
 
+    @Test("A session that captures no lines leaves no empty transcript file")
+    func emptySessionLeavesNoFile() throws {
+        let dir = tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        // A meeting is detected (active session) but no caption text ever arrives,
+        // as with a Slack huddle that exposes no transcript. The session must not
+        // leave a 0-byte .txt behind to pollute the Notes list and trigger a
+        // "too short to summarize" skip on backfill.
+        let source = FakeMeetingSource([
+            makeObs(id: "m-empty", title: "Silent huddle", text: ""),
+            nil
+        ])
+        let eng = engine(source: source, dir: dir, graceWindow: 90)
+        let base = Date(timeIntervalSinceReferenceDate: 5_000_000)
+
+        eng.tick(now: base)
+        #expect(eng.phase == .capturing)
+        #expect(eng.capturedLineCount == 0)
+
+        // Next tick returns no observation; past the grace window the session ends.
+        eng.tick(now: base.addingTimeInterval(200))
+        #expect(eng.phase == .idle)
+        #expect(eng.lastSaved == nil)
+
+        let files = try FileManager.default.contentsOfDirectory(atPath: dir.path)
+            .filter { $0.hasSuffix(".txt") }
+        #expect(files.isEmpty)
+    }
+
     @Test("A brief gap within grace keeps one session and appends after rejoin")
     func gapWithinGrace() throws {
         let dir = tempDir()

@@ -233,6 +233,14 @@ final class CaptureEngine {
                 duration: accumulator.capturedDuration
             ).write(forTranscript: writer.url)
             notifier.transcriptSaved(title: session.title, lineCount: count, fileURL: writer.url)
+        } else if let writer {
+            // A session that captured no caption lines (for example a Slack huddle
+            // that exposes no transcript) leaves only the empty file the writer
+            // created up front. Remove it so it does not pollute the Notes list or
+            // trigger a "too short to summarize" skip on backfill. Best-effort:
+            // failure to delete never disrupts capture.
+            writer.close()
+            try? store.removeIfEmpty(writer.url)
         }
         writer?.close()
         writer = nil

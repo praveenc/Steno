@@ -22,6 +22,15 @@ struct TranscriptStore {
         let url = directory.appendingPathComponent(session.fileName(calendar: calendar))
         return try TranscriptWriter(url: url)
     }
+
+    /// Remove a transcript file only when it is empty (zero bytes). Used to clean
+    /// up the placeholder a writer creates up front when a session ends without
+    /// capturing any caption text. A non-empty file is never touched.
+    func removeIfEmpty(_ url: URL, fileManager: FileManager = .default) throws {
+        let size = (try? fileManager.attributesOfItem(atPath: url.path)[.size] as? Int) ?? nil
+        guard size == 0 else { return }
+        try fileManager.removeItem(at: url)
+    }
 }
 
 /// Writes a single session's transcript file.

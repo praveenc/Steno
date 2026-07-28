@@ -12,7 +12,7 @@ import Observation
 /// setup flow read and write one source of truth.
 @MainActor
 @Observable
-final class AppModel {
+public final class AppModel {
     let engine: CaptureEngine
     let summarizer: SummarizationCoordinator
     let capture: CaptureSettingsModel
@@ -20,7 +20,29 @@ final class AppModel {
     let onboarding: OnboardingModel
     let notes: NotesBrowserModel
 
+    /// The currently shown top-level surface. Lifted here from the shell so both
+    /// the sidebar and the Settings menu command (declared at the Scene level,
+    /// above the view tree) drive one source of truth.
+    public var surface: Surface = .notes
+
+    /// The SF Symbol the menu bar icon should show for the current capture state.
+    /// Reading it through the observable model keeps the `MenuBarExtra` label
+    /// (declared in the app entry point) reactive to capture-state changes.
+    public var menuBarSymbol: String {
+        CapturePillState.derive(
+            phase: engine.phase,
+            isPolling: engine.isPolling,
+            session: engine.activeSession
+        ).menuBarSymbol
+    }
+
     @ObservationIgnored private var didStart = false
+
+    /// The app entry point creates the shared model with no arguments; the
+    /// injectable designated initializer below stays internal for tests.
+    public convenience init() {
+        self.init(engine: .makeDefault())
+    }
 
     init(
         engine: CaptureEngine = .makeDefault(),

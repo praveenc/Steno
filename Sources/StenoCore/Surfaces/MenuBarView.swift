@@ -1,0 +1,176 @@
+import SwiftUI
+import AppKit
+
+/// The menu bar popover: an always-present, at-a-glance capture status plus the
+/// handful of actions that make sense away from the main window. It reuses the
+/// shared `AppModel` and the same derived `CapturePillState` the Notes header and
+/// the toolbar indicator use, so the menu bar is another presentation, not a
+/// parallel implementation.
+///
+/// Like the other status presentations, it offers no manual capture start; the
+/// engine watches on its own. Opening the main window or Settings brings the
+/// window to the front through a small AppKit activation helper, because a second
+/// scene has no first-class SwiftUI way to focus the `WindowGroup`.
+public struct MenuBarView: View {
+    let model: AppModel
+    @Environment(\.openWindow) private var openWindow
+
+    public init(model: AppModel) {
+        self.model = model
+    }
+
+    private var engine: CaptureEngine { model.engine }
+
+    private var state: CapturePillState {
+        CapturePillState.derive(
+            phase: engine.phase,
+            isPolling: engine.isPolling,
+            session: engine.activeSession
+        )
+    }
+
+    /// The SF Symbol the menu bar should show for the current capture state.
+    /// Exposed so the `MenuBarExtra` label (declared in the app entry point, a
+    /// separate target) can render the icon without duplicating the derivation.
+    public var menuBarSymbol: String { state.menuBarSymbol }
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            header
+            Divider()
+            actions
+        }
+        .padding(14)
+        .frame(width: 260)
+    }
+
+    // MARK: - Header
+
+    private var header: some View {
+        HStack(spacing: 10) {
+            BrandMark()
+                .frame(width: 28, height: 28)
+            statusText
+            Spacer(minLength: 0)
+        }
+    }
+
+    @ViewBuilder
+    private var statusText: some View {
+        switch state {
+        case .recording(let title, let startedAt):
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title)
+                    .font(.callout.weight(.semibold))
+                    .lineLimit(1)
+                TimelineView(.periodic(from: startedAt, by: 1)) { context in
+                    Text("Recording \u{2022} \(CaptureTiming.elapsed(from: startedAt, to: context.date))")
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                }
+            }
+        default:
+            VStack(alignment: .leading, spacing: 1) {
+                HStack(spacing: 6) {
+                    PulsingDot(color: state.dotColor, pulsing: state.pulses)
+                    Text(state.label)
+                        .font(.callout.weight(.semibold))
+                }
+                Text(state.caption)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    // MARK: - Actions
+
+    private var actions: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            if engine.phase == .needsPermission {
+                MenuBarButton("Grant Accessibility Access", systemImage: "lock.shield") {
+                    engine.openSettings()
+                }
+            }
+            MenuBarButton("Open Steno", systemImage: "macwindow") {
+                openMainWindow()
+            }
+            MenuBarButton("Summarize Last Transcript", systemImage: "sparkles") {
+                model.summarizeLastTranscript()
+            }
+            .disabled(engine.lastSaved == nil)
+            MenuBarButton("Show Transcripts Folder", systemImage: "folder") {
+                revealTranscriptsFolder()
+            }
+            Divider().padding(.vertical, 4)
+            MenuBarButton("Settings\u{2026}", systemImage: "gearshape") {
+                model.surface = .settings
+                openMainWindow()
+            }
+            MenuBarButton("Quit Steno", systemImage: "power") {
+                NSApplication.shared.terminate(nil)
+            }
+        }
+    }
+
+    /// Reopen (or focus) the single main window, then bring the app forward. Uses
+    /// `openWindow` so a window closed earlier is recreated, which an
+    /// AppKit-only bring-to-front cannot do.
+    private func openMainWindow() {
+        openWindow(id: StenoWindow.main)
+        WindowActivation.activate()
+    }
+
+    private func revealTranscriptsFolder() {
+        let dir = engine.transcriptsDirectory
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        NSWorkspace.shared.activateFileViewerSelecting([dir])
+    }
+}
+
+/// A full-width, left-aligned menu row styled to read like a native menu item:
+/// an icon, a label, and a hover highlight, with real press feedback.
+private struct MenuBarButton: View {
+    let title: String
+    let systemImage: String
+    let action: () -> Void
+    @State private var hovering = false
+
+    init(_ title: String, systemImage: String, action: @escaping () -> Void) {
+        self.title = title
+        self.systemImage = systemImage
+        self.action = action
+    }
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                Image(systemName: systemImage)
+                    .frame(width: 18)
+                    .foregroundStyle(.secondary)
+                Text(title)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .contentShape(Rectangle())
+            .background(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(hovering ? Color.accentColor.opacity(0.15) : .clear)
+            )
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+    }
+}
+
+/// Brings the app forward from a secondary scene. `openWindow` reopens or focuses
+/// the window; this then activates the app so the window comes to the front over
+/// other apps. Kept tiny and main-actor isolated.
+@MainActor
+enum WindowActivation {
+    static func activate() {
+        NSApplication.shared.activate(ignoringOtherApps: true)
+    }
+}

@@ -50,6 +50,36 @@ enum CapturePillState: Equatable {
         case .needsPermission, .notWatching: false
         }
     }
+
+    var helpText: String {
+        switch self {
+        case .needsPermission: "Accessibility permission needed. Click for details."
+        case .notWatching: "Not watching. Click for details."
+        case .watching: "Watching for a meeting. Click for details."
+        case .recording(let title, _): "Recording \(title). Click for details."
+        }
+    }
+
+    /// A short secondary line shown under the label in the Notes header.
+    var caption: String {
+        switch self {
+        case .needsPermission: "Grant access to start capturing"
+        case .notWatching: "Automatic watching is off"
+        case .watching: "Zoom, WebEx, or Slack meetings are captured automatically"
+        case .recording: ""
+        }
+    }
+
+    /// The SF Symbol shown in the menu bar for this state, so the menu bar glyph
+    /// stays a pure function of the capture state alongside `label`/`dotColor`.
+    var menuBarSymbol: String {
+        switch self {
+        case .needsPermission: "exclamationmark.triangle"
+        case .notWatching: "pause.circle"
+        case .watching: "dot.radiowaves.left.and.right"
+        case .recording: "record.circle"
+        }
+    }
 }
 
 /// Formats an elapsed duration as mm:ss, or h:mm:ss past an hour. Shared by the
@@ -67,60 +97,36 @@ enum CaptureTiming {
     }
 }
 
-/// The always-visible capture status pinned to the bottom of the sidebar. It
-/// replaces the Record surface: a colored, optionally pulsing dot plus a short
-/// label, with a popover carrying the live detail and last-saved actions.
+/// The always-visible capture status. Historically pinned to the bottom of the
+/// sidebar as a pill; the primary presentation now lives in the Notes surface
+/// header (`NotesStatusHeader`) with a compact `CaptureToolbarIndicator` keeping
+/// it reachable from every surface. All three share one derived state
+/// (`CapturePillState`) and one detail popover (`CaptureDetailPopover`).
 ///
-/// This view also owns the capture lifecycle triggers, since it is guaranteed to
-/// mount for the app's lifetime. It starts the model once when it appears and
-/// asks it to resume watching whenever the app becomes active, which is how a
-/// late Accessibility grant restarts watching without a relaunch.
-struct CaptureStatusPill: View {
-    let model: AppModel
-    @State private var showDetail = false
+/// The capture lifecycle triggers (start on launch, resume on activation) live
+/// in the always-mounted shell (`RootView`), not here, so they fire regardless
+/// of which surface, and therefore which status presentation, is mounted.
 
-    private var engine: CaptureEngine { model.engine }
-
-    private var state: CapturePillState {
-        CapturePillState.derive(
-            phase: engine.phase,
-            isPolling: engine.isPolling,
-            session: engine.activeSession
-        )
-    }
+/// The status face: a colored, optionally pulsing dot with either a short label
+/// or, while recording, the meeting title over a live elapsed timer. Shared by
+/// every presentation so the look never forks.
+struct CaptureStatusFace: View {
+    let state: CapturePillState
+    /// When false, the recording face collapses to the label (used by the
+    /// compact toolbar indicator, which shows the timer separately).
+    var showsRecordingDetail = true
 
     var body: some View {
-        Button { showDetail.toggle() } label: {
-            HStack(spacing: 8) {
-                PulsingDot(color: state.dotColor, pulsing: state.pulses)
-                face
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.up")
-                    .font(.caption2)
-                    .foregroundStyle(.tertiary)
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8))
-        .padding(.horizontal, 8)
-        .padding(.bottom, 8)
-        .help(helpText)
-        .popover(isPresented: $showDetail, arrowEdge: .bottom) {
-            CaptureDetailPopover(model: model)
-        }
-        .onAppear { model.start() }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            model.refreshAndResume()
+        HStack(spacing: 8) {
+            PulsingDot(color: state.dotColor, pulsing: state.pulses)
+            face
         }
     }
 
     @ViewBuilder
     private var face: some View {
         switch state {
-        case .recording(let title, let startedAt):
+        case .recording(let title, let startedAt) where showsRecordingDetail:
             VStack(alignment: .leading, spacing: 1) {
                 Text(title)
                     .font(.callout.weight(.medium))
@@ -137,19 +143,135 @@ struct CaptureStatusPill: View {
                 .lineLimit(1)
         }
     }
+}
 
-    private var helpText: String {
+/// The prominent capture status header at the top of the Notes surface. It shows
+/// the pulsing state and label while watching and the active meeting's title with
+/// a running timer while recording, and opens the shared detail popover on click.
+struct NotesStatusHeader: View {
+    let model: AppModel
+    @State private var showDetail = false
+
+    private var engine: CaptureEngine { model.engine }
+
+    private var state: CapturePillState {
+        CapturePillState.derive(
+            phase: engine.phase,
+            isPolling: engine.isPolling,
+            session: engine.activeSession
+        )
+    }
+
+    var body: some View {
+        Button { showDetail.toggle() } label: {
+            HStack(spacing: 12) {
+                statusGlyph
+                statusText
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.down")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .background(.bar)
+        .help(state.helpText)
+        .popover(isPresented: $showDetail, arrowEdge: .top) {
+            CaptureDetailPopover(model: model)
+        }
+    }
+
+    /// A round status glyph: the pulsing dot's color on a soft tint, so the state
+    /// reads at a glance without a separate chip.
+    private var statusGlyph: some View {
+        ZStack {
+            Circle()
+                .fill(state.dotColor.opacity(0.15))
+                .frame(width: 30, height: 30)
+            PulsingDot(color: state.dotColor, pulsing: state.pulses)
+        }
+    }
+
+    /// The state line: title over a live timer while recording, otherwise the
+    /// label over a short caption.
+    @ViewBuilder
+    private var statusText: some View {
         switch state {
-        case .needsPermission: "Accessibility permission needed. Click for details."
-        case .notWatching: "Not watching. Click for details."
-        case .watching: "Watching for a meeting. Click for details."
-        case .recording(let title, _): "Recording \(title). Click for details."
+        case .recording(let title, let startedAt):
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title)
+                    .font(.callout.weight(.semibold))
+                    .lineLimit(1)
+                TimelineView(.periodic(from: startedAt, by: 1)) { context in
+                    Text("Recording \u{2022} \(CaptureTiming.elapsed(from: startedAt, to: context.date))")
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                }
+            }
+        default:
+            VStack(alignment: .leading, spacing: 1) {
+                Text(state.label)
+                    .font(.callout.weight(.semibold))
+                    .lineLimit(1)
+                Text(state.caption)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+        }
+    }
+}
+
+/// A compact capture status for the window toolbar, so the status stays reachable
+/// from surfaces other than Notes. It shows the pulsing dot and, while recording,
+/// the elapsed timer, and opens the shared detail popover on click.
+struct CaptureToolbarIndicator: View {
+    let model: AppModel
+    @State private var showDetail = false
+
+    private var engine: CaptureEngine { model.engine }
+
+    private var state: CapturePillState {
+        CapturePillState.derive(
+            phase: engine.phase,
+            isPolling: engine.isPolling,
+            session: engine.activeSession
+        )
+    }
+
+    var body: some View {
+        Button { showDetail.toggle() } label: {
+            HStack(spacing: 6) {
+                PulsingDot(color: state.dotColor, pulsing: state.pulses)
+                if case .recording(_, let startedAt) = state {
+                    TimelineView(.periodic(from: startedAt, by: 1)) { context in
+                        Text(CaptureTiming.elapsed(from: startedAt, to: context.date))
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                    }
+                } else {
+                    Text(state.label)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(state.helpText)
+        .popover(isPresented: $showDetail, arrowEdge: .bottom) {
+            CaptureDetailPopover(model: model)
         }
     }
 }
 
 /// A small dot that gently pulses its opacity while `pulsing` is true.
-private struct PulsingDot: View {
+/// A small dot that gently pulses its opacity while `pulsing` is true. Shared by
+/// the sidebar/header presentations and the menu bar status.
+struct PulsingDot: View {
     let color: Color
     let pulsing: Bool
     @State private var dim = false

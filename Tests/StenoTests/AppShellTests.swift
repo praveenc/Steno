@@ -62,6 +62,20 @@ struct CapturePillTests {
             CapturePillState.derive(phase: .capturing, isPolling: true, session: nil) == .watching
         )
     }
+
+    @Test("Each state maps to a non-empty menu bar symbol, distinct across states")
+    func menuBarSymbols() {
+        let start = Date(timeIntervalSince1970: 0)
+        let symbols = [
+            CapturePillState.needsPermission.menuBarSymbol,
+            CapturePillState.notWatching.menuBarSymbol,
+            CapturePillState.watching.menuBarSymbol,
+            CapturePillState.recording(title: "m", startedAt: start).menuBarSymbol
+        ]
+        for symbol in symbols { #expect(!symbol.isEmpty) }
+        // Distinct glyphs so the state reads at a glance in the menu bar.
+        #expect(Set(symbols).count == symbols.count)
+    }
 }
 
 
@@ -72,5 +86,14 @@ struct AppModelWiringTests {
     func sharesCoordinator() {
         let model = AppModel()
         #expect(model.notes.coordinator === model.summarizer)
+    }
+
+    @Test("Surface selection defaults to Notes and the Settings command selects Settings")
+    func surfaceSelection() {
+        let model = AppModel()
+        #expect(model.surface == .notes)
+        // The Command+, menu item's effect is a plain assignment on the shared model.
+        model.surface = .settings
+        #expect(model.surface == .settings)
     }
 }

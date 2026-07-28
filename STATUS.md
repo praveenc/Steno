@@ -5,8 +5,37 @@ history see `CHANGELOG.md`.
 
 ## Active change
 
-None. Working tree clean. The engineering-quality hardening track is complete: all six
-items are shipped and archived.
+None. Working tree clean. The engineering-quality hardening track is complete, and a
+follow-up UI refresh (Notes surface, settings shortcut, menu bar) plus two bug fixes have
+shipped and been archived.
+
+## Recently shipped: UI refresh and two fixes
+
+Landed on the `feature/ui-refresh` branch, rebased onto main:
+
+- `fix: reject an implausible mtime-based meeting duration`: a legacy transcript with no
+  persisted duration and no caption timestamps fell back to (mtime minus filename start); a
+  later file touch inflated that to, for example, 19 hours in the Notes list. The mtime
+  fallback is now capped at 12 hours and returns no duration above it. Exact sources (sidecar
+  duration, caption-timestamp span) are unaffected.
+- `fix: remove the empty transcript left by a session that captured nothing`: a session that
+  ended with no caption lines (for example a Slack huddle exposing no transcript) left the
+  0-byte placeholder the writer creates up front, which polluted Notes and left a stuck
+  "Transcript too short to summarize" banner from backfill. Finalize now deletes a zero-byte
+  placeholder via `TranscriptStore.removeIfEmpty`.
+- `feat: refresh the Notes surface and add menu bar and settings shortcut` (three archived
+  OpenSpec changes, landed together because they share the shell wiring):
+  - refresh-notes-surface: capture status moved from the sidebar bottom into a Notes header
+    (pulsing state, meeting title with a running timer while recording), a compact toolbar
+    indicator keeps it reachable on Settings, compact metadata-dense meeting rows, and a
+    SwiftUI `BrandMark`. Lifecycle triggers moved to the always-mounted shell.
+  - settings-keyboard-shortcut: standard Settings item bound to Command+comma selecting the
+    in-window Settings surface; surface selection lifted into `AppModel`.
+  - menu-bar-status: an always-present `MenuBarExtra` whose icon reflects capture state, with
+    a popover of live status and quick actions. The app uses a single `Window` so it reopens
+    cleanly from the menu bar; dock icon and window are kept (additive, not agent-mode).
+  All three status presentations read one derived `CapturePillState` and open one detail
+  popover, so there is no duplicated status logic.
 
 ## Recently shipped: hardening track
 

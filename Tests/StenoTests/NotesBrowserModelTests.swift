@@ -258,4 +258,35 @@ struct NotesBrowserModelTests {
         )
         #expect(MeetingContext.fromTranscript(url).duration == nil)
     }
+
+    @Test("an implausibly large mtime span is rejected rather than shown as a fabricated duration")
+    func durationRejectsStaleMtime() throws {
+        // A legacy transcript (no [timestamp] stamps, no sidecar duration) whose
+        // file was touched much later (re-summarize, merge, backup, or editor)
+        // must not report a 19-hour meeting from mtime minus the filename start.
+        let transcripts = summTempDir()
+        let url = try write("Zoom_unknown_2026-07-21_13-33-02.txt", in: transcripts)
+        let startDate = try #require(TranscriptFileName.parse(url.lastPathComponent)?.start)
+        // Touched ~19.7 hours after the start, the way a next-day touch would.
+        try FileManager.default.setAttributes(
+            [.modificationDate: startDate.addingTimeInterval(19.7 * 3600)],
+            ofItemAtPath: url.path
+        )
+        #expect(MeetingContext.fromTranscript(url).duration == nil)
+    }
+
+    @Test("a plausible mtime span is still used as a fallback")
+    func durationKeepsPlausibleMtime() throws {
+        let transcripts = summTempDir()
+        let url = try write("Zoom_unknown_2026-07-21_13-33-02.txt", in: transcripts)
+        let startDate = try #require(TranscriptFileName.parse(url.lastPathComponent)?.start)
+        // A normal one-hour meeting finalized a couple of minutes after the last
+        // caption stays under the sanity ceiling and is kept.
+        try FileManager.default.setAttributes(
+            [.modificationDate: startDate.addingTimeInterval(3660)],
+            ofItemAtPath: url.path
+        )
+        let duration = try #require(MeetingContext.fromTranscript(url).duration)
+        #expect(abs(duration - 3660) < 1)
+    }
 }

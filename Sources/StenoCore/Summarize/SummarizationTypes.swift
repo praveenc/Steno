@@ -109,6 +109,13 @@ struct MeetingContext: Sendable, Equatable {
         self.duration = duration
     }
 
+    /// The largest meeting length the modification-time fallback will trust. The
+    /// timestamp span (from the caption stamps) and the persisted sidecar
+    /// duration are exact and are not subject to this ceiling; only the mtime
+    /// guess is, because a later file touch inflates it without bound. Twelve
+    /// hours comfortably covers a real meeting while rejecting a next-day touch.
+    static let maxPlausibleMtimeDuration: TimeInterval = 12 * 3600
+
     /// Best-effort context from a transcript file name and its modification date.
     static func fromTranscript(_ url: URL, fileManager: FileManager = .default) -> MeetingContext {
         let parsed = TranscriptFileName.parse(url.lastPathComponent)
@@ -128,7 +135,11 @@ struct MeetingContext: Sendable, Equatable {
         // Notes list need not re-read the whole transcript on every refresh. When
         // it is absent (a legacy transcript, or a sidecar written before this
         // field), fall back to the caption timestamp span read from the body,
-        // then to the file-name start to modification-time estimate.
+        // then to the file-name start to modification-time estimate. The mtime
+        // estimate is only a guess: any later touch (re-summarize, merge, backup,
+        // or an editor) moves mtime far past the real end, so a span beyond a
+        // sane ceiling is rejected as fabricated rather than shown as a
+        // multi-hour meeting.
         let duration: TimeInterval? = {
             if let stored = sidecar?.duration, stored > 0 {
                 return stored
@@ -139,7 +150,11 @@ struct MeetingContext: Sendable, Equatable {
                 return span.last.timeIntervalSince(span.first)
             }
             guard let start, let mtime, mtime > start else { return nil }
-            return mtime.timeIntervalSince(start)
+            let estimate = mtime.timeIntervalSince(start)
+            // A real meeting rarely runs past this; a larger mtime gap is almost
+            // certainly a later file touch, so prefer no duration over a wrong one.
+            guard estimate <= maxPlausibleMtimeDuration else { return nil }
+            return estimate
         }()
         return MeetingContext(
             title: title,

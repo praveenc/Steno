@@ -30,9 +30,16 @@ private func obs(
     _ platform: MeetingPlatform = .zoom,
     id: String = "m-1",
     title: String = "Weekly sync",
-    text: String = ""
+    text: String = "",
+    connected: Int? = nil
 ) -> MeetingObservation {
-    MeetingObservation(platform: platform, meetingId: id, rawTitle: title, transcriptText: text)
+    MeetingObservation(
+        platform: platform,
+        meetingId: id,
+        rawTitle: title,
+        transcriptText: text,
+        connectedElapsed: connected
+    )
 }
 
 // MARK: - Title hygiene
@@ -335,6 +342,83 @@ struct SessionCoordinatorTests {
     func idle() {
         var coord = SessionCoordinator()
         #expect(coord.advance(nil, now: t0) == .idle)
+    }
+
+    // MARK: - Back-to-back meetings (empty id) split by connected-time and title
+
+    @Test("A connected-time reset with empty ids switches, splitting back-to-back meetings")
+    func connectedTimeResetSwitches() {
+        // The reported bug: two Zoom meetings back-to-back with empty ids and a
+        // gap far shorter than the grace window. The elapsed-since-join timer
+        // resets from a large value toward zero on the new join, which is the
+        // only cross-meeting boundary signal when the id is empty.
+        var coord = SessionCoordinator(graceWindow: 90)
+        _ = coord.advance(obs(id: "", title: "Untitled meeting", connected: 3600), now: t0)
+        // A few seconds later the first meeting is still going.
+        let cont = coord.advance(obs(id: "", title: "Untitled meeting", connected: 3603), now: t0.addingTimeInterval(3))
+        #expect({ if case .continued = cont { return true } else { return false } }())
+        // The user jumps to a new meeting: the timer resets to near zero.
+        let outcome = coord.advance(obs(id: "", title: "Untitled meeting", connected: 2), now: t0.addingTimeInterval(9))
+        guard case let .switched(ended, started) = outcome else {
+            Issue.record("expected .switched on connected-time reset, got \(outcome)")
+            return
+        }
+        #expect(ended.startedAt == t0)
+        #expect(started.startedAt == t0.addingTimeInterval(9))
+        #expect(coord.current == started)
+    }
+
+    @Test("Normal connected-time advancement never splits a single meeting")
+    func connectedTimeAdvanceContinues() {
+        var coord = SessionCoordinator(graceWindow: 90)
+        _ = coord.advance(obs(id: "", connected: 100), now: t0)
+        let a = coord.advance(obs(id: "", connected: 102), now: t0.addingTimeInterval(2))
+        let b = coord.advance(obs(id: "", connected: 104), now: t0.addingTimeInterval(4))
+        #expect({ if case .continued = a { return true } else { return false } }())
+        #expect({ if case .continued = b { return true } else { return false } }())
+    }
+
+    @Test("A tiny connected-time dip within tolerance is not a switch")
+    func connectedTimeJitterContinues() {
+        // Parse jitter or a one-second rounding wobble must not fragment a
+        // meeting; only a real reset (a large drop) counts.
+        var coord = SessionCoordinator(graceWindow: 90)
+        _ = coord.advance(obs(id: "", connected: 200), now: t0)
+        let outcome = coord.advance(obs(id: "", connected: 199), now: t0.addingTimeInterval(2))
+        #expect({ if case .continued = outcome { return true } else { return false } }())
+    }
+
+    @Test("A missing connected value on either side does not switch")
+    func connectedTimeMissingContinues() {
+        var coord = SessionCoordinator(graceWindow: 90)
+        _ = coord.advance(obs(id: "", connected: 3600), now: t0)
+        // Timer momentarily unavailable, then back low: without a comparable
+        // pair on consecutive observations, no reset is inferred.
+        let gap = coord.advance(obs(id: "", connected: nil), now: t0.addingTimeInterval(2))
+        #expect({ if case .continued = gap { return true } else { return false } }())
+    }
+
+    @Test("A different non-empty title switches, even with empty ids")
+    func titleChangeSwitches() {
+        var coord = SessionCoordinator(graceWindow: 90)
+        _ = coord.advance(obs(id: "", title: "Weekly sync"), now: t0)
+        let outcome = coord.advance(obs(id: "", title: "Design review"), now: t0.addingTimeInterval(5))
+        guard case let .switched(ended, started) = outcome else {
+            Issue.record("expected .switched on title change, got \(outcome)")
+            return
+        }
+        #expect(ended.title == "Weekly sync")
+        #expect(started.title == "Design review")
+    }
+
+    @Test("A title dropping to empty or generic is a continuation, not a switch")
+    func titleToEmptyContinues() {
+        var coord = SessionCoordinator(graceWindow: 90)
+        _ = coord.advance(obs(id: "", title: "Weekly sync"), now: t0)
+        // Title momentarily unreadable (cleans to the fallback): keep the session.
+        let outcome = coord.advance(obs(id: "", title: ""), now: t0.addingTimeInterval(3))
+        #expect({ if case .continued = outcome { return true } else { return false } }())
+        #expect(coord.current?.title == "Weekly sync")
     }
 }
 

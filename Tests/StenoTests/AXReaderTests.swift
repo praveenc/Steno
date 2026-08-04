@@ -101,6 +101,55 @@ struct ZoomReaderFixtureTests {
         #expect(ZoomMeetingSource.hasConnectedTime(free))
     }
 
+    @Test("parseConnectedElapsed reads paid connected time as elapsed seconds")
+    func parseConnectedPaid() {
+        #expect(ZoomMeetingSource.parseConnectedElapsed("My connected time is 00:12:34") == 754)
+        #expect(ZoomMeetingSource.parseConnectedElapsed("My connected time is 01:00:52") == 3652)
+        #expect(ZoomMeetingSource.parseConnectedElapsed("My connected time is 00:00:00") == 0)
+    }
+
+    @Test("parseConnectedElapsed converts the free-plan countdown to elapsed seconds")
+    func parseConnectedFree() {
+        // 40:00 cap. "Time remaining, 39:00" means 1 minute elapsed.
+        #expect(ZoomMeetingSource.parseConnectedElapsed("Time remaining, 39:00") == 60)
+        #expect(ZoomMeetingSource.parseConnectedElapsed("Time remaining, 40:00") == 0)
+        #expect(ZoomMeetingSource.parseConnectedElapsed("Time remaining, 00:30") == 40 * 60 - 30)
+    }
+
+    @Test("parseConnectedElapsed returns nil when there is no clock")
+    func parseConnectedNone() {
+        #expect(ZoomMeetingSource.parseConnectedElapsed("Participants") == nil)
+        #expect(ZoomMeetingSource.parseConnectedElapsed("") == nil)
+        #expect(ZoomMeetingSource.parseConnectedElapsed("connected time") == nil)
+    }
+
+    @Test("readConnectedElapsed finds the timer anywhere in the tree")
+    func readConnectedElapsedFromTree() {
+        let tree = FakeAXNode(children: [
+            FakeAXNode(role: "AXGroup", children: [
+                FakeAXNode(role: "AXStaticText", value: "My connected time is 00:05:00")
+            ])
+        ])
+        #expect(ZoomMeetingSource.readConnectedElapsed(tree) == 300)
+        // No timer present: nil, so the coordinator's reset check is disabled.
+        let none = FakeAXNode(children: [FakeAXNode(role: "AXStaticText", value: "nothing")])
+        #expect(ZoomMeetingSource.readConnectedElapsed(none) == nil)
+    }
+
+    @Test("Zoom diagnostic renders the roots and caption-bearing nodes")
+    func zoomDiagnosticRender() {
+        let main = FakeAXNode(role: "AXApplication", children: [
+            FakeAXNode(role: "AXWindow", title: "Zoom Meeting", children: [
+                FakeAXNode(role: "AXStaticText", value: "My connected time is 00:03:00")
+            ])
+        ])
+        let text = ZoomCaptureDiagnostics.render(roots: [("us.zoom.xos", main)])
+        #expect(text.contains("Steno Zoom capture diagnostic"))
+        #expect(text.contains("== Root us.zoom.xos =="))
+        #expect(text.contains("Zoom Meeting"))
+        #expect(text.contains("My connected time is 00:03:00"))
+    }
+
     @Test("Reads a meaningful title, skipping generic UI labels")
     func title() {
         let root = FakeAXNode(children: [

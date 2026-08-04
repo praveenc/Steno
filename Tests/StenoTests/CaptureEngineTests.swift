@@ -33,9 +33,16 @@ final class SpyNotifier: CaptureNotifying, @unchecked Sendable {
 private func makeObs(
     id: String = "m-1",
     title: String = "Weekly sync",
-    text: String = ""
+    text: String = "",
+    connected: Int? = nil
 ) -> MeetingObservation {
-    MeetingObservation(platform: .zoom, meetingId: id, rawTitle: title, transcriptText: text)
+    MeetingObservation(
+        platform: .zoom,
+        meetingId: id,
+        rawTitle: title,
+        transcriptText: text,
+        connectedElapsed: connected
+    )
 }
 
 /// A unique, empty temporary directory for a single test's transcript files.
@@ -303,6 +310,53 @@ struct CaptureEngineTests {
         let files = try FileManager.default.contentsOfDirectory(atPath: dir.path)
             .filter { $0.hasSuffix(".txt") }
         #expect(files.isEmpty)
+    }
+
+    @Test("Back-to-back meetings with empty ids split into two transcripts via the connected-time reset")
+    func backToBackSplitsByConnectedReset() throws {
+        let dir = tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        // Two untitled Zoom meetings with empty ids, back-to-back within the
+        // grace window. The elapsed-since-join timer resets on the new join,
+        // which is the only cross-meeting signal when the id is empty. Without
+        // the reset detection these merge into one file (the reported bug).
+        let source = FakeMeetingSource([
+            makeObs(id: "", title: "Untitled meeting", text: "A\nB", connected: 3595),
+            makeObs(id: "", title: "Untitled meeting", text: "B\nC", connected: 3598),
+            makeObs(id: "", title: "Untitled meeting", text: "X\nY", connected: 3),   // reset: new meeting
+            makeObs(id: "", title: "Untitled meeting", text: "Y\nZ", connected: 6),
+            nil
+        ])
+        let eng = engine(source: source, dir: dir, graceWindow: 90)
+        let base = Date(timeIntervalSinceReferenceDate: 6_000_000)
+
+        eng.tick(now: base)
+        eng.tick(now: base.addingTimeInterval(3))
+        // The third tick sees the timer reset: session one finalizes, two begins.
+        eng.tick(now: base.addingTimeInterval(9))
+        #expect(eng.phase == .capturing)
+        eng.tick(now: base.addingTimeInterval(12))
+        // No meeting, then past grace: session two finalizes.
+        eng.tick(now: base.addingTimeInterval(200))
+        #expect(eng.phase == .idle)
+
+        let files = try FileManager.default.contentsOfDirectory(atPath: dir.path)
+            .filter { $0.hasSuffix(".txt") }
+            .sorted()
+        #expect(files.count == 2)
+        // The two transcripts hold their own meetings, not one merged blob.
+        let contents = try files.map {
+            try String(contentsOf: dir.appendingPathComponent($0), encoding: .utf8)
+        }
+        let merged = contents.joined()
+        #expect(merged.contains("A") && merged.contains("B"))
+        #expect(merged.contains("X") && merged.contains("Y") && merged.contains("Z"))
+        // Neither file contains both meetings' distinct lines.
+        for content in contents {
+            let hasFirst = content.contains("A")
+            let hasSecond = content.contains("Z")
+            #expect(!(hasFirst && hasSecond), "a transcript merged both meetings")
+        }
     }
 
     @Test("A brief gap within grace keeps one session and appends after rejoin")

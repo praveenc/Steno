@@ -49,12 +49,26 @@ struct SessionCoordinator {
     /// also gone, finalizes within about a minute and a half rather than lingering.
     var processRunningGrace: TimeInterval
 
+    /// The smallest decrease in the connected-time elapsed value that counts as
+    /// a new join rather than parse jitter. The value increases about one second
+    /// per real second within a meeting, so any real reset drops it by minutes;
+    /// a few seconds of tolerance absorbs rounding and poll wobble.
+    var connectedResetTolerance: Int
+
     private(set) var current: CaptureSession?
     private var lastActive: Date?
+    /// The last connected-time elapsed value seen for the current session, used
+    /// to detect a reset (a decrease beyond the tolerance) on the next poll.
+    private var lastConnectedElapsed: Int?
 
-    init(graceWindow: TimeInterval = 60, processRunningGrace: TimeInterval = 90) {
+    init(
+        graceWindow: TimeInterval = 60,
+        processRunningGrace: TimeInterval = 90,
+        connectedResetTolerance: Int = 5
+    ) {
         self.graceWindow = graceWindow
         self.processRunningGrace = processRunningGrace
+        self.connectedResetTolerance = connectedResetTolerance
     }
 
     /// Clear any in-flight session without changing the configured timeouts.
@@ -64,6 +78,7 @@ struct SessionCoordinator {
     mutating func reset() {
         current = nil
         lastActive = nil
+        lastConnectedElapsed = nil
     }
 
     enum Outcome: Equatable {
@@ -88,17 +103,37 @@ struct SessionCoordinator {
             return .started(started)
         }
 
-        let isSwitch = !session.meetingId.isEmpty
+        // A new meeting is detected by any of three signals, so a back-to-back
+        // meeting splits even when the id is empty (the common Zoom case):
+        //  - a different non-empty meeting id;
+        //  - a different non-empty (cleaned) title;
+        //  - the connected-time elapsed resetting (a decrease beyond tolerance),
+        //    which happens on a new join.
+        let idSwitch = !session.meetingId.isEmpty
             && !obs.meetingId.isEmpty
             && session.meetingId != obs.meetingId
 
-        if isSwitch {
+        let newTitle = TitleHygiene.clean(obs.rawTitle)
+        let titleSwitch = TitleHygiene.isReal(session.title)
+            && TitleHygiene.isReal(newTitle)
+            && session.title != newTitle
+
+        let connectedReset: Bool = {
+            guard let last = lastConnectedElapsed, let now = obs.connectedElapsed else { return false }
+            return last - now > connectedResetTolerance
+        }()
+
+        if idSwitch || titleSwitch || connectedReset {
             let ended = session
             let started = start(from: obs, at: now)
             return .switched(ended: ended, started: started)
         }
 
         lastActive = now
+        // Track the latest connected value so the next poll can spot a reset.
+        // Only overwrite when a value is present, so a momentary gap in the
+        // timer does not lose the reference point.
+        if let elapsed = obs.connectedElapsed { lastConnectedElapsed = elapsed }
         return .continued(session)
     }
 
@@ -114,6 +149,7 @@ struct SessionCoordinator {
         if now.timeIntervalSince(seen) > timeout {
             current = nil
             lastActive = nil
+            lastConnectedElapsed = nil
             return .ended(session)
         }
         // Within the timeout: keep the session alive, awaiting a rejoin.
@@ -129,6 +165,7 @@ struct SessionCoordinator {
         )
         current = session
         lastActive = now
+        lastConnectedElapsed = obs.connectedElapsed
         return session
     }
 }

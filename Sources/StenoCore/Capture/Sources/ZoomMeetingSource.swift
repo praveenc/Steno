@@ -29,11 +29,23 @@ struct ZoomMeetingSource: MeetingSource {
         guard active else { return nil }
 
         let lines = Self.readCaptions(captionRoot ?? main)
+        // A meeting is active but no captions were read: most often a screen
+        // share moved the caption table out of reach. Record the AX tree so the
+        // fix can be based on the real structure. Best-effort and throttled; it
+        // never affects capture.
+        if lines.isEmpty {
+            var roots: [(bundleId: String, node: any AXNode)] = [(Self.mainBundleId, main)]
+            for bundleId in Self.captionRootBundleIds where bundleId != Self.mainBundleId {
+                if let root = axAppRoot(bundleId: bundleId) { roots.append((bundleId, root)) }
+            }
+            ZoomCaptureDiagnostics.dumpIfStale(roots: roots)
+        }
         return MeetingObservation(
             platform: .zoom,
             meetingId: Self.readMeetingId(main),
             rawTitle: Self.readTitle(main),
-            captions: lines
+            captions: lines,
+            connectedElapsed: Self.readConnectedElapsed(main)
         )
     }
 
@@ -87,6 +99,68 @@ struct ZoomMeetingSource: MeetingSource {
     /// desc-only search silently missed it and let long shared meetings split.
     static func hasConnectedTime(_ zoom: any AXNode) -> Bool {
         connectedTimeMarkers.contains { findElement(zoom, descOrValue: $0, maxDepth: 8) != nil }
+    }
+
+    /// The free-plan meeting cap in seconds, used to normalize the countdown
+    /// "Time remaining" into elapsed-since-join so both plans share one rule.
+    static let freePlanCapSeconds = 40 * 60
+
+    /// Elapsed-since-join seconds parsed from Zoom's connected-time timer, or nil
+    /// when the timer is not shown. Reads the first connected-time element in the
+    /// main tree (value or description, as with `hasConnectedTime`) and parses it
+    /// with `parseConnectedElapsed`. Monotonic within a meeting, reset on a new
+    /// join, so the session coordinator can split back-to-back meetings by it.
+    static func readConnectedElapsed(_ zoom: any AXNode) -> Int? {
+        for marker in connectedTimeMarkers {
+            guard let node = findElement(zoom, descOrValue: marker, maxDepth: 8) else { continue }
+            let text = node.valueText.isEmpty ? node.desc : node.valueText
+            if let elapsed = parseConnectedElapsed(text) { return elapsed }
+        }
+        return nil
+    }
+
+    /// Normalize a connected-time string to elapsed-since-join seconds.
+    ///
+    /// - Paid: "My connected time is HH:MM:SS" -> H*3600 + M*60 + S (elapsed).
+    /// - Free: "Time remaining, MM:SS" (a countdown) -> cap - remaining, clamped
+    ///   at zero, so it also rises within a meeting and resets on a new join.
+    ///
+    /// Pure and unit tested. Returns nil for text with no parseable clock.
+    static func parseConnectedElapsed(_ text: String) -> Int? {
+        guard let clock = firstClock(in: text) else { return nil }
+        let isCountdown = text.localizedCaseInsensitiveContains("remaining")
+        if isCountdown {
+            return max(0, freePlanCapSeconds - clock)
+        }
+        return clock
+    }
+
+    /// The first H:MM:SS or MM:SS clock found in a string, as total seconds, or
+    /// nil. Tolerant of surrounding words and punctuation.
+    private static func firstClock(in text: String) -> Int? {
+        var parts: [Int] = []
+        var current = ""
+        var runs: [[Int]] = []
+        func flush() {
+            if !parts.isEmpty { runs.append(parts); parts = [] }
+        }
+        for ch in text {
+            if ch.isNumber {
+                current.append(ch)
+            } else if ch == ":" {
+                if let n = Int(current) { parts.append(n) } else { flush(); current = ""; continue }
+                current = ""
+            } else {
+                if let n = Int(current), !parts.isEmpty { parts.append(n) }
+                current = ""
+                flush()
+            }
+        }
+        if let n = Int(current), !parts.isEmpty { parts.append(n) }
+        flush()
+        // Prefer the first run that looks like a clock (2 or 3 components).
+        guard let clock = runs.first(where: { $0.count == 2 || $0.count == 3 }) else { return nil }
+        return clock.reduce(0) { $0 * 60 + $1 }
     }
 
     // MARK: - Captions

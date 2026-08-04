@@ -29,5 +29,5 @@
 
 ## 6. Ship
 
-- [ ] 6.1 Sensitive-file check, then commit on the fix branch inside the git-ops container.
-- [ ] 6.2 Archive the change and update STATUS.md.
+- [x] 6.1 Sensitive-file check, then commit on the fix branch inside the git-ops container.
+- [x] 6.2 Archive the change and update STATUS.md.

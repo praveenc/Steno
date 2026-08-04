@@ -5,9 +5,39 @@ history see `CHANGELOG.md`.
 
 ## Active change
 
-None. Working tree clean. The engineering-quality hardening track is complete, and a
-follow-up UI refresh (Notes surface, settings shortcut, menu bar) plus two bug fixes have
-shipped and been archived.
+None. Working tree clean. On the `fix/back-to-back-meeting-split` branch (not yet merged to
+main): the back-to-back meeting split fix has shipped and been archived.
+
+## Recently shipped: back-to-back meeting split fix
+
+`fix: split back-to-back meetings into separate transcripts` (split-back-to-back-meetings,
+archived): two Zoom meetings joined within the grace window (a noon call straight into a 1pm
+call, under ten seconds apart) were captured into one two-hour transcript. The meeting id is
+empty in practice (`readMeetingId` only works when the Meeting Info panel is open), so the
+coordinator's only switch trigger (a different non-empty id) never fired, and the tiny gap sat
+inside the grace window that bridges screen shares and AX dropouts. Fixed by adding two
+id-independent boundary signals to the pure `SessionCoordinator`:
+
+- Connected-time reset: `ZoomMeetingSource` parses "My connected time is HH:MM:SS" (and the
+  free plan's "Time remaining, MM:SS") to elapsed-since-join seconds, monotonic within a
+  meeting and reset toward zero on a new join; a decrease beyond a small tolerance is a switch.
+  This catches the reported untitled/empty-id case.
+- Title change: a non-empty title changing to a different non-empty title is a switch.
+
+Normal advancement, jitter within tolerance, a missing timer, and a title dropping to empty are
+all continuations, so a single meeting never fragments. Also added `ZoomCaptureDiagnostics`
+(mirroring the Slack one): when a meeting is active but no captions are read (the screen-share
+caption-miss case), it dumps the Zoom AX tree to `~/.steno/logs/zoom-capture-diagnostic.txt`,
+throttled and capped. Data only, to base a later screen-share caption fix on the real tree.
+
+Known gaps / follow-ups:
+- The connected-time reset only fires when "Show my connected time" is enabled. Two untitled
+  back-to-back meetings with the timer disabled would still merge; the title-change signal
+  covers titled meetings.
+- Screen-share caption reading is still not fixed; the new diagnostic captures the data needed
+  to fix it exactly. Waiting on a real dump from a live shared meeting.
+- `readTitle` returns "Untitled meeting" more often than it should; hardening it would let the
+  title-change signal carry more load.
 
 ## Recently shipped: UI refresh and two fixes
 

@@ -48,7 +48,7 @@ While a meeting is active and Accessibility permission is granted, Steno SHALL r
 - **THEN** Steno appends nothing to the current session
 
 ### Requirement: Capture session lifecycle
-Steno SHALL begin a capture session when a meeting becomes active and SHALL end it when the meeting ends, the meeting application exits, or the meeting identity changes to a different non-empty identifier. A leave-then-rejoin of the same meeting within a configurable grace window SHALL continue the same session rather than starting a new one.
+Steno SHALL begin a capture session when a meeting becomes active and SHALL end it when the meeting ends, the meeting application exits, or a new meeting is detected. A leave-then-rejoin of the same meeting within a configurable grace window SHALL continue the same session rather than starting a new one. A new meeting SHALL be detected by any of: the meeting identity changing to a different non-empty identifier; the meeting title changing from one non-empty title to a different non-empty title; or the platform's elapsed-since-join timer resetting (decreasing beyond a small tolerance), which occurs when the user joins a different meeting. These additional signals SHALL split two back-to-back meetings into separate transcripts even when the meeting identifier is empty, without splitting a single continuous meeting.
 
 #### Scenario: Meeting ends
 - **WHEN** an active meeting ends or its application exits
@@ -61,6 +61,18 @@ Steno SHALL begin a capture session when a meeting becomes active and SHALL end 
 #### Scenario: A different meeting starts
 - **WHEN** a meeting with a different non-empty identifier becomes active
 - **THEN** Steno ends the previous session and begins a new one
+
+#### Scenario: Back-to-back meetings with empty identifiers split by the connected-time reset
+- **WHEN** one meeting ends and another begins within the grace window, both with an empty identifier, and the elapsed-since-join timer resets from a larger value toward zero
+- **THEN** Steno ends the first session and begins a new one, producing two separate transcripts
+
+#### Scenario: Back-to-back meetings split by a title change
+- **WHEN** the active meeting's non-empty title changes to a different non-empty title
+- **THEN** Steno ends the previous session and begins a new one
+
+#### Scenario: A single meeting is not split by normal timer advancement
+- **WHEN** an active meeting continues and its elapsed-since-join timer increases across polls
+- **THEN** Steno continues the same session and does not split the transcript
 
 ### Requirement: Transcript file output
 Each capture session SHALL be written to a single plain-text file in a dedicated capture directory, named with the platform, the meeting identifier, and the session start timestamp, so a later processing stage can find and consume it. Updates to the transcript file SHALL be atomic: the file path SHALL always resolve to a complete transcript, either the previous full state or the new full state, and SHALL NOT be observable in a partially written state, so an interrupted write never corrupts the transcript.

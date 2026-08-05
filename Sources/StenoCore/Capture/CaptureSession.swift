@@ -49,26 +49,33 @@ struct SessionCoordinator {
     /// also gone, finalizes within about a minute and a half rather than lingering.
     var processRunningGrace: TimeInterval
 
-    /// The smallest decrease in the connected-time elapsed value that counts as
-    /// a new join rather than parse jitter. The value increases about one second
-    /// per real second within a meeting, so any real reset drops it by minutes;
-    /// a few seconds of tolerance absorbs rounding and poll wobble.
-    var connectedResetTolerance: Int
+    /// A new join is inferred only when the connected-time elapsed value resets
+    /// to at most this many seconds (near zero) from a substantial prior value.
+    /// A near-zero floor plus a substantial prior (below) separates a real
+    /// back-to-back meeting from a mid-meeting reconnect dip or early jitter, so
+    /// a single meeting is never split.
+    var connectedResetFloor: Int
+    /// The connected-time elapsed value must have been at least this large before
+    /// a reset counts as a new join, so an early-meeting dip does not split.
+    var connectedResetMinPrior: Int
 
     private(set) var current: CaptureSession?
     private var lastActive: Date?
     /// The last connected-time elapsed value seen for the current session, used
-    /// to detect a reset (a decrease beyond the tolerance) on the next poll.
+    /// to detect a reset (a drop to near zero from a substantial value) on the
+    /// next poll.
     private var lastConnectedElapsed: Int?
 
     init(
         graceWindow: TimeInterval = 60,
         processRunningGrace: TimeInterval = 90,
-        connectedResetTolerance: Int = 5
+        connectedResetFloor: Int = 30,
+        connectedResetMinPrior: Int = 120
     ) {
         self.graceWindow = graceWindow
         self.processRunningGrace = processRunningGrace
-        self.connectedResetTolerance = connectedResetTolerance
+        self.connectedResetFloor = connectedResetFloor
+        self.connectedResetMinPrior = connectedResetMinPrior
     }
 
     /// Clear any in-flight session without changing the configured timeouts.
@@ -120,7 +127,13 @@ struct SessionCoordinator {
 
         let connectedReset: Bool = {
             guard let last = lastConnectedElapsed, let now = obs.connectedElapsed else { return false }
-            return last - now > connectedResetTolerance
+            // A new join resets the elapsed-since-join timer to near zero from a
+            // substantial value. Require both: the new value is near zero AND the
+            // previous value was substantial. This distinguishes a real
+            // back-to-back meeting from a mid-meeting reconnect (which can dip the
+            // counter but not to zero) and from early-meeting jitter (small prior
+            // value), so a single meeting is never split.
+            return now <= connectedResetFloor && last >= connectedResetMinPrior
         }()
 
         if idSwitch || titleSwitch || connectedReset {

@@ -71,6 +71,30 @@ struct ZoomReaderFixtureTests {
         #expect(ZoomMeetingSource.hasMeetingWindow(root))
     }
 
+    @Test("hasMeetingWindow is true for the floating video window during a screen share")
+    func meetingWindowFloating() {
+        // When the meeting video pops out (screen share / minimize), Zoom shows a
+        // "zoom floating video window" and drops the "Zoom Meeting" window, the
+        // caption table, and the connected-time element. Recognizing this window
+        // keeps the session alive instead of timing out and splitting the
+        // transcript mid-meeting.
+        let root = FakeAXNode(children: [
+            FakeAXNode(role: "AXWindow", title: "zoom floating video window"),
+            FakeAXNode(role: "AXWindow", title: "Zoom Workplace")
+        ])
+        #expect(ZoomMeetingSource.hasMeetingWindow(root))
+    }
+
+    @Test("hasMeetingWindow is false for only the Zoom Workplace home window")
+    func noMeetingWindowWorkplaceOnly() {
+        // The Workplace/home window alone is not a meeting; it is present when
+        // Zoom is open but idle, so it must not hold a session open.
+        let root = FakeAXNode(children: [
+            FakeAXNode(role: "AXWindow", title: "Zoom Workplace")
+        ])
+        #expect(!ZoomMeetingSource.hasMeetingWindow(root))
+    }
+
     @Test("hasConnectedTime detects either connected-time marker (screen-share lifeline)")
     func connectedTime() {
         let unmetered = FakeAXNode(children: [

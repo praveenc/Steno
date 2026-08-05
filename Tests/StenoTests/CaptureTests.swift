@@ -381,10 +381,34 @@ struct SessionCoordinatorTests {
     @Test("A tiny connected-time dip within tolerance is not a switch")
     func connectedTimeJitterContinues() {
         // Parse jitter or a one-second rounding wobble must not fragment a
-        // meeting; only a real reset (a large drop) counts.
+        // meeting; only a real reset (to near zero from a substantial value)
+        // counts.
         var coord = SessionCoordinator(graceWindow: 90)
         _ = coord.advance(obs(id: "", connected: 200), now: t0)
         let outcome = coord.advance(obs(id: "", connected: 199), now: t0.addingTimeInterval(2))
+        #expect({ if case .continued = outcome { return true } else { return false } }())
+    }
+
+    @Test("A mid-meeting reconnect dip that does not reach near zero is not a switch")
+    func connectedTimeReconnectDipContinues() {
+        // A Zoom reconnect can drop the connected-time counter, but a drop that
+        // lands well above zero is not a fresh join. Only a reset to near zero
+        // from a substantial prior value splits, so a mid-meeting blip that
+        // lands at, say, 15 minutes does not fragment the transcript.
+        var coord = SessionCoordinator(graceWindow: 90)
+        _ = coord.advance(obs(id: "", connected: 1800), now: t0)         // 30 min in
+        let outcome = coord.advance(obs(id: "", connected: 900), now: t0.addingTimeInterval(3)) // dips to 15 min
+        #expect({ if case .continued = outcome { return true } else { return false } }())
+    }
+
+    @Test("A reset to near zero from a small prior value is not a switch")
+    func connectedTimeSmallPriorNoSwitch() {
+        // Early in a meeting the counter is small; a dip to zero from a small
+        // value is ambiguous and must not split. A real back-to-back reset comes
+        // from a substantial prior value.
+        var coord = SessionCoordinator(graceWindow: 90)
+        _ = coord.advance(obs(id: "", connected: 40), now: t0)
+        let outcome = coord.advance(obs(id: "", connected: 1), now: t0.addingTimeInterval(2))
         #expect({ if case .continued = outcome { return true } else { return false } }())
     }
 

@@ -73,9 +73,19 @@ struct ZoomMeetingSource: MeetingSource {
         return nil
     }
 
+    /// Meeting window titles that prove a live call. "Zoom Meeting" is the
+    /// normal in-meeting window; "zoom floating video window" is the popped-out
+    /// video shown when the meeting is minimized or someone screen shares, when
+    /// Zoom drops the "Zoom Meeting" window, the caption table, and the
+    /// connected-time element. Recognizing the floating window keeps one session
+    /// alive across a share instead of timing out and splitting the transcript.
+    /// "Zoom Workplace" is the home/idle window and is deliberately excluded, so
+    /// an open-but-idle Zoom does not hold a session.
+    static let meetingWindowTitles = ["Zoom Meeting", "zoom floating video window"]
+
     static func hasMeetingWindow(_ zoom: any AXNode) -> Bool {
         for child in zoom.children {
-            if child.title == "Zoom Meeting" { return true }
+            if meetingWindowTitles.contains(child.title) { return true }
             if findElement(child, role: "AXTable", desc: captionTableDesc, maxDepth: 5) != nil { return true }
         }
         return findElement(zoom, role: "AXTable", desc: captionTableDesc, maxDepth: 7) != nil

@@ -1,0 +1,36 @@
+## MODIFIED Requirements
+
+### Requirement: Capture session lifecycle
+Steno SHALL begin a capture session when a meeting becomes active and SHALL end it when the meeting ends, the meeting application exits, or a new meeting is detected. A meeting SHALL be considered active while its meeting window is present, including a popped-out floating video window shown during a screen share or minimize, so that a single meeting is not split when the main meeting window and captions are temporarily out of reach. A leave-then-rejoin of the same meeting within a configurable grace window SHALL continue the same session rather than starting a new one. A new meeting SHALL be detected by any of: the meeting identity changing to a different non-empty identifier; the meeting title changing from one non-empty title to a different non-empty title; or the platform's elapsed-since-join timer resetting, which is inferred only when the timer drops to near zero from a substantial prior value (not on any decrease), so that a mid-meeting reconnect or early-meeting jitter does not split a single meeting. These signals SHALL split two back-to-back meetings into separate transcripts even when the meeting identifier is empty, without splitting a single continuous meeting.
+
+#### Scenario: Meeting ends
+- **WHEN** an active meeting ends or its application exits
+- **THEN** Steno ends the session and finalizes its transcript file
+
+#### Scenario: Brief leave and rejoin
+- **WHEN** the user leaves the meeting and rejoins the same meeting within the grace window
+- **THEN** Steno continues capturing into the same session and the same file
+
+#### Scenario: A meeting stays active while the video is floating during a screen share
+- **WHEN** the meeting video pops out to a floating window during a screen share or minimize, so the main meeting window and captions are out of reach
+- **THEN** Steno keeps the session active and does not split the transcript, resuming caption capture when the full window returns
+
+#### Scenario: A different meeting starts
+- **WHEN** a meeting with a different non-empty identifier becomes active
+- **THEN** Steno ends the previous session and begins a new one
+
+#### Scenario: Back-to-back meetings with empty identifiers split by the connected-time reset
+- **WHEN** one meeting ends and another begins within the grace window, both with an empty identifier, and the elapsed-since-join timer resets to near zero from a substantial prior value
+- **THEN** Steno ends the first session and begins a new one, producing two separate transcripts
+
+#### Scenario: Back-to-back meetings split by a title change
+- **WHEN** the active meeting's non-empty title changes to a different non-empty title
+- **THEN** Steno ends the previous session and begins a new one
+
+#### Scenario: A single meeting is not split by normal timer advancement
+- **WHEN** an active meeting continues and its elapsed-since-join timer increases across polls
+- **THEN** Steno continues the same session and does not split the transcript
+
+#### Scenario: A mid-meeting reconnect does not split the session
+- **WHEN** the elapsed-since-join timer dips during a meeting but does not reach near zero, as with a reconnect
+- **THEN** Steno continues the same session and does not split the transcript

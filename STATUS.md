@@ -6,7 +6,24 @@ history see `CHANGELOG.md`.
 ## Active change
 
 None. Working tree clean. On the `fix/back-to-back-meeting-split` branch (not yet merged to
-main): the back-to-back meeting split fix has shipped and been archived.
+main): the back-to-back split fix and a follow-up that stops it over-splitting have both
+shipped and been archived.
+
+## Recently shipped: meeting-boundary hardening (follow-up)
+
+`fix: stop splitting a single meeting across a screen share or reconnect`
+(harden-meeting-boundary, archived): the back-to-back split fix over-corrected and split single
+meetings mid-session (two ~30-minute meetings each became two transcripts at an ~108s caption
+gap). The Zoom AX diagnostic added by the previous change captured the cause: Zoom was in a
+"zoom floating video window" state (popped-out video during a screen share or minimize) with no
+"Zoom Meeting" window, no caption table, and no connected-time element, so all three
+meeting-active signals were false and the session timed out on the 90s process-running grace.
+Fixed by recognizing the floating video window as a meeting-active signal in `hasMeetingWindow`
+(excluding the "Zoom Workplace" home window), keeping one session alive across a share. Also
+hardened the connected-time reset to fire only on a near-zero landing (<=30s) from a
+substantial prior value (>=120s), so a mid-meeting reconnect dip cannot false-split. This also
+closes the earlier screen-share split for setups where the connected-time element disappears
+once the video floats.
 
 ## Recently shipped: back-to-back meeting split fix
 

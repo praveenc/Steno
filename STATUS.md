@@ -6,10 +6,29 @@ history see `CHANGELOG.md`.
 ## Active change
 
 None. Working tree clean. On the `fix/back-to-back-meeting-split` branch (not yet merged to
-main): the back-to-back split fix and a follow-up that stops it over-splitting have both
-shipped and been archived.
+main): the back-to-back split fix and two follow-ups (over-split guard, then a reset-signal
+correction) have all shipped and been archived.
 
-## Recently shipped: meeting-boundary hardening (follow-up)
+## Recently shipped: connected-reset large-drop correction (follow-up 2)
+
+`fix: split back-to-back meetings on a large timer drop, not a near-zero landing`
+(fix-connected-reset-latent-join, archived): two back-to-back Zoom meetings (a 1:1, then a
+group) merged into one transcript even though the connected-time reset exists to split exactly
+this case. Both were untitled with empty ids, so the reset was the only available signal. The
+previous follow-up (harden-meeting-boundary) had tightened the reset to require the new
+meeting's first readable connected value be near zero (<=30s); in practice that value is tens of
+seconds to a couple of minutes (join latency, timer render delay, poll interval, screen share
+hiding the timer), so the near-zero ceiling silently blocked the split. Replaced the ceiling
+with a large-drop rule: infer a new join when the elapsed-since-join timer drops by >=60s from a
+substantial prior value (>=120s), regardless of the exact new value. The timer only decreases on
+a genuine reset (climbs otherwise, returns nil not a low value when unreadable), so a large drop
+is the distinguishing invariant. The non-physical reconnect-dip test was replaced with a
+reconnect-keeps-counting test. Also repaired the affected user transcript: split
+`Zoom_unknown_2026-08-07_07-30-21.txt` into the Jeffrey 1:1 (07:30) and Field PTAM (08:31) at
+the true boundary (Jeffrey ends 08:29:40, Adrian starts 08:31:30); byte-perfect concat matches
+the original SHA-256; backup at `~/.steno/merge-recovery-backup-2026-08-07/`.
+
+## Recently shipped: meeting-boundary hardening (follow-up 1)
 
 `fix: stop splitting a single meeting across a screen share or reconnect`
 (harden-meeting-boundary, archived): the back-to-back split fix over-corrected and split single

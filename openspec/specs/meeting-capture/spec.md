@@ -48,7 +48,7 @@ While a meeting is active and Accessibility permission is granted, Steno SHALL r
 - **THEN** Steno appends nothing to the current session
 
 ### Requirement: Capture session lifecycle
-Steno SHALL begin a capture session when a meeting becomes active and SHALL end it when the meeting ends, the meeting application exits, or a new meeting is detected. A meeting SHALL be considered active while its meeting window is present, including a popped-out floating video window shown during a screen share or minimize, so that a single meeting is not split when the main meeting window and captions are temporarily out of reach. A leave-then-rejoin of the same meeting within a configurable grace window SHALL continue the same session rather than starting a new one. A new meeting SHALL be detected by any of: the meeting identity changing to a different non-empty identifier; the meeting title changing from one non-empty title to a different non-empty title; or the platform's elapsed-since-join timer resetting, which is inferred only when the timer drops to near zero from a substantial prior value (not on any decrease), so that a mid-meeting reconnect or early-meeting jitter does not split a single meeting. These signals SHALL split two back-to-back meetings into separate transcripts even when the meeting identifier is empty, without splitting a single continuous meeting.
+Steno SHALL begin a capture session when a meeting becomes active and SHALL end it when the meeting ends, the meeting application exits, or a new meeting is detected. A meeting SHALL be considered active while its meeting window is present, including a popped-out floating video window shown during a screen share or minimize, so that a single meeting is not split when the main meeting window and captions are temporarily out of reach. A leave-then-rejoin of the same meeting within a configurable grace window SHALL continue the same session rather than starting a new one. A new meeting SHALL be detected by any of: the meeting identity changing to a different non-empty identifier; the meeting title changing from one non-empty title to a different non-empty title; or the platform's elapsed-since-join timer resetting, which is inferred when the timer drops by a large amount from a substantial prior value (not on any small decrease, and regardless of the exact new value, since a new meeting's first readable timer value is often tens of seconds to a couple of minutes rather than near zero), so that parse jitter or an early-meeting dip does not split a single meeting while a genuine new join still does. These signals SHALL split two back-to-back meetings into separate transcripts even when the meeting identifier is empty, without splitting a single continuous meeting.
 
 #### Scenario: Meeting ends
 - **WHEN** an active meeting ends or its application exits
@@ -67,8 +67,12 @@ Steno SHALL begin a capture session when a meeting becomes active and SHALL end 
 - **THEN** Steno ends the previous session and begins a new one
 
 #### Scenario: Back-to-back meetings with empty identifiers split by the connected-time reset
-- **WHEN** one meeting ends and another begins within the grace window, both with an empty identifier, and the elapsed-since-join timer resets to near zero from a substantial prior value
+- **WHEN** one meeting ends and another begins within the grace window, both with an empty identifier, and the elapsed-since-join timer drops by a large amount from a substantial prior value on the new join
 - **THEN** Steno ends the first session and begins a new one, producing two separate transcripts
+
+#### Scenario: A back-to-back join whose first readable timer value is not near zero still splits
+- **WHEN** the new meeting's first readable elapsed-since-join value is tens of seconds to a couple of minutes (because of join latency, timer render delay, or a screen share hiding the timer), following a substantial prior value
+- **THEN** Steno detects the large drop and splits the transcript
 
 #### Scenario: Back-to-back meetings split by a title change
 - **WHEN** the active meeting's non-empty title changes to a different non-empty title
@@ -79,7 +83,7 @@ Steno SHALL begin a capture session when a meeting becomes active and SHALL end 
 - **THEN** Steno continues the same session and does not split the transcript
 
 #### Scenario: A mid-meeting reconnect does not split the session
-- **WHEN** the elapsed-since-join timer dips during a meeting but does not reach near zero, as with a reconnect
+- **WHEN** the meeting reconnects mid-session and the elapsed-since-join timer keeps counting from the original join rather than dropping
 - **THEN** Steno continues the same session and does not split the transcript
 
 ### Requirement: Transcript file output

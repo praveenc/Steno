@@ -380,25 +380,45 @@ struct SessionCoordinatorTests {
 
     @Test("A tiny connected-time dip within tolerance is not a switch")
     func connectedTimeJitterContinues() {
-        // Parse jitter or a one-second rounding wobble must not fragment a
-        // meeting; only a real reset (to near zero from a substantial value)
-        // counts.
+        // Parse jitter or a one-second rounding wobble is far below the
+        // large-drop threshold and must not fragment a meeting; only a real
+        // reset (a large drop from a substantial value) counts.
         var coord = SessionCoordinator(graceWindow: 90)
         _ = coord.advance(obs(id: "", connected: 200), now: t0)
         let outcome = coord.advance(obs(id: "", connected: 199), now: t0.addingTimeInterval(2))
         #expect({ if case .continued = outcome { return true } else { return false } }())
     }
 
-    @Test("A mid-meeting reconnect dip that does not reach near zero is not a switch")
-    func connectedTimeReconnectDipContinues() {
-        // A Zoom reconnect can drop the connected-time counter, but a drop that
-        // lands well above zero is not a fresh join. Only a reset to near zero
-        // from a substantial prior value splits, so a mid-meeting blip that
-        // lands at, say, 15 minutes does not fragment the transcript.
+    @Test("A mid-meeting Zoom reconnect keeps counting and does not switch")
+    func connectedTimeReconnectContinues() {
+        // A Zoom reconnect keeps the elapsed-since-join timer running from the
+        // original join, so it never dips: it only advances. The timer drops
+        // only on a genuine reset (a new join), so a reconnect is just normal
+        // advancement and must not split.
         var coord = SessionCoordinator(graceWindow: 90)
-        _ = coord.advance(obs(id: "", connected: 1800), now: t0)         // 30 min in
-        let outcome = coord.advance(obs(id: "", connected: 900), now: t0.addingTimeInterval(3)) // dips to 15 min
+        _ = coord.advance(obs(id: "", connected: 1800), now: t0)          // 30 min in
+        let outcome = coord.advance(obs(id: "", connected: 1830), now: t0.addingTimeInterval(30)) // still climbing
         #expect({ if case .continued = outcome { return true } else { return false } }())
+    }
+
+    @Test("A back-to-back join first seen after 90s of elapsed still switches")
+    func connectedTimeLatentJoinSwitches() {
+        // The reported merge: two back-to-back meetings both untitled with empty
+        // ids, the first ran ~58 minutes with the connected timer readable
+        // throughout a screen share. The new meeting's FIRST readable connected
+        // value is not near zero (join animation, timer render delay, and the
+        // ~1.5s poll all push it up), so a strict near-zero ceiling wrongly
+        // merged the two. A large drop from a substantial prior value is the
+        // reset signal, regardless of the exact new value.
+        var coord = SessionCoordinator(graceWindow: 90)
+        _ = coord.advance(obs(id: "", title: "Untitled meeting", connected: 3480), now: t0) // 58 min in
+        let outcome = coord.advance(obs(id: "", title: "Untitled meeting", connected: 90), now: t0.addingTimeInterval(6))
+        guard case let .switched(ended, started) = outcome else {
+            Issue.record("expected .switched on a large connected-time drop, got \(outcome)")
+            return
+        }
+        #expect(ended.startedAt == t0)
+        #expect(started.startedAt == t0.addingTimeInterval(6))
     }
 
     @Test("A reset to near zero from a small prior value is not a switch")

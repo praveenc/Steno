@@ -70,4 +70,3 @@ The verification set SHALL cover populated, empty, filtered, active, success, fa
 #### Scenario: Final visual review
 - **WHEN** implementation and automated tests are complete
 - **THEN** the installed app is reviewed against the visual verification set with no unexplained clipping, overlap, missing state, inaccessible action, or appearance-specific contrast problem
-

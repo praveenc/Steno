@@ -199,11 +199,23 @@ Loading summarization settings SHALL repair an older on-disk configuration that 
 - **THEN** loading it leaves the provider family and endpoint unchanged
 
 ### Requirement: Local kiro-cli summarization provider
-Steno SHALL provide a summarization provider that runs the local kiro-cli command-line tool in non-interactive mode with the shared summarization prompt, strips terminal control sequences from its output, extracts the JSON object, and decodes it into the meeting summary model. The provider SHALL resolve the kiro-cli binary from PATH and fall back to the standard toolbox location, SHALL report a not-configured error when the binary is absent, and SHALL report a no-access error that mentions kiro-cli login when kiro-cli exits nonzero. No token or credential SHALL be included in any error message.
+Steno SHALL provide a summarization provider that runs the local kiro-cli command-line tool in non-interactive mode with the shared summarization prompt, strips terminal control sequences from its output, extracts the JSON object, and decodes it into the meeting summary model.
+The provider SHALL resolve the kiro-cli binary from PATH and fall back to the standard toolbox location, SHALL report a not-configured error when the binary is absent, and SHALL report a no-access error that mentions kiro-cli login when kiro-cli exits nonzero.
+Kiro CLI summary generation SHALL use a bounded 20-minute timeout, independently of the shorter shared timeout used by credential helpers, so observed valid long-running summaries can complete without allowing a hung process to run indefinitely.
+A timeout error SHALL identify the elapsed timeout and suggest retrying, and SHALL NOT imply that the user must log in.
+No token or credential SHALL be included in any error message.
 
 #### Scenario: Runs kiro-cli and decodes the summary
 - **WHEN** the kiro-cli binary is present and returns model text containing the summary JSON
 - **THEN** the provider returns the decoded meeting summary
+
+#### Scenario: Long-running kiro-cli summary completes within its provider deadline
+- **WHEN** a valid Kiro CLI summarization takes longer than the shared three-minute helper timeout but less than 20 minutes
+- **THEN** Steno allows it to complete instead of terminating it at three minutes
+
+#### Scenario: Kiro CLI summary reaches its provider deadline
+- **WHEN** Kiro CLI does not exit within 20 minutes
+- **THEN** Steno terminates it and reports that summarization timed out and can be retried, without suggesting login
 
 #### Scenario: Missing binary reports not configured
 - **WHEN** no kiro-cli binary can be found on PATH or at the toolbox location

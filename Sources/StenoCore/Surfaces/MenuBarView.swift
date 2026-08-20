@@ -49,37 +49,43 @@ public struct MenuBarView: View {
     private var header: some View {
         HStack(spacing: 10) {
             BrandMark()
-                .frame(width: 28, height: 28)
+                .frame(width: 30, height: 30)
             statusText
             Spacer(minLength: 0)
         }
+        .frame(minHeight: 34)
     }
 
     @ViewBuilder
     private var statusText: some View {
         switch state {
         case .recording(let title, let startedAt):
-            VStack(alignment: .leading, spacing: 1) {
-                Text(title)
-                    .font(.callout.weight(.semibold))
-                    .lineLimit(1)
-                TimelineView(.periodic(from: startedAt, by: 1)) { context in
-                    Text("Recording \u{2022} \(CaptureTiming.elapsed(from: startedAt, to: context.date))")
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(.secondary)
+            HStack(spacing: 8) {
+                Image(systemName: state.systemImage)
+                    .foregroundStyle(state.dotColor)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(title)
+                        .font(.callout.weight(.semibold))
+                        .lineLimit(1)
+                    TimelineView(.periodic(from: startedAt, by: 1)) { context in
+                        Text("Recording \u{2022} \(CaptureTiming.elapsed(from: startedAt, to: context.date))")
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                    }
                 }
             }
         default:
-            VStack(alignment: .leading, spacing: 1) {
-                HStack(spacing: 6) {
-                    PulsingDot(color: state.dotColor, pulsing: state.pulses)
+            HStack(spacing: 8) {
+                Image(systemName: state.systemImage)
+                    .foregroundStyle(state.dotColor)
+                VStack(alignment: .leading, spacing: 1) {
                     Text(state.label)
                         .font(.callout.weight(.semibold))
+                    Text(state.caption)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                Text(state.caption)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
             }
         }
     }
@@ -136,6 +142,8 @@ private struct MenuBarButton: View {
     let systemImage: String
     let action: () -> Void
     @State private var hovering = false
+    @FocusState private var focused: Bool
+    @Environment(\.isEnabled) private var isEnabled
 
     init(_ title: String, systemImage: String, action: @escaping () -> Void) {
         self.title = title
@@ -147,20 +155,23 @@ private struct MenuBarButton: View {
         Button(action: action) {
             HStack(spacing: 8) {
                 Image(systemName: systemImage)
+                    .font(.system(size: 13, weight: .medium))
                     .frame(width: 18)
                     .foregroundStyle(.secondary)
                 Text(title)
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 8)
-            .padding(.vertical, 5)
+            .padding(.vertical, 6)
             .contentShape(Rectangle())
             .background(
                 RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .fill(hovering ? Color.accentColor.opacity(0.15) : .clear)
+                    .fill(hovering || focused ? Color.accentColor.opacity(0.14) : .clear)
             )
         }
         .buttonStyle(.plain)
+        .focused($focused)
+        .opacity(isEnabled ? 1 : 0.45)
         .onHover { hovering = $0 }
     }
 }

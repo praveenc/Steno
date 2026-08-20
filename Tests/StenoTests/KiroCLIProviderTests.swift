@@ -59,6 +59,23 @@ struct KiroCLIProviderTests {
         #expect(box.arguments.last?.contains("MARKER-TRANSCRIPT-XYZ") == true)
     }
 
+    @Test("Kiro summaries use a longer bounded timeout than credential helpers")
+    func summaryTimeoutIsProviderSpecific() {
+        #expect(SubprocessRunner.defaultTimeout == 180)
+        #expect(KiroCLIProvider.summarizationTimeout == 20 * 60)
+    }
+
+    @Test("Kiro timeout guidance suggests retrying, not logging in")
+    func timeoutGuidanceIsAccurate() {
+        guard case .noAccess(let message) = KiroCLIProvider.timeoutError(seconds: 20 * 60) else {
+            Issue.record("expected noAccess")
+            return
+        }
+        #expect(message.contains("20 minutes"))
+        #expect(message.contains("Retry"))
+        #expect(!message.localizedCaseInsensitiveContains("login"))
+    }
+
     @Test("a blank model falls back to the default alias")
     func blankModelFallsBack() async throws {
         let box = ArgsBox()

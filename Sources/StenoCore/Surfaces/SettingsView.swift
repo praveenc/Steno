@@ -1,6 +1,38 @@
 import SwiftUI
 import AppKit
 
+enum SettingsCategory: String, CaseIterable, Identifiable {
+    case general
+    case provider
+    case advanced
+
+    var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .general: "General"
+        case .provider: "AI Provider"
+        case .advanced: "Advanced"
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .general: "gearshape"
+        case .provider: "sparkles"
+        case .advanced: "wrench.and.screwdriver"
+        }
+    }
+
+    var description: String {
+        switch self {
+        case .general: "Choose how Steno captures meetings and stores your notes."
+        case .provider: "Configure the provider and model used to create meeting summaries."
+        case .advanced: "Inspect logs or run the guided setup again."
+        }
+    }
+}
+
 /// Settings surface. Configures capture and summarization: the summarization
 /// mode, the provider, and the provider key (stored in the Keychain), plus a
 /// read-only view of the active provider, and a control to reopen the guided
@@ -15,20 +47,65 @@ struct SettingsView: View {
     @State private var modelDraft: String = ""
     @State private var modelOptions: [ModelOption] = []
     @State private var modelIsCustom = false
+    @Binding private var category: SettingsCategory
+
+    init(
+        summarization: SummarizationSettingsModel,
+        capture: CaptureSettingsModel,
+        category: Binding<SettingsCategory>,
+        onRunSetupAgain: @escaping () -> Void
+    ) {
+        self.summarization = summarization
+        self.capture = capture
+        _category = category
+        self.onRunSetupAgain = onRunSetupAgain
+    }
 
     var body: some View {
-        TabView {
-            generalForm
-                .tabItem { Label("General", systemImage: "gearshape") }
-            providerForm
-                .tabItem { Label("AI Provider", systemImage: "sparkles") }
-            advancedForm
-                .tabItem { Label("Advanced", systemImage: "wrench.and.screwdriver") }
+        settingsPage(
+            title: category.title,
+            description: category.description
+        ) {
+            categoryContent
         }
         .navigationTitle(Surface.settings.title)
         .onAppear { seedProviderDrafts() }
         .onChange(of: summarization.selectedProvider) { seedProviderDrafts() }
         .task(id: summarization.selectedProvider) { await loadModelOptions() }
+    }
+
+    @ViewBuilder
+    private var categoryContent: some View {
+        switch category {
+        case .general: generalForm
+        case .provider: providerForm
+        case .advanced: advancedForm
+        }
+    }
+
+    private func settingsPage<Content: View>(
+        title: String,
+        description: String,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title)
+                    .font(.title2.weight(.semibold))
+                Text(description)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 24)
+            .padding(.top, 20)
+            .padding(.bottom, 14)
+
+            Divider()
+
+            content()
+                .frame(maxWidth: 680, maxHeight: .infinity)
+                .frame(maxWidth: .infinity)
+        }
     }
 
     @ViewBuilder private var generalForm: some View {
@@ -66,7 +143,9 @@ struct SettingsView: View {
                 LabeledContent("Notes go to", value: summarization.notesDestinationDescription)
                 HStack {
                     Button("Choose Vault...") { chooseVault() }
+                        .buttonStyle(.bordered)
                     Button("Use Steno's folder") { summarization.setNotesVault(nil) }
+                        .buttonStyle(.borderless)
                         .disabled(summarization.notesVaultPath == nil)
                 }
                 Text("Keep notes in Steno's folder, or point Steno at an Obsidian vault. Inside a vault, notes go in a Steno subfolder as YYYY-MM-DD Title.md with frontmatter.")
@@ -75,7 +154,9 @@ struct SettingsView: View {
                 LabeledContent("Open notes with", value: summarization.notesEditorDescription)
                 HStack {
                     Button("Choose App...") { chooseEditor() }
+                        .buttonStyle(.bordered)
                     Button("Use system default") { summarization.setNotesEditorApp(nil) }
+                        .buttonStyle(.borderless)
                         .disabled(summarization.notesEditorAppPath == nil)
                 }
                 Text("Choose the app that opens when you click Summary, or use the system default handler for the note file type.")
@@ -101,6 +182,7 @@ struct SettingsView: View {
             Section("Provider configuration") {
                 if summarization.selectedProvider == .bedrockRuntimeSigV4 {
                     TextField("AWS profile", text: $profileDraft)
+                        .font(.system(.body, design: .monospaced))
                         .onSubmit { commitProfile() }
                     Text("The AWS profile used to sign Bedrock requests. Leave blank to use your default or environment AWS profile. Press Return to apply.")
                         .font(.footnote)
@@ -114,6 +196,7 @@ struct SettingsView: View {
                 }
                 if showsCustomModelField {
                     TextField("Model id", text: $modelDraft)
+                        .font(.system(.body, design: .monospaced))
                         .onSubmit { commitModel() }
                     Text("A model identifier or alias that is not in the list. Press Return to apply. A blank value keeps the current model.")
                         .font(.footnote)
@@ -128,7 +211,7 @@ struct SettingsView: View {
             Section("Provider Key") {
                 keySourceRow
                 if summarization.selectedProvider == .kiroCLI {
-                    Text("Kiro CLI signs in on its own. No key is needed here. If summaries fail, run kiro-cli login in a terminal.")
+                    Text("Kiro CLI uses its existing login. No key is needed here.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 } else {
@@ -138,8 +221,9 @@ struct SettingsView: View {
                             summarization.saveKey(keyInput)
                             keyInput = ""
                         }
+                        .buttonStyle(.borderedProminent)
                         .disabled(trimmedKeyInput.isEmpty)
-                        Button("Remove Key") { summarization.removeKey() }
+                        Button("Remove Key", role: .destructive) { summarization.removeKey() }
                             .disabled(summarization.keySource != .keychain)
                     }
                     Text("The key is stored in your macOS Keychain, never in a settings file.")
@@ -152,9 +236,18 @@ struct SettingsView: View {
                 LabeledContent("Provider", value: summarization.providerDisplayName)
                 LabeledContent("Family", value: summarization.settings.providerFamily.displayName)
                 if summarization.selectedProvider == .kiroCLI {
-                    LabeledContent("Endpoint", value: "Local kiro-cli tool")
+                    LabeledContent("Endpoint") {
+                        Text("Local kiro-cli tool")
+                            .font(.system(.body, design: .monospaced))
+                    }
                 } else {
-                    LabeledContent("Endpoint", value: summarization.settings.endpointBaseURL.absoluteString)
+                    LabeledContent("Endpoint") {
+                        Text(summarization.settings.endpointBaseURL.absoluteString)
+                            .font(.system(.body, design: .monospaced))
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                            .help(summarization.settings.endpointBaseURL.absoluteString)
+                    }
                 }
                 LabeledContent("Reasoning", value: summarization.settings.reasoningEffort.displayName)
             }

@@ -15,6 +15,7 @@ import SwiftUI
 /// the window (with Notes selected) still opens behind it.
 public struct RootView: View {
     @State private var model: AppModel
+    @State private var settingsCategory: SettingsCategory = .general
 
     /// The app entry point injects its own long-lived model so the Scene-level
     /// Settings command and the shell share one instance. Previews and tests can
@@ -25,13 +26,61 @@ public struct RootView: View {
 
     public var body: some View {
         NavigationSplitView {
-            List(selection: $model.surface) {
-                ForEach(Surface.allCases) { surface in
-                    Label(surface.title, systemImage: surface.systemImage)
-                        .tag(surface)
+            VStack(spacing: 0) {
+                HStack(spacing: 10) {
+                    BrandMark()
+                        .frame(width: 28, height: 28)
+                    Text("Steno")
+                        .font(.headline)
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 12)
+
+                Divider()
+
+                if model.surface == .settings {
+                    Button {
+                        model.surface = .notes
+                    } label: {
+                        Label("Back to Notes", systemImage: "chevron.left")
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                    .help("Back to Notes")
+
+                    Divider()
+
+                    Text("Settings")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .textCase(.uppercase)
+                        .padding(.horizontal, 14)
+                        .padding(.top, 12)
+                        .padding(.bottom, 4)
+
+                    List(SettingsCategory.allCases, selection: $settingsCategory) { category in
+                        Label(category.title, systemImage: category.systemImage)
+                            .fontWeight(settingsCategory == category ? .semibold : .regular)
+                            .tag(category)
+                    }
+                    .listStyle(.sidebar)
+                    .accessibilityLabel("Settings categories")
+                } else {
+                    List(selection: $model.surface) {
+                        ForEach(Surface.allCases) { surface in
+                            Label(surface.title, systemImage: surface.systemImage)
+                                .fontWeight(model.surface == surface ? .semibold : .regular)
+                                .tag(surface)
+                        }
+                    }
+                    .listStyle(.sidebar)
                 }
             }
-            .navigationTitle("Steno")
+            .navigationSplitViewColumnWidth(min: 180, ideal: 200, max: 230)
         } detail: {
             detail(for: model.surface)
         }
@@ -81,6 +130,7 @@ public struct RootView: View {
             SettingsView(
                 summarization: model.summarization,
                 capture: model.capture,
+                category: $settingsCategory,
                 onRunSetupAgain: { model.runSetupAgain() }
             )
         }

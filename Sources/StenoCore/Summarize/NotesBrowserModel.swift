@@ -30,6 +30,8 @@ struct NoteEntry: Identifiable, Equatable, Sendable {
     }
 
     var id: URL { transcriptURL }
+    var summaryStatusLabel: String { hasSummary ? "Summary ready" : "No summary yet" }
+    var primaryActionLabel: String { hasSummary ? "Open Summary" : "Summarize" }
 }
 
 /// One weekly group of meetings in the Notes browser. `title` is a relative

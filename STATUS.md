@@ -5,9 +5,16 @@ history see `CHANGELOG.md`.
 
 ## Active change
 
-None. Working tree clean. On the `fix/back-to-back-meeting-split` branch (not yet merged to
-main): the back-to-back split fix and two follow-ups (over-split guard, then a reset-signal
-correction) have all shipped and been archived.
+None.
+The native UI polish and Kiro CLI timeout correction are implemented, validated, installed, and archived.
+
+## Recently shipped: native UI polish and Kiro timeout correction
+
+`feat: polish the native app interface` (`polish-app-ui`, archived) refines the app shell, Notes hierarchy and actions, capture and summarization status, Settings navigation and composition, onboarding, and menu bar presentation using native SwiftUI controls, system typography, SF Symbols, semantic colors, and the existing Steno purple identity.
+Settings now replaces the normal app sidebar with a focused Back to Notes and category rail rather than introducing a nested third column.
+The installed-app review also exposed a Kiro CLI regression: the shared 180-second subprocess deadline was aborting valid large-transcript summaries and incorrectly suggesting login.
+Kiro summary generation now has a bounded 20-minute deadline while short-lived credential helpers retain the three-minute default, and timeout guidance now suggests retrying rather than logging in.
+The exact 175 KB transcript that repeatedly failed at 180 seconds completed through the signed installed app in 263 seconds and wrote its note.
 
 ## Recently shipped: connected-reset large-drop correction (follow-up 2)
 

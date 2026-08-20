@@ -136,6 +136,29 @@ struct NotesBrowserModelTests {
         #expect(model.noteURL(for: entry) == nil)
     }
 
+    @Test("Meeting summary state supplies non-color status and primary action labels")
+    func meetingPresentationLabels() {
+        let base = NoteEntry(
+            transcriptURL: URL(fileURLWithPath: "/tmp/meeting.txt"),
+            title: "Meeting",
+            platform: "Zoom",
+            date: Date(timeIntervalSince1970: 0),
+            hasSummary: false
+        )
+        #expect(base.summaryStatusLabel == "No summary yet")
+        #expect(base.primaryActionLabel == "Summarize")
+
+        let summarized = NoteEntry(
+            transcriptURL: base.transcriptURL,
+            title: base.title,
+            platform: base.platform,
+            date: base.date,
+            hasSummary: true
+        )
+        #expect(summarized.summaryStatusLabel == "Summary ready")
+        #expect(summarized.primaryActionLabel == "Open Summary")
+    }
+
     @Test("a missing transcripts directory yields an empty list")
     func missingDirectoryEmpty() {
         let model = NotesBrowserModel(

@@ -9,6 +9,16 @@ struct AppShellTests {
         #expect(Surface.allCases == [.notes, .settings])
     }
 
+    @Test("Settings categories have stable order, labels, and symbols")
+    func settingsCategories() {
+        #expect(SettingsCategory.allCases == [.general, .provider, .advanced])
+        for category in SettingsCategory.allCases {
+            #expect(!category.title.isEmpty)
+            #expect(!category.systemImage.isEmpty)
+            #expect(!category.description.isEmpty)
+        }
+    }
+
     @Test("Every surface exposes a non-empty title")
     func titlesNonEmpty() {
         for surface in Surface.allCases {
@@ -61,6 +71,22 @@ struct CapturePillTests {
         #expect(
             CapturePillState.derive(phase: .capturing, isPolling: true, session: nil) == .watching
         )
+    }
+
+    @Test("Each state supplies a non-empty label, help text, and symbol")
+    func accessibleStatePresentation() {
+        let start = Date(timeIntervalSince1970: 0)
+        let states: [CapturePillState] = [
+            .needsPermission,
+            .notWatching,
+            .watching,
+            .recording(title: "Weekly sync", startedAt: start)
+        ]
+        for state in states {
+            #expect(!state.label.isEmpty)
+            #expect(!state.helpText.isEmpty)
+            #expect(!state.systemImage.isEmpty)
+        }
     }
 
     @Test("Each state maps to a non-empty menu bar symbol, distinct across states")

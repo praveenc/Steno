@@ -32,25 +32,19 @@ struct NotesView: View {
         .safeAreaInset(edge: .top, spacing: 0) {
             VStack(spacing: 0) {
                 NotesStatusHeader(model: app)
+                if model.coordinator.status != .idle {
+                    Divider()
+                    SummarizationStatusView(status: model.coordinator.status) { url in
+                        openSummary(url)
+                    }
+                    .padding(.horizontal, 16)
+                    .frame(maxWidth: .infinity, minHeight: 38, alignment: .leading)
+                    .background(.bar)
+                }
                 Divider()
             }
         }
-        .safeAreaInset(edge: .bottom) { statusBar }
         .onAppear { model.refresh() }
-    }
-
-    /// A single status banner for the active or most recent summarization. Because
-    /// summarization is single-flight, one line accurately reflects the whole tab.
-    @ViewBuilder
-    private var statusBar: some View {
-        if model.coordinator.status != .idle {
-            SummarizationStatusView(status: model.coordinator.status) { url in
-                openSummary(url)
-            }
-            .padding(12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(.bar)
-        }
     }
 
     private func openSummary(_ url: URL) {
@@ -63,10 +57,9 @@ struct NotesView: View {
     }
 
     private var emptyState: some View {
-        VStack(spacing: 16) {
+        VStack(spacing: 14) {
             BrandMark()
-                .frame(width: 72, height: 72)
-                .shadow(color: .black.opacity(0.15), radius: 8, y: 4)
+                .frame(width: 64, height: 64)
             Text("No meetings yet")
                 .font(.title2.weight(.semibold))
             Text("""
@@ -99,6 +92,7 @@ struct NotesView: View {
                         Section {
                             ForEach(section.entries) { entry in
                                 NoteRowView(entry: entry, model: model, settings: settings)
+                                    .listRowSeparator(.hidden)
                             }
                         } header: {
                             sectionHeader(section)
@@ -120,7 +114,7 @@ struct NotesView: View {
             ContentUnavailableView.search(text: searchText)
         } else {
             ContentUnavailableView {
-                Label("No meetings in \(window.label)", systemImage: "calendar")
+                Label("No meetings in \(window.label)", systemImage: "calendar.badge.exclamationmark")
             } description: {
                 Text("No meetings fall in \(window.label). Choose All to see every meeting.")
             }
@@ -144,7 +138,7 @@ struct NotesView: View {
             .labelsHidden()
         }
         .padding(.horizontal, 16)
-        .padding(.vertical, 8)
+        .padding(.vertical, 7)
         .background(.bar)
     }
 
@@ -157,17 +151,20 @@ struct NotesView: View {
     /// A week header: the relative label or date range on the left, the week
     /// number (and, for recent weeks, the range) as secondary text on the right.
     private func sectionHeader(_ section: NoteSection) -> some View {
-        HStack(alignment: .firstTextBaseline) {
-            Text(section.title)
-                .font(.headline)
-            Text(meetingCount(section.entries.count))
-                .font(.caption)
-                .foregroundStyle(.secondary)
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(section.title)
+                    .font(.headline)
+                Text(section.subtitle)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
             Spacer(minLength: 8)
-            Text(section.subtitle)
-                .font(.caption)
+            Text(meetingCount(section.entries.count))
+                .font(.caption.weight(.medium))
                 .foregroundStyle(.secondary)
         }
+        .padding(.top, 6)
     }
 
     /// A short "N meetings" label for a section's meeting count.
@@ -188,23 +185,35 @@ private struct NoteRowView: View {
     }
 
     var body: some View {
-        HStack(spacing: 10) {
-            statusDot
-            Text(entry.title)
-                .font(.body.weight(.medium))
-                .lineLimit(1)
-                .truncationMode(.tail)
+        HStack(alignment: .center, spacing: 12) {
+            summaryState
+            VStack(alignment: .leading, spacing: 4) {
+                Text(entry.title)
+                    .font(.body.weight(.medium))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .layoutPriority(1)
+                metadata
+            }
             Spacer(minLength: 12)
-            metadata
             actions
         }
-        .padding(.vertical, 6)
+        .padding(.vertical, 8)
         .padding(.horizontal, 6)
         .background(
             RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(hovering ? Color.primary.opacity(0.04) : .clear)
+                .fill(hovering ? Color.primary.opacity(0.045) : .clear)
         )
+        .contentShape(Rectangle())
         .onHover { hovering = $0 }
+        .contextMenu { secondaryActionMenu }
+        .accessibilityAction(named: entry.primaryActionLabel) {
+            performPrimaryAction()
+        }
+        .accessibilityAction(named: "Reveal Transcript") { reveal(entry.transcriptURL) }
+        .accessibilityAction(named: "Re-summarize") {
+            if entry.hasSummary { Task { await model.summarize(entry) } }
+        }
     }
 
     /// A compact date and time without the year (the section header already
@@ -215,67 +224,103 @@ private struct NoteRowView: View {
         )
     }
 
-    /// A small leading dot: accent when the meeting has a summary, gray when not.
-    private var statusDot: some View {
-        Circle()
-            .fill(entry.hasSummary ? Color.accentColor : Color.secondary.opacity(0.35))
-            .frame(width: 7, height: 7)
-            .help(entry.hasSummary ? "Summary ready" : "No summary yet")
+    /// Summary state uses a symbol and a label, so it never depends on color.
+    private var summaryState: some View {
+        Image(systemName: entry.hasSummary ? "doc.text.fill" : "doc.text")
+            .font(.system(size: 14, weight: .medium))
+            .foregroundStyle(entry.hasSummary ? Color.accentColor : Color.secondary)
+            .frame(width: 20)
+            .help(entry.summaryStatusLabel)
+            .accessibilityLabel(entry.summaryStatusLabel)
     }
 
-    /// Right-aligned metadata that never truncates: a platform tag, the date, and
-    /// a duration pill when known. The title truncates instead, so the client,
-    /// date, and length always stay visible.
+    /// Metadata stays on one quiet line beneath the title.
     private var metadata: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 6) {
             Text(entry.platform)
                 .font(.caption.weight(.medium))
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 7)
-                .padding(.vertical, 2)
-                .background(.quaternary.opacity(0.5), in: Capsule())
+            Text("\u{2022}")
             Text(dateText)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
             if let duration = entry.duration,
                let label = NotesBrowserModel.durationLabel(duration) {
+                Text("\u{2022}")
                 Text(label)
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
-                    .background(.quaternary.opacity(0.5), in: Capsule())
+                    .monospacedDigit()
             }
         }
+        .font(.caption)
+        .foregroundStyle(.secondary)
         .lineLimit(1)
-        .fixedSize()
     }
 
-    /// Always-visible bordered buttons, so each action has real press feedback
-    /// and a clear label. The primary Summarize action is tinted; while a run is
-    /// in flight the button group is replaced by a spinner. A fixed height keeps
-    /// the row from reflowing under the pointer.
+    /// Keep one state-appropriate action visible. A native overflow menu keeps
+    /// secondary actions compact and fully available without hover.
     @ViewBuilder
     private var actions: some View {
-        HStack(spacing: 6) {
-            if isSummarizing {
-                ProgressView().controlSize(.small)
-            } else {
-                Button(entry.hasSummary ? "Re-summarize" : "Summarize") {
-                    Task { await model.summarize(entry) }
-                }
+        if isSummarizing {
+            ProgressView()
                 .controlSize(.small)
-                .tint(entry.hasSummary ? nil : .accentColor)
-                Button("Transcript") { reveal(entry.transcriptURL) }
-                    .controlSize(.small)
-                if entry.hasSummary, let note = model.noteURL(for: entry) {
-                    Button("Summary") { open(note) }
-                        .controlSize(.small)
+                .frame(width: 90)
+                .accessibilityLabel("Summarizing \(entry.title)")
+        } else {
+            HStack(spacing: 4) {
+                Menu {
+                    Button("Reveal Transcript", systemImage: "doc.text.magnifyingglass") {
+                        reveal(entry.transcriptURL)
+                    }
+                    if entry.hasSummary {
+                        Button("Re-summarize", systemImage: "arrow.clockwise") {
+                            Task { await model.summarize(entry) }
+                        }
+                    }
+                } label: {
+                    Label("More actions", systemImage: "ellipsis")
+                        .labelStyle(.iconOnly)
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .help("More actions")
+
+                if entry.hasSummary {
+                    Button { performPrimaryAction() } label: {
+                        Label(entry.primaryActionLabel, systemImage: "arrow.up.forward.app")
+                    }
+                    .buttonStyle(.bordered)
+                } else {
+                    Button { performPrimaryAction() } label: {
+                        Label(entry.primaryActionLabel, systemImage: "sparkles")
+                    }
+                    .buttonStyle(.borderedProminent)
                 }
             }
+            .controlSize(.small)
         }
-        .buttonStyle(.bordered)
-        .frame(height: 22)
+    }
+
+    @ViewBuilder
+    private var secondaryActionMenu: some View {
+        Button("Reveal Transcript", systemImage: "doc.text.magnifyingglass") {
+            reveal(entry.transcriptURL)
+        }
+        if entry.hasSummary {
+            Button("Re-summarize", systemImage: "arrow.clockwise") {
+                Task { await model.summarize(entry) }
+            }
+        }
+        Button(
+            entry.primaryActionLabel,
+            systemImage: entry.hasSummary ? "arrow.up.forward.app" : "sparkles"
+        ) {
+            performPrimaryAction()
+        }
+    }
+
+    private func performPrimaryAction() {
+        if entry.hasSummary, let note = model.noteURL(for: entry) {
+            open(note)
+        } else {
+            Task { await model.summarize(entry) }
+        }
     }
 
     private func reveal(_ url: URL) {

@@ -70,16 +70,25 @@ enum CapturePillState: Equatable {
         }
     }
 
-    /// The SF Symbol shown in the menu bar for this state, so the menu bar glyph
-    /// stays a pure function of the capture state alongside `label`/`dotColor`.
-    var menuBarSymbol: String {
+    var systemImage: String {
         switch self {
-        case .needsPermission: "exclamationmark.triangle"
+        case .needsPermission: "lock.shield.fill"
         case .notWatching: "pause.circle"
         case .watching: "dot.radiowaves.left.and.right"
-        case .recording: "record.circle"
+        case .recording: "record.circle.fill"
         }
     }
+
+    var headerTintOpacity: Double {
+        switch self {
+        case .needsPermission, .recording: 0.06
+        case .notWatching, .watching: 0
+        }
+    }
+
+    /// The SF Symbol shown in the menu bar for this state, so the menu bar glyph
+    /// stays a pure function of the capture state alongside `label`/`dotColor`.
+    var menuBarSymbol: String { systemImage }
 }
 
 /// Formats an elapsed duration as mm:ss, or h:mm:ss past an hour. Shared by the
@@ -118,9 +127,12 @@ struct CaptureStatusFace: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            PulsingDot(color: state.dotColor, pulsing: state.pulses)
+            Image(systemName: state.systemImage)
+                .foregroundStyle(state.dotColor)
             face
         }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(state.helpText)
     }
 
     @ViewBuilder
@@ -177,22 +189,30 @@ struct NotesStatusHeader: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .background(.bar)
+        .background(state.dotColor.opacity(state.headerTintOpacity))
+        .accessibilityLabel(state.helpText)
         .help(state.helpText)
         .popover(isPresented: $showDetail, arrowEdge: .top) {
             CaptureDetailPopover(model: model)
         }
     }
 
-    /// A round status glyph: the pulsing dot's color on a soft tint, so the state
-    /// reads at a glance without a separate chip.
+    /// A round state glyph with a small live pulse for watching and recording.
     private var statusGlyph: some View {
         ZStack {
             Circle()
-                .fill(state.dotColor.opacity(0.15))
-                .frame(width: 30, height: 30)
-            PulsingDot(color: state.dotColor, pulsing: state.pulses)
+                .fill(state.dotColor.opacity(0.13))
+                .frame(width: 32, height: 32)
+            Image(systemName: state.systemImage)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(state.dotColor)
         }
+        .overlay(alignment: .bottomTrailing) {
+            if state.pulses {
+                PulsingDot(color: state.dotColor, pulsing: true)
+            }
+        }
+        .accessibilityHidden(true)
     }
 
     /// The state line: title over a live timer while recording, otherwise the
@@ -245,7 +265,8 @@ struct CaptureToolbarIndicator: View {
     var body: some View {
         Button { showDetail.toggle() } label: {
             HStack(spacing: 6) {
-                PulsingDot(color: state.dotColor, pulsing: state.pulses)
+                Image(systemName: state.systemImage)
+                    .foregroundStyle(state.dotColor)
                 if case .recording(_, let startedAt) = state {
                     TimelineView(.periodic(from: startedAt, by: 1)) { context in
                         Text(CaptureTiming.elapsed(from: startedAt, to: context.date))
@@ -261,6 +282,7 @@ struct CaptureToolbarIndicator: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(state.helpText)
         .help(state.helpText)
         .popover(isPresented: $showDetail, arrowEdge: .bottom) {
             CaptureDetailPopover(model: model)
@@ -268,25 +290,37 @@ struct CaptureToolbarIndicator: View {
     }
 }
 
-/// A small dot that gently pulses its opacity while `pulsing` is true.
-/// A small dot that gently pulses its opacity while `pulsing` is true. Shared by
-/// the sidebar/header presentations and the menu bar status.
+/// A small live-state dot with an outward halo. Reduce Motion leaves the solid
+/// dot in place and suppresses the continuous halo.
 struct PulsingDot: View {
     let color: Color
     let pulsing: Bool
-    @State private var dim = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var expanded = false
 
     var body: some View {
-        Circle()
-            .fill(color)
-            .frame(width: 9, height: 9)
-            .opacity(pulsing && dim ? 0.3 : 1)
-            .animation(
-                pulsing ? .easeInOut(duration: 0.9).repeatForever(autoreverses: true) : .default,
-                value: dim
-            )
-            .onAppear { dim = pulsing }
-            .onChange(of: pulsing) { _, now in dim = now }
+        ZStack {
+            if pulsing && !reduceMotion {
+                Circle()
+                    .stroke(color.opacity(0.45), lineWidth: 1.5)
+                    .frame(width: 7, height: 7)
+                    .scaleEffect(expanded ? 2 : 1)
+                    .opacity(expanded ? 0 : 1)
+            }
+            Circle()
+                .fill(color)
+                .frame(width: 7, height: 7)
+        }
+        .animation(
+            pulsing && !reduceMotion
+                ? .easeOut(duration: 1.2).repeatForever(autoreverses: false)
+                : .default,
+            value: expanded
+        )
+        .onAppear { expanded = pulsing && !reduceMotion }
+        .onChange(of: pulsing) { _, now in expanded = now && !reduceMotion }
+        .onChange(of: reduceMotion) { _, now in expanded = pulsing && !now }
+        .accessibilityHidden(true)
     }
 }
 

@@ -13,6 +13,8 @@ import AppKit
 struct OnboardingView: View {
     let model: AppModel
     @State private var keyInput: String = ""
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var transitionEdge: Edge = .trailing
 
     private var onboarding: OnboardingModel { model.onboarding }
     private var engine: CaptureEngine { model.engine }
@@ -22,7 +24,20 @@ struct OnboardingView: View {
         VStack(alignment: .leading, spacing: 0) {
             header
             Divider()
-            ScrollView { stepBody.padding(24) }
+            ScrollView {
+                stepBody
+                    .id(onboarding.step)
+                    .padding(24)
+                    .transition(
+                        reduceMotion
+                            ? .opacity
+                            : .asymmetric(
+                                insertion: .move(edge: transitionEdge).combined(with: .opacity),
+                                removal: .move(edge: transitionEdge == .trailing ? .leading : .trailing).combined(with: .opacity)
+                            )
+                    )
+            }
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: onboarding.step)
             Divider()
             footer
         }
@@ -36,17 +51,24 @@ struct OnboardingView: View {
 
     private var header: some View {
         HStack(spacing: 12) {
-            Image(systemName: "sparkles")
-                .font(.title2)
-                .foregroundStyle(.tint)
-            VStack(alignment: .leading, spacing: 2) {
+            BrandMark()
+                .frame(width: 34, height: 34)
+            VStack(alignment: .leading, spacing: 3) {
                 Text(title)
                     .font(.headline)
-                Text("Step \(onboarding.step.rawValue + 1) of \(OnboardingStep.allCases.count)")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                ProgressView(
+                    value: Double(onboarding.step.rawValue + 1),
+                    total: Double(OnboardingStep.allCases.count)
+                )
+                .progressViewStyle(.linear)
+                .frame(width: 150)
+                .accessibilityLabel("Setup progress")
+                .accessibilityValue("Step \(onboarding.step.rawValue + 1) of \(OnboardingStep.allCases.count)")
             }
             Spacer()
+            Text("\(onboarding.step.rawValue + 1) of \(OnboardingStep.allCases.count)")
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(.secondary)
         }
         .padding(.horizontal, 24)
         .padding(.vertical, 16)
@@ -55,7 +77,10 @@ struct OnboardingView: View {
     private var footer: some View {
         HStack {
             if onboarding.step != .welcome {
-                Button("Back") { onboarding.back() }
+                Button("Back") {
+                    transitionEdge = .leading
+                    onboarding.back()
+                }
             }
             Spacer()
             if onboarding.step == .done {
@@ -63,7 +88,10 @@ struct OnboardingView: View {
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
             } else {
-                Button("Continue") { onboarding.advance() }
+                Button("Continue") {
+                    transitionEdge = .trailing
+                    onboarding.advance()
+                }
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
             }
@@ -169,7 +197,7 @@ struct OnboardingView: View {
     @ViewBuilder
     private func keySection(_ summarization: SummarizationSettingsModel) -> some View {
         if summarization.selectedProvider == .kiroCLI {
-            Text("Kiro CLI signs in on its own. No key is needed. If summaries fail, run kiro-cli login in a terminal.")
+            Text("Kiro CLI uses its existing login. No key is needed.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

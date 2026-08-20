@@ -30,6 +30,10 @@ struct KiroCLIProvider: SummarizationProvider {
     let isExecutable: @Sendable (String) -> Bool
     let runProcess: @Sendable (String, [String]) async throws -> Data
 
+    /// Kiro summary generation can legitimately take several minutes for long
+    /// transcripts. Keep it bounded, but do not reuse the short helper timeout.
+    static let summarizationTimeout: TimeInterval = 20 * 60
+
     /// The default kiro-cli model alias. This is a kiro-cli alias, not a Bedrock
     /// model id.
     static let defaultModel = "claude-opus-4.6"
@@ -139,21 +143,23 @@ struct KiroCLIProvider: SummarizationProvider {
         }
     }
 
-    /// Run kiro-cli and return its stdout, bounded by a timeout so a hung child
-    /// (a stuck login, a wedged network call) fails one job instead of stalling
-    /// the single-flight summarization queue forever. A nonzero exit becomes a
-    /// no-access error carrying a trimmed stderr snippet, never the prompt.
+    static func timeoutError(seconds: TimeInterval) -> SummarizationError {
+        .noAccess(
+            "kiro-cli summarization timed out after \(Int(seconds / 60)) minutes and was stopped. Retry the summary."
+        )
+    }
+
+    /// Run kiro-cli and return its stdout, bounded so a hung child fails one job
+    /// instead of stalling the single-flight summarization queue forever. A
+    /// nonzero exit becomes a no-access error carrying a trimmed stderr snippet,
+    /// never the prompt.
     static let runProcessDefault: @Sendable (String, [String]) async throws -> Data = { executable, arguments in
         try await SubprocessRunner.run(
             executable: executable,
             arguments: arguments,
             currentDirectory: KiroCLIProvider.workingDirectory(),
-            timeoutError: { seconds in
-                SummarizationError.noAccess(
-                    "kiro-cli did not respond within \(Int(seconds))s and was stopped. "
-                    + "If you are not signed in, run kiro-cli login."
-                )
-            },
+            timeout: KiroCLIProvider.summarizationTimeout,
+            timeoutError: KiroCLIProvider.timeoutError,
             failure: { status, stderr in
                 SummarizationError.noAccess(
                     "kiro-cli exited \(status): \(String(stderr.prefix(200))). "

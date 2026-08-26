@@ -25,16 +25,29 @@ public final class AppModel {
     /// above the view tree) drive one source of truth.
     public var surface: Surface = .notes
 
-    /// The SF Symbol the menu bar icon should show for the current capture state.
-    /// Reading it through the observable model keeps the `MenuBarExtra` label
-    /// (declared in the app entry point) reactive to capture-state changes.
-    public var menuBarSymbol: String {
+    /// The capture state every status presentation reads: the Notes header, the
+    /// toolbar indicator, the menu bar panel, and the menu bar icon. Derived once
+    /// here, where the engine already lives, so no two visible presentations can
+    /// disagree about the current state.
+    ///
+    /// Observation is unaffected by centralizing it: the engine properties are
+    /// still read during each caller's body evaluation, so each view's
+    /// dependencies are exactly what they were when it derived its own state.
+    ///
+    /// Internal, like `CapturePillState` itself. Only the SF Symbol below has to
+    /// cross the target boundary for the app's `MenuBarExtra` label.
+    var captureState: CapturePillState {
         CapturePillState.derive(
             phase: engine.phase,
             isPolling: engine.isPolling,
             session: engine.activeSession
-        ).menuBarSymbol
+        )
     }
+
+    /// The SF Symbol the menu bar icon should show for the current capture state.
+    /// Reading it through the observable model keeps the `MenuBarExtra` label
+    /// (declared in the app entry point) reactive to capture-state changes.
+    public var menuBarSymbol: String { captureState.menuBarSymbol }
 
     @ObservationIgnored private var didStart = false
 

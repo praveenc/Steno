@@ -1,0 +1,59 @@
+import SwiftUI
+import AppKit
+
+/// Presentation shared by the Settings surface and the guided setup flow.
+///
+/// Both configure the same summarization settings, so both need the same key
+/// source row, the same provider picker binding, and the same vault chooser. They
+/// live here once so the two surfaces cannot describe the same state differently.
+
+/// One line describing where the active provider key comes from, without ever
+/// showing the secret itself.
+struct KeySourceRow: View {
+    let keySource: SummarizationSettingsModel.KeySource
+
+    var body: some View {
+        switch keySource {
+        case .keychain:
+            Label("Key stored in Keychain", systemImage: "key.fill")
+                .foregroundStyle(.green)
+        case .environment(let name):
+            Label("Using environment variable \(name)", systemImage: "terminal")
+                .foregroundStyle(.secondary)
+        case .awsProfile(let name):
+            Label("Using AWS profile \(name)", systemImage: "person.badge.key")
+                .foregroundStyle(.secondary)
+        case .kiroCLI:
+            Label("Using local kiro-cli login", systemImage: "terminal")
+                .foregroundStyle(.secondary)
+        case .none:
+            Label("No key configured", systemImage: "key")
+                .foregroundStyle(.orange)
+        }
+    }
+}
+
+extension SummarizationSettingsModel {
+    /// Binds a provider picker to the model's two-option provider selection.
+    /// Setting a value switches the whole provider configuration and persists it.
+    var providerBinding: Binding<ProviderFamily> {
+        Binding(
+            get: { self.selectedProvider },
+            set: { self.selectProvider($0) }
+        )
+    }
+
+    /// Ask for a notes vault folder and store the choice. A cancelled panel
+    /// leaves the current destination untouched.
+    func chooseNotesVault() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        panel.prompt = "Choose"
+        panel.message = "Choose an Obsidian vault (or any folder) for your notes."
+        if panel.runModal() == .OK, let url = panel.url {
+            setNotesVault(url.path)
+        }
+    }
+}

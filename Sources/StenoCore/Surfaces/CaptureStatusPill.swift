@@ -106,53 +106,55 @@ enum CaptureTiming {
     }
 }
 
-/// The always-visible capture status. Historically pinned to the bottom of the
-/// sidebar as a pill; the primary presentation now lives in the Notes surface
-/// header (`NotesStatusHeader`) with a compact `CaptureToolbarIndicator` keeping
-/// it reachable from every surface. All three share one derived state
-/// (`CapturePillState`) and one detail popover (`CaptureDetailPopover`).
+/// The capture status presentations. The primary one lives in the Notes surface
+/// header (`NotesStatusHeader`), with a compact `CaptureToolbarIndicator` keeping
+/// it reachable from every other surface and the menu bar panel carrying it
+/// outside the window. All of them read one derived state (`AppModel.captureState`,
+/// a `CapturePillState`), render the same text stack (`CaptureStatusFace`), and
+/// open the same detail popover (`CaptureDetailPopover`), so they cannot drift.
 ///
 /// The capture lifecycle triggers (start on launch, resume on activation) live
 /// in the always-mounted shell (`RootView`), not here, so they fire regardless
 /// of which surface, and therefore which status presentation, is mounted.
 
-/// The status face: a colored, optionally pulsing dot with either a short label
-/// or, while recording, the meeting title over a live elapsed timer. Shared by
-/// every presentation so the look never forks.
+/// The status text stack shared by the Notes header and the menu bar panel: the
+/// meeting title over a live elapsed timer while recording, otherwise the state
+/// label over its short caption. Both presentations render the same two lines
+/// with the same fonts, so the layout lives here once rather than being
+/// maintained twice.
+///
+/// The leading glyph is not part of this view: the Notes header draws a large
+/// circled glyph with a pulse overlay, while the menu bar panel draws a plain
+/// inline symbol, so each supplies its own.
 struct CaptureStatusFace: View {
     let state: CapturePillState
-    /// When false, the recording face collapses to the label (used by the
-    /// compact toolbar indicator, which shows the timer separately).
-    var showsRecordingDetail = true
+    /// When true, the caption wraps to as many lines as it needs, for a narrow
+    /// container like the menu bar panel. When false, each line is clamped to one,
+    /// for the Notes header, which has the window's width and a fixed row height.
+    var allowsWrapping = false
 
     var body: some View {
-        HStack(spacing: 8) {
-            Image(systemName: state.systemImage)
-                .foregroundStyle(state.dotColor)
-            face
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(state.helpText)
-    }
-
-    @ViewBuilder
-    private var face: some View {
-        switch state {
-        case .recording(let title, let startedAt) where showsRecordingDetail:
-            VStack(alignment: .leading, spacing: 1) {
+        VStack(alignment: .leading, spacing: 1) {
+            switch state {
+            case .recording(let title, let startedAt):
                 Text(title)
-                    .font(.callout.weight(.medium))
+                    .font(.callout.weight(.semibold))
                     .lineLimit(1)
                 TimelineView(.periodic(from: startedAt, by: 1)) { context in
-                    Text(CaptureTiming.elapsed(from: startedAt, to: context.date))
+                    Text("Recording \u{2022} \(CaptureTiming.elapsed(from: startedAt, to: context.date))")
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(.secondary)
                 }
+            default:
+                Text(state.label)
+                    .font(.callout.weight(.semibold))
+                    .lineLimit(allowsWrapping ? nil : 1)
+                Text(state.caption)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(allowsWrapping ? nil : 1)
+                    .fixedSize(horizontal: false, vertical: allowsWrapping)
             }
-        default:
-            Text(state.label)
-                .font(.callout)
-                .lineLimit(1)
         }
     }
 }
@@ -164,21 +166,13 @@ struct NotesStatusHeader: View {
     let model: AppModel
     @State private var showDetail = false
 
-    private var engine: CaptureEngine { model.engine }
-
-    private var state: CapturePillState {
-        CapturePillState.derive(
-            phase: engine.phase,
-            isPolling: engine.isPolling,
-            session: engine.activeSession
-        )
-    }
+    private var state: CapturePillState { model.captureState }
 
     var body: some View {
         Button { showDetail.toggle() } label: {
             HStack(spacing: 12) {
                 statusGlyph
-                statusText
+                CaptureStatusFace(state: state)
                 Spacer(minLength: 8)
                 Image(systemName: "chevron.down")
                     .font(.caption2.weight(.semibold))
@@ -214,35 +208,6 @@ struct NotesStatusHeader: View {
         }
         .accessibilityHidden(true)
     }
-
-    /// The state line: title over a live timer while recording, otherwise the
-    /// label over a short caption.
-    @ViewBuilder
-    private var statusText: some View {
-        switch state {
-        case .recording(let title, let startedAt):
-            VStack(alignment: .leading, spacing: 1) {
-                Text(title)
-                    .font(.callout.weight(.semibold))
-                    .lineLimit(1)
-                TimelineView(.periodic(from: startedAt, by: 1)) { context in
-                    Text("Recording \u{2022} \(CaptureTiming.elapsed(from: startedAt, to: context.date))")
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                }
-            }
-        default:
-            VStack(alignment: .leading, spacing: 1) {
-                Text(state.label)
-                    .font(.callout.weight(.semibold))
-                    .lineLimit(1)
-                Text(state.caption)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
-        }
-    }
 }
 
 /// A compact capture status for the window toolbar, so the status stays reachable
@@ -252,15 +217,7 @@ struct CaptureToolbarIndicator: View {
     let model: AppModel
     @State private var showDetail = false
 
-    private var engine: CaptureEngine { model.engine }
-
-    private var state: CapturePillState {
-        CapturePillState.derive(
-            phase: engine.phase,
-            isPolling: engine.isPolling,
-            session: engine.activeSession
-        )
-    }
+    private var state: CapturePillState { model.captureState }
 
     var body: some View {
         Button { showDetail.toggle() } label: {
@@ -324,10 +281,9 @@ struct PulsingDot: View {
     }
 }
 
-/// The capture detail shown when the sidebar indicator is clicked. It carries the
+/// The capture detail shown when a status presentation is clicked. It carries the
 /// live session detail, the last saved transcript actions, the summarization
-/// status, and, when permission is missing, the Accessibility grant controls that
-/// used to live on the Record surface.
+/// status, and, when permission is missing, the Accessibility grant controls.
 private struct CaptureDetailPopover: View {
     let model: AppModel
 

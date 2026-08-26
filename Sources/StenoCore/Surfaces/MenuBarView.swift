@@ -21,18 +21,7 @@ public struct MenuBarView: View {
 
     private var engine: CaptureEngine { model.engine }
 
-    private var state: CapturePillState {
-        CapturePillState.derive(
-            phase: engine.phase,
-            isPolling: engine.isPolling,
-            session: engine.activeSession
-        )
-    }
-
-    /// The SF Symbol the menu bar should show for the current capture state.
-    /// Exposed so the `MenuBarExtra` label (declared in the app entry point, a
-    /// separate target) can render the icon without duplicating the derivation.
-    public var menuBarSymbol: String { state.menuBarSymbol }
+    private var state: CapturePillState { model.captureState }
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -50,44 +39,14 @@ public struct MenuBarView: View {
         HStack(spacing: 10) {
             BrandMark()
                 .frame(width: 30, height: 30)
-            statusText
+            HStack(spacing: 8) {
+                Image(systemName: state.systemImage)
+                    .foregroundStyle(state.dotColor)
+                CaptureStatusFace(state: state, allowsWrapping: true)
+            }
             Spacer(minLength: 0)
         }
         .frame(minHeight: 34)
-    }
-
-    @ViewBuilder
-    private var statusText: some View {
-        switch state {
-        case .recording(let title, let startedAt):
-            HStack(spacing: 8) {
-                Image(systemName: state.systemImage)
-                    .foregroundStyle(state.dotColor)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(title)
-                        .font(.callout.weight(.semibold))
-                        .lineLimit(1)
-                    TimelineView(.periodic(from: startedAt, by: 1)) { context in
-                        Text("Recording \u{2022} \(CaptureTiming.elapsed(from: startedAt, to: context.date))")
-                            .font(.caption.monospacedDigit())
-                            .foregroundStyle(.secondary)
-                    }
-                }
-            }
-        default:
-            HStack(spacing: 8) {
-                Image(systemName: state.systemImage)
-                    .foregroundStyle(state.dotColor)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(state.label)
-                        .font(.callout.weight(.semibold))
-                    Text(state.caption)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-        }
     }
 
     // MARK: - Actions

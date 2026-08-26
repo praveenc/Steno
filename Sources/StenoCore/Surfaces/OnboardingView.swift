@@ -114,8 +114,8 @@ struct OnboardingView: View {
         switch onboarding.step {
         case .welcome: welcomeStep
         case .accessibility: accessibilityStep
-        case .summaries: summariesStep
-        case .vault: vaultStep
+        case .summaries: SummariesStep(summarization: model.summarization, keyInput: $keyInput)
+        case .vault: VaultStep(summarization: model.summarization)
         case .done: doneStep
         }
     }
@@ -161,9 +161,30 @@ struct OnboardingView: View {
         }
     }
 
-    private var summariesStep: some View {
-        @Bindable var summarization = model.summarization
-        return VStack(alignment: .leading, spacing: 18) {
+    private var doneStep: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Label("Setup complete", systemImage: "checkmark.seal.fill")
+                .font(.headline)
+                .foregroundStyle(.green)
+            Text("Steno is watching for meetings. When one ends you will find its transcript and summary in the Notes tab.")
+                .fixedSize(horizontal: false, vertical: true)
+            Text("You can change any of this later in Settings, or reopen this setup from there.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+/// The summaries step: how summaries are produced, which provider makes them,
+/// and the provider key. Its own view so the `@Bindable` model is a stored
+/// property rather than rebuilt inside a computed property on every evaluation.
+private struct SummariesStep: View {
+    @Bindable var summarization: SummarizationSettingsModel
+    @Binding var keyInput: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
             VStack(alignment: .leading, spacing: 6) {
                 Text("Summaries").font(.headline)
                 Picker("Summaries", selection: $summarization.mode) {
@@ -173,7 +194,7 @@ struct OnboardingView: View {
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
-                Text(modeHint(summarization.mode))
+                Text(modeHint)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -181,25 +202,25 @@ struct OnboardingView: View {
 
             VStack(alignment: .leading, spacing: 6) {
                 Text("Provider").font(.headline)
-                Picker("Provider", selection: providerBinding(summarization)) {
+                Picker("Provider", selection: summarization.providerBinding) {
                     Text("Amazon Bedrock (SigV4)").tag(ProviderFamily.bedrockRuntimeSigV4)
                     Text("Kiro CLI (local login)").tag(ProviderFamily.kiroCLI)
                 }
                 .labelsHidden()
-                keySection(summarization)
+                keySection
             }
         }
     }
 
     @ViewBuilder
-    private func keySection(_ summarization: SummarizationSettingsModel) -> some View {
+    private var keySection: some View {
         if summarization.selectedProvider == .kiroCLI {
             Text("Kiro CLI uses its existing login. No key is needed.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         } else {
-            keySourceRow(summarization)
+            KeySourceRow(keySource: summarization.keySource)
             SecureField("Paste a provider key", text: $keyInput)
                 .textFieldStyle(.roundedBorder)
             HStack {
@@ -218,30 +239,27 @@ struct OnboardingView: View {
         }
     }
 
-    @ViewBuilder
-    private func keySourceRow(_ summarization: SummarizationSettingsModel) -> some View {
-        switch summarization.keySource {
-        case .keychain:
-            Label("Key stored in Keychain", systemImage: "key.fill").foregroundStyle(.green)
-        case .environment(let name):
-            Label("Using environment variable \(name)", systemImage: "terminal").foregroundStyle(.secondary)
-        case .awsProfile(let name):
-            Label("Using AWS profile \(name)", systemImage: "person.badge.key").foregroundStyle(.secondary)
-        case .kiroCLI:
-            Label("Using local kiro-cli login", systemImage: "terminal").foregroundStyle(.secondary)
-        case .none:
-            Label("No key configured", systemImage: "key").foregroundStyle(.orange)
+    private var modeHint: String {
+        switch summarization.mode {
+        case .off: "Steno does not summarize meetings. Pick Manual or Automatic to create summaries."
+        case .manual: "Summarize on demand from the Notes tab."
+        case .automatic: "Every meeting is summarized automatically when it ends."
         }
     }
+}
 
-    private var vaultStep: some View {
-        @Bindable var summarization = model.summarization
-        return VStack(alignment: .leading, spacing: 14) {
+/// The vault step: where notes are stored. Its own view for the same reason as
+/// `SummariesStep`.
+private struct VaultStep: View {
+    @Bindable var summarization: SummarizationSettingsModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
             Text("Steno saves each summary as a Markdown note. Keep them in Steno's own folder, or point Steno at an Obsidian vault so your notes live beside the rest of your writing.")
                 .fixedSize(horizontal: false, vertical: true)
             LabeledContent("Notes go to", value: summarization.notesDestinationDescription)
             HStack(spacing: 10) {
-                Button("Choose Vault...") { chooseVault(summarization) }
+                Button("Choose Vault...") { summarization.chooseNotesVault() }
                     .buttonStyle(.borderedProminent)
                 Button("Keep in Steno's folder") { summarization.setNotesVault(nil) }
                     .disabled(summarization.notesVaultPath == nil)
@@ -250,49 +268,6 @@ struct OnboardingView: View {
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
-    private var doneStep: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Label("Setup complete", systemImage: "checkmark.seal.fill")
-                .font(.headline)
-                .foregroundStyle(.green)
-            Text("Steno is watching for meetings. When one ends you will find its transcript and summary in the Notes tab.")
-                .fixedSize(horizontal: false, vertical: true)
-            Text("You can change any of this later in Settings, or reopen this setup from there.")
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
-    // MARK: - Helpers
-
-    private func chooseVault(_ summarization: SummarizationSettingsModel) {
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.allowsMultipleSelection = false
-        panel.prompt = "Choose"
-        panel.message = "Choose an Obsidian vault (or any folder) for your notes."
-        if panel.runModal() == .OK, let url = panel.url {
-            summarization.setNotesVault(url.path)
-        }
-    }
-
-    private func providerBinding(_ summarization: SummarizationSettingsModel) -> Binding<ProviderFamily> {
-        Binding(
-            get: { summarization.selectedProvider },
-            set: { summarization.selectProvider($0) }
-        )
-    }
-
-    private func modeHint(_ mode: SummarizationSettingsModel.SummarizationMode) -> String {
-        switch mode {
-        case .off: "Steno does not summarize meetings. Pick Manual or Automatic to create summaries."
-        case .manual: "Summarize on demand from the Notes tab."
-        case .automatic: "Every meeting is summarized automatically when it ends."
         }
     }
 }

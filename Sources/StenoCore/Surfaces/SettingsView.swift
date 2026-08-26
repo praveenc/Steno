@@ -41,25 +41,13 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
 struct SettingsView: View {
     @Bindable var summarization: SummarizationSettingsModel
     @Bindable var capture: CaptureSettingsModel
+    @Binding var category: SettingsCategory
     let onRunSetupAgain: () -> Void
     @State private var keyInput: String = ""
     @State private var profileDraft: String = ""
     @State private var modelDraft: String = ""
     @State private var modelOptions: [ModelOption] = []
     @State private var modelIsCustom = false
-    @Binding private var category: SettingsCategory
-
-    init(
-        summarization: SummarizationSettingsModel,
-        capture: CaptureSettingsModel,
-        category: Binding<SettingsCategory>,
-        onRunSetupAgain: @escaping () -> Void
-    ) {
-        self.summarization = summarization
-        self.capture = capture
-        _category = category
-        self.onRunSetupAgain = onRunSetupAgain
-    }
 
     var body: some View {
         settingsPage(
@@ -142,7 +130,7 @@ struct SettingsView: View {
             Section("Notes storage") {
                 LabeledContent("Notes go to", value: summarization.notesDestinationDescription)
                 HStack {
-                    Button("Choose Vault...") { chooseVault() }
+                    Button("Choose Vault...") { summarization.chooseNotesVault() }
                         .buttonStyle(.bordered)
                     Button("Use Steno's folder") { summarization.setNotesVault(nil) }
                         .buttonStyle(.borderless)
@@ -170,7 +158,7 @@ struct SettingsView: View {
     @ViewBuilder private var providerForm: some View {
         Form {
             Section("Provider") {
-                Picker("Backend", selection: providerBinding) {
+                Picker("Backend", selection: summarization.providerBinding) {
                     Text("Amazon Bedrock (SigV4)").tag(ProviderFamily.bedrockRuntimeSigV4)
                     Text("Kiro CLI (local login)").tag(ProviderFamily.kiroCLI)
                 }
@@ -192,7 +180,7 @@ struct SettingsView: View {
                     ForEach(modelOptions) { option in
                         Text(option.label).tag(option.id)
                     }
-                    Text("Custom...").tag("custom")
+                    Text("Custom...").tag(ModelPickerState.customTag)
                 }
                 if showsCustomModelField {
                     TextField("Model id", text: $modelDraft)
@@ -209,7 +197,7 @@ struct SettingsView: View {
             }
 
             Section("Provider Key") {
-                keySourceRow
+                KeySourceRow(keySource: summarization.keySource)
                 if summarization.selectedProvider == .kiroCLI {
                     Text("Kiro CLI uses its existing login. No key is needed here.")
                         .font(.footnote)
@@ -300,24 +288,32 @@ struct SettingsView: View {
         modelDraft = summarization.modelIdentifier
     }
 
-    /// Whether the model field shows as free-text custom entry: either the user
-    /// picked Custom, or the active model is not one of the listed options.
-    private var showsCustomModelField: Bool {
-        modelIsCustom || !modelOptions.contains { $0.id == summarization.modelIdentifier }
+    /// The picker's rules live in `ModelPickerState`, so this view only reflects
+    /// them and carries out the resolved action.
+    private var pickerState: ModelPickerState {
+        ModelPickerState(
+            options: modelOptions,
+            activeModel: summarization.modelIdentifier,
+            userChoseCustom: modelIsCustom
+        )
     }
+
+    /// Whether the model field shows as free-text custom entry.
+    private var showsCustomModelField: Bool { pickerState.showsCustomField }
 
     /// Binds the model picker. Selecting a listed model commits it immediately;
     /// selecting Custom reveals the text field without changing the model.
     private var modelSelectionBinding: Binding<String> {
         Binding(
-            get: { showsCustomModelField ? "custom" : summarization.modelIdentifier },
+            get: { pickerState.selectionTag },
             set: { newValue in
-                if newValue == "custom" {
+                switch ModelPickerState.selection(for: newValue) {
+                case .revealCustomField:
                     modelIsCustom = true
-                } else {
+                case .commit(let model):
                     modelIsCustom = false
-                    summarization.setModel(newValue)
-                    modelDraft = newValue
+                    summarization.setModel(model)
+                    modelDraft = model
                 }
             }
         )
@@ -327,18 +323,6 @@ struct SettingsView: View {
     /// live; a failure falls back to a small hardcoded list.
     private func loadModelOptions() async {
         modelOptions = await ModelCatalog.options(for: summarization.selectedProvider)
-    }
-
-    private func chooseVault() {
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.allowsMultipleSelection = false
-        panel.prompt = "Choose"
-        panel.message = "Choose an Obsidian vault (or any folder) for your notes."
-        if panel.runModal() == .OK, let url = panel.url {
-            summarization.setNotesVault(url.path)
-        }
     }
 
     private func chooseEditor() {
@@ -360,13 +344,6 @@ struct SettingsView: View {
 
     /// Binds the picker to the model's two-option provider selection. Setting a
     /// value switches the whole provider configuration and persists it.
-    private var providerBinding: Binding<ProviderFamily> {
-        Binding(
-            get: { summarization.selectedProvider },
-            set: { summarization.selectProvider($0) }
-        )
-    }
-
     private var summaryModeHint: String {
         switch summarization.mode {
         case .off:
@@ -384,28 +361,6 @@ struct SettingsView: View {
             return "Uses your local kiro-cli login. No key is stored."
         default:
             return "Signs Bedrock requests with AWS SigV4 from your AWS profile."
-        }
-    }
-
-    /// One line describing where the active key comes from, without the secret.
-    @ViewBuilder
-    private var keySourceRow: some View {
-        switch summarization.keySource {
-        case .keychain:
-            Label("Key stored in Keychain", systemImage: "key.fill")
-                .foregroundStyle(.green)
-        case .environment(let name):
-            Label("Using environment variable \(name)", systemImage: "terminal")
-                .foregroundStyle(.secondary)
-        case .awsProfile(let name):
-            Label("Using AWS profile \(name)", systemImage: "person.badge.key")
-                .foregroundStyle(.secondary)
-        case .kiroCLI:
-            Label("Using local kiro-cli login", systemImage: "terminal")
-                .foregroundStyle(.secondary)
-        case .none:
-            Label("No key configured", systemImage: "key")
-                .foregroundStyle(.orange)
         }
     }
 }

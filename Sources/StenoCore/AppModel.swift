@@ -109,7 +109,7 @@ public final class AppModel {
     /// a transcript is never summarized with a later session's context (the
     /// platform-switch desync). The coordinator honors the automatic-on-end
     /// setting, so this is a best-effort call.
-    func handleTranscriptSaved(_ saved: SavedTranscript?) {
+    func handleTranscriptSaved(_ saved: SavedTranscript?) async {
         guard let saved else { return }
         summarizer.handleSessionEnd(
             transcriptURL: saved.url,
@@ -117,7 +117,7 @@ public final class AppModel {
         )
         // Show the newly captured meeting right away, even when automatic
         // summarization is off; its summary status fills in when a run completes.
-        notes.refresh()
+        await notes.refresh()
     }
 
     /// Manually summarize the most recently saved transcript, ignoring the

@@ -53,7 +53,7 @@ struct NotesBrowserModelTests {
     }
 
     @Test("refresh lists only transcripts and reports correct summary status")
-    func refreshListsAndStatus() throws {
+    func refreshListsAndStatus() async throws {
         let transcripts = summTempDir()
         let summaries = summTempDir()
         let zoom = try write("Zoom_standup-1_2026-07-18_09-00-00.txt", in: transcripts)
@@ -65,7 +65,7 @@ struct NotesBrowserModelTests {
         try writeNote(forSource: zoom.lastPathComponent, title: "Zoom standup", in: summaries)
 
         let model = NotesBrowserModel(transcriptsDirectory: transcripts, coordinator: coordinator)
-        model.refresh()
+        await model.refresh()
 
         #expect(model.entries.count == 2) // the .md file is excluded
         let zoomEntry = try #require(model.entries.first { $0.transcriptURL.lastPathComponent == zoom.lastPathComponent })
@@ -78,7 +78,7 @@ struct NotesBrowserModelTests {
     }
 
     @Test("entries are sorted most recent first")
-    func sortedMostRecentFirst() throws {
+    func sortedMostRecentFirst() async throws {
         let transcripts = summTempDir()
         _ = try write("Zoom_older_2026-07-10_09-00-00.txt", in: transcripts)
         _ = try write("Zoom_newer_2026-07-18_09-00-00.txt", in: transcripts)
@@ -87,7 +87,7 @@ struct NotesBrowserModelTests {
             transcriptsDirectory: transcripts,
             coordinator: makeCoordinator(summariesDir: summTempDir())
         )
-        model.refresh()
+        await model.refresh()
 
         #expect(model.entries.count == 2)
         #expect(model.entries[0].title == "newer")
@@ -95,7 +95,7 @@ struct NotesBrowserModelTests {
     }
 
     @Test("a transcript whose name does not parse still lists with a fallback")
-    func unparseableStillLists() throws {
+    func unparseableStillLists() async throws {
         let transcripts = summTempDir()
         _ = try write("randomnotes.txt", in: transcripts)
 
@@ -103,21 +103,21 @@ struct NotesBrowserModelTests {
             transcriptsDirectory: transcripts,
             coordinator: makeCoordinator(summariesDir: summTempDir())
         )
-        model.refresh()
+        await model.refresh()
 
         #expect(model.entries.count == 1)
         #expect(model.entries[0].title == "Untitled meeting")
     }
 
     @Test("noteURL resolves through the coordinator")
-    func noteURLResolvesThroughCoordinator() throws {
+    func noteURLResolvesThroughCoordinator() async throws {
         let transcripts = summTempDir()
         let summaries = summTempDir()
         let zoom = try write("Zoom_x_2026-07-18_09-00-00.txt", in: transcripts)
         let noteURL = try writeNote(forSource: zoom.lastPathComponent, title: "Design review", in: summaries)
         let coordinator = makeCoordinator(summariesDir: summaries)
         let model = NotesBrowserModel(transcriptsDirectory: transcripts, coordinator: coordinator)
-        model.refresh()
+        await model.refresh()
 
         let entry = try #require(model.entries.first)
         // Both the model and the coordinator resolve through the same index, so
@@ -128,14 +128,14 @@ struct NotesBrowserModelTests {
     }
 
     @Test("noteURL is nil for a meeting with no note")
-    func noteURLNilWithoutNote() throws {
+    func noteURLNilWithoutNote() async throws {
         let transcripts = summTempDir()
         _ = try write("Zoom_x_2026-07-18_09-00-00.txt", in: transcripts)
         let model = NotesBrowserModel(
             transcriptsDirectory: transcripts,
             coordinator: makeCoordinator(summariesDir: summTempDir())
         )
-        model.refresh()
+        await model.refresh()
         let entry = try #require(model.entries.first)
         #expect(model.noteURL(for: entry) == nil)
     }
@@ -164,19 +164,19 @@ struct NotesBrowserModelTests {
     }
 
     @Test("a missing transcripts directory yields an empty list")
-    func missingDirectoryEmpty() {
+    func missingDirectoryEmpty() async {
         let model = NotesBrowserModel(
             transcriptsDirectory: summTempDir().appendingPathComponent("does-not-exist"),
             coordinator: makeCoordinator(summariesDir: summTempDir())
         )
-        model.refresh()
+        await model.refresh()
         #expect(model.entries.isEmpty)
     }
 
     // MARK: - Generated title (notes-generated-titles)
 
     @Test("a summarized meeting shows its note title over the file id")
-    func generatedTitleWins() throws {
+    func generatedTitleWins() async throws {
         let transcripts = summTempDir()
         let summaries = summTempDir()
         let zoom = try write("Zoom_standup-1_2026-07-18_09-00-00.txt", in: transcripts)
@@ -184,7 +184,7 @@ struct NotesBrowserModelTests {
         try writeNote(forSource: zoom.lastPathComponent, title: "Weekly planning sync", in: summaries)
 
         let model = NotesBrowserModel(transcriptsDirectory: transcripts, coordinator: coordinator)
-        model.refresh()
+        await model.refresh()
 
         let entry = try #require(model.entries.first)
         #expect(entry.title == "Weekly planning sync")
@@ -192,19 +192,19 @@ struct NotesBrowserModelTests {
     }
 
     @Test("without a summary the file-derived title stands")
-    func fileTitleWithoutSummary() throws {
+    func fileTitleWithoutSummary() async throws {
         let transcripts = summTempDir()
         _ = try write("Zoom_standup-1_2026-07-18_09-00-00.txt", in: transcripts)
         let model = NotesBrowserModel(
             transcriptsDirectory: transcripts,
             coordinator: makeCoordinator(summariesDir: summTempDir())
         )
-        model.refresh()
+        await model.refresh()
         #expect(model.entries.first?.title == "standup-1")
     }
 
     @Test("a generic note title falls back to the file id")
-    func genericGeneratedTitleFallsBack() throws {
+    func genericGeneratedTitleFallsBack() async throws {
         let transcripts = summTempDir()
         let summaries = summTempDir()
         let zoom = try write("Zoom_standup-1_2026-07-18_09-00-00.txt", in: transcripts)
@@ -212,7 +212,7 @@ struct NotesBrowserModelTests {
         try writeNote(forSource: zoom.lastPathComponent, title: "Meeting", in: summaries)
 
         let model = NotesBrowserModel(transcriptsDirectory: transcripts, coordinator: coordinator)
-        model.refresh()
+        await model.refresh()
         #expect(model.entries.first?.title == "standup-1")
         #expect(model.entries.first?.hasSummary == true)
     }
@@ -253,7 +253,7 @@ struct NotesBrowserModelTests {
     }
 
     @Test("duration is the span from the filename start to the transcript's last write")
-    func durationFromStartToLastWrite() throws {
+    func durationFromStartToLastWrite() async throws {
         let transcripts = summTempDir()
         let url = try write("Zoom_standup-1_2026-07-18_09-00-00.txt", in: transcripts)
         // The filename start is 09:00:00; set the last write ten minutes later.
@@ -269,7 +269,7 @@ struct NotesBrowserModelTests {
             transcriptsDirectory: transcripts,
             coordinator: makeCoordinator(summariesDir: summTempDir())
         )
-        model.refresh()
+        await model.refresh()
         let entryDuration = try #require(model.entries.first?.duration)
         #expect(abs(entryDuration - 600) < 1)
     }

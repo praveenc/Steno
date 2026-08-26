@@ -81,16 +81,13 @@ final class NotesBrowserModel {
 
     let coordinator: SummarizationCoordinator
     private let transcriptsDirectory: URL
-    private let fileManager: FileManager
 
     init(
         transcriptsDirectory: URL,
-        coordinator: SummarizationCoordinator,
-        fileManager: FileManager = .default
+        coordinator: SummarizationCoordinator
     ) {
         self.transcriptsDirectory = transcriptsDirectory
         self.coordinator = coordinator
-        self.fileManager = fileManager
     }
 
     /// Wire the default transcripts directory and a default coordinator.
@@ -105,18 +102,42 @@ final class NotesBrowserModel {
     }
 
     /// Recompute the list and each row's summary status from disk. A missing
-    /// transcripts directory yields an empty list rather than an error. The note
-    /// index is refreshed first, so status, title, and opening all agree.
-    func refresh() {
-        noteIndex = coordinator.notesIndex()
+    /// transcripts directory yields an empty list rather than an error.
+    ///
+    /// The scan reads every note file and, for any transcript without a persisted
+    /// duration, the transcript body, so its cost grows with the size of the
+    /// user's archive. It therefore runs off the main actor and only the finished
+    /// result is assigned here. The index and the entries are assigned from one
+    /// scan, so a row's title and summary status can never come from different
+    /// passes over the directories.
+    func refresh() async {
+        let directory = transcriptsDirectory
+        let notes = coordinator.notesIndex()
+        // `FileManager.default` is referenced inside the closure rather than
+        // captured: `FileManager` is not `Sendable`, and the shared instance is
+        // documented safe to use from several threads.
+        let scanned = await Task.detached {
+            Self.scan(transcriptsDirectory: directory, noteIndex: notes)
+        }.value
+        noteIndex = notes
+        entries = scanned
+    }
+
+    /// Build the entry list for a transcripts directory against an already-read
+    /// note index. Pure with respect to actor state, so it runs off the main actor
+    /// and is testable directly.
+    nonisolated static func scan(
+        transcriptsDirectory: URL,
+        noteIndex: [String: SummaryStore.NoteRef],
+        fileManager: FileManager = .default
+    ) -> [NoteEntry] {
         guard let items = try? fileManager.contentsOfDirectory(
             at: transcriptsDirectory,
             includingPropertiesForKeys: [.contentModificationDateKey]
         ) else {
-            entries = []
-            return
+            return []
         }
-        entries = items
+        return items
             .filter { $0.pathExtension == "txt" }
             .map { url in
                 let context = MeetingContext.fromTranscript(url, fileManager: fileManager)
@@ -135,15 +156,16 @@ final class NotesBrowserModel {
             .sorted { $0.date > $1.date }
     }
 
-    /// Summarize (or re-summarize) one meeting through the shared pipeline, then
-    /// refresh so the row reflects the new status. Awaiting the serialized entry
-    /// keeps summarization single-flight.
+    /// Summarize (or re-summarize) one meeting through the shared pipeline.
+    /// Awaiting the serialized entry keeps summarization single-flight. The list
+    /// is not refreshed here: the shell observes the coordinator's terminal
+    /// status and refreshes once for every run, including this one, so refreshing
+    /// here as well would scan the directories twice for one user action.
     func summarize(_ entry: NoteEntry) async {
         await coordinator.summarize(
             url: entry.transcriptURL,
-            context: .fromTranscript(entry.transcriptURL, fileManager: fileManager)
+            context: .fromTranscript(entry.transcriptURL)
         )
-        refresh()
     }
 
     /// The note file URL for a meeting from the current index, or nil when no

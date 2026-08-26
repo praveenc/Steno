@@ -24,7 +24,7 @@ struct NotesView: View {
         .navigationTitle(Surface.notes.title)
         .toolbar {
             Button {
-                model.refresh()
+                Task { await model.refresh() }
             } label: {
                 Label("Refresh", systemImage: "arrow.clockwise")
             }
@@ -44,7 +44,7 @@ struct NotesView: View {
                 Divider()
             }
         }
-        .onAppear { model.refresh() }
+        .task { await model.refresh() }
     }
 
     private func openSummary(_ url: URL) {

@@ -100,12 +100,16 @@ public struct RootView: View {
             model.refreshAndResume()
         }
         .onChange(of: model.engine.lastSaved) { _, saved in
-            model.handleTranscriptSaved(saved)
+            Task { await model.handleTranscriptSaved(saved) }
         }
         .onChange(of: model.summarizer.status) { _, status in
             // A background summary finished: refresh the Notes list so the new
-            // summary appears without the user pressing Refresh.
-            if case .done = status { model.notes.refresh() }
+            // summary appears without the user pressing Refresh. This is the one
+            // refresh for every completed run, including runs the Notes surface
+            // started itself.
+            if case .done = status {
+                Task { await model.notes.refresh() }
+            }
         }
         .task { await model.backfill() }
         .sheet(isPresented: onboardingPresented) {

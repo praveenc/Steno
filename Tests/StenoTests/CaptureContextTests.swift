@@ -67,7 +67,7 @@ struct CaptureContextTests {
 
         // The paired value carries the OLD meeting's context regardless of the
         // fact that a NEW session is now active.
-        model.handleTranscriptSaved(engine.lastSaved)
+        await model.handleTranscriptSaved(engine.lastSaved)
 
         // Await the fire-and-forget summarization.
         let store = SummaryStore(directory: summariesDir)

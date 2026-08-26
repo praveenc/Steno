@@ -5,8 +5,18 @@ history see `CHANGELOG.md`.
 
 ## Active change
 
-None.
-The native UI polish and Kiro CLI timeout correction are implemented, validated, installed, and archived.
+`harden-swiftui-layer`: implemented and validated, awaiting review before archive.
+
+A review of the SwiftUI layer produced this change: it fixes Command+, doing nothing when the main window is closed, moves the Notes list refresh off the main actor, removes three latent state hazards, consolidates the four capture-status derivations and three status layouts into one each, deletes seven unreferenced symbols, and adds render tests over every surface.
+
+The one behavior fix a user will notice: with the window closed the app stays alive through its menu bar item, and Command+, previously only mutated the selected surface, so it appeared dead. It now reopens and focuses the window like the menu bar's own Settings action.
+
+Two deliberate deviations from the plan, both recorded in `design.md`:
+
+- `Text(timerInterval:)` was not adopted for the elapsed timers. It renders unpadded minutes (`0:05`) where `CaptureTiming.elapsed` renders `00:05`, and keeping the appearance identical was a goal of the change. The formatter stays and is now tested.
+- `NotesBrowserModel`'s injectable `FileManager` was removed rather than threaded through the new off-main-actor scan. `FileManager` is not `Sendable`, so capturing the stored instance in a detached task is a real data race, and nothing anywhere injected a non-default instance.
+
+Verified: `swift build` warning-free, 383 tests passing (up from 365), and the signed bundle installed in `/Applications` and run for several minutes over a real 74-transcript archive with no crash and no error originating in Steno.
 
 ## Recently shipped: native UI polish and Kiro timeout correction
 

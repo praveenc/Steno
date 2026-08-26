@@ -379,19 +379,6 @@ struct CaptureEngineTests {
         #expect(eng.capturedLineCount == 3)          // A, B, C
     }
 
-    @Test("Stop finalizes and returns to idle")
-    func stopCapture() {
-        let dir = tempDir()
-        defer { try? FileManager.default.removeItem(at: dir) }
-        let source = FakeMeetingSource([makeObs(id: "m-1", text: "A")])
-        let eng = engine(source: source, dir: dir)
-        eng.tick(now: Date(timeIntervalSinceReferenceDate: 0))
-        #expect(eng.phase == .capturing)
-        eng.stopCapture()
-        #expect(eng.phase == .idle)
-        #expect(eng.activeSession == nil)
-    }
-
     @Test("Finish current session finalizes but keeps watching")
     func finishKeepsWatching() {
         let dir = tempDir()

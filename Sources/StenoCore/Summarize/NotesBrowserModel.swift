@@ -42,7 +42,6 @@ struct NoteSection: Identifiable, Equatable, Sendable {
     let id: Date
     let title: String
     let subtitle: String
-    let interval: DateInterval
     let entries: [NoteEntry]
 }
 
@@ -227,7 +226,6 @@ extension NotesBrowserModel {
                 id: start,
                 title: title,
                 subtitle: subtitle,
-                interval: interval,
                 entries: weekEntries
             )
         }
@@ -292,26 +290,6 @@ extension NotesBrowserModel {
             let endMonthDay = last.formatted(base.month(.abbreviated).day())
             return "\(startMonthDay), \(startYear) to \(endMonthDay), \(endYear)"
         }
-    }
-}
-
-
-extension NotesBrowserModel {
-    /// Read the display title from a note file. Returns nil when the file cannot
-    /// be read or yields no usable title, so the caller keeps the file-derived
-    /// title instead.
-    nonisolated static func generatedTitle(
-        fromSummaryAt url: URL,
-        fileManager: FileManager = .default
-    ) -> String? {
-        guard let text = try? String(contentsOf: url, encoding: .utf8) else { return nil }
-        return NoteFile.title(fromMarkdown: text)
-    }
-
-    /// Pure title extraction from note Markdown, split out for tests: the
-    /// frontmatter title when present and usable, else the first H1 heading.
-    nonisolated static func generatedTitle(fromMarkdown markdown: String) -> String? {
-        NoteFile.title(fromMarkdown: markdown)
     }
 }
 

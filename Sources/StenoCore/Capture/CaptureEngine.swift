@@ -3,7 +3,8 @@ import Observation
 
 /// Orchestrates capture: polls a MeetingSource, advances the session
 /// coordinator, accumulates deduplicated transcript lines, and writes them to
-/// the session file. Publishes observable state for the Record surface.
+/// the session file. Publishes observable state for the shell's capture status
+/// presentations.
 ///
 /// The per-poll logic lives in `tick(now:)`, which is pure enough to unit test
 /// with a fake source and a temporary store; the timer only calls it.
@@ -126,14 +127,6 @@ final class CaptureEngine {
 
     /// The current grace window, in seconds. Exposed for tests and diagnostics.
     var graceWindowSeconds: TimeInterval { coordinator.graceWindow }
-
-    /// Manual Stop: finalize the current session and pause polling.
-    func stopCapture() {
-        finalize()
-        stopPolling()
-        coordinator = SessionCoordinator(graceWindow: coordinator.graceWindow)
-        phase = authorizer.isTrusted ? .idle : .needsPermission
-    }
 
     /// Finish the current session immediately, as if the meeting had ended,
     /// without stopping the watcher. Lets the user close out a session that the

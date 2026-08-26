@@ -217,18 +217,18 @@ struct NotesBrowserModelTests {
         #expect(model.entries.first?.hasSummary == true)
     }
 
-    @Test("generatedTitle parses the first H1 heading, skipping blank lines")
+    @Test("Note title parsing takes the first H1 heading, skipping blank lines")
     func parseH1() {
-        #expect(NotesBrowserModel.generatedTitle(fromMarkdown: "# Roadmap review\n\n## Overview\n") == "Roadmap review")
-        #expect(NotesBrowserModel.generatedTitle(fromMarkdown: "\n\n# Budget\n") == "Budget")
-        #expect(NotesBrowserModel.generatedTitle(fromMarkdown: "> # Blockquoted title\n") == "Blockquoted title")
+        #expect(NoteFile.title(fromMarkdown: "# Roadmap review\n\n## Overview\n") == "Roadmap review")
+        #expect(NoteFile.title(fromMarkdown: "\n\n# Budget\n") == "Budget")
+        #expect(NoteFile.title(fromMarkdown: "> # Blockquoted title\n") == "Blockquoted title")
     }
 
-    @Test("generatedTitle returns nil without a usable heading")
+    @Test("Note title parsing returns nil without a usable heading")
     func parseNoUsableHeading() {
-        #expect(NotesBrowserModel.generatedTitle(fromMarkdown: "no heading here\n") == nil)
-        #expect(NotesBrowserModel.generatedTitle(fromMarkdown: "# \n") == nil)
-        #expect(NotesBrowserModel.generatedTitle(fromMarkdown: "# Untitled\n") == nil)
+        #expect(NoteFile.title(fromMarkdown: "no heading here\n") == nil)
+        #expect(NoteFile.title(fromMarkdown: "# \n") == nil)
+        #expect(NoteFile.title(fromMarkdown: "# Untitled\n") == nil)
     }
 
     // MARK: - Meeting duration (notes-duration)

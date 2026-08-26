@@ -13,11 +13,15 @@ struct NotesView: View {
     @State private var window: NoteTimeWindow = .all
 
     var body: some View {
-        Group {
+        // Evaluate the grouping once per body, against one reference instant, so
+        // the section list, each meeting's section, and the count cannot disagree
+        // when a render lands near a calendar week boundary.
+        let sections = model.sections(matching: searchText, window: window, now: .now)
+        return Group {
             if model.entries.isEmpty {
                 emptyState
             } else {
-                content
+                content(sections: sections)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -75,20 +79,17 @@ struct NotesView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private var visibleSections: [NoteSection] {
-        model.sections(matching: searchText, window: window)
-    }
-
     /// The grouped meeting list with search. Meetings are bucketed into weekly
     /// sections, newest first. When a query hides every meeting, a
-    /// search-specific empty state replaces the list.
-    private var content: some View {
+    /// search-specific empty state replaces the list. The sections are passed in
+    /// rather than recomputed, so every part of one render sees the same grouping.
+    private func content(sections: [NoteSection]) -> some View {
         Group {
-            if visibleSections.isEmpty {
+            if sections.isEmpty {
                 noResults
             } else {
                 List {
-                    ForEach(visibleSections) { section in
+                    ForEach(sections) { section in
                         Section {
                             ForEach(section.entries) { entry in
                                 NoteRowView(entry: entry, model: model, settings: settings)
@@ -103,7 +104,7 @@ struct NotesView: View {
             }
         }
         .searchable(text: $searchText, prompt: "Search meetings")
-        .safeAreaInset(edge: .top) { topBar }
+        .safeAreaInset(edge: .top) { topBar(sections: sections) }
     }
 
     /// A distinct empty state: a search miss keeps the standard search state; a
@@ -122,9 +123,9 @@ struct NotesView: View {
     }
 
     /// A top bar with the count of shown meetings and the time-window picker.
-    private var topBar: some View {
+    private func topBar(sections: [NoteSection]) -> some View {
         HStack(spacing: 12) {
-            Text(statLine)
+            Text(statLine(sections: sections))
                 .font(.callout)
                 .foregroundStyle(.secondary)
             Spacer(minLength: 8)
@@ -143,9 +144,9 @@ struct NotesView: View {
     }
 
     /// The count of meetings currently shown, after the window and search.
-    private var statLine: String {
-        let count = visibleSections.reduce(0) { $0 + $1.entries.count }
-        return count == 1 ? "1 meeting" : "\(count) meetings"
+    private func statLine(sections: [NoteSection]) -> String {
+        let count = sections.reduce(0) { $0 + $1.entries.count }
+        return meetingCount(count)
     }
 
     /// A week header: the relative label or date range on the left, the week
@@ -207,6 +208,11 @@ private struct NoteRowView: View {
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .contextMenu { secondaryActionMenu }
+        // Combine the row into one accessibility element so the custom actions
+        // below attach to a real element. Without this the container is not an
+        // element, VoiceOver navigates the loose children instead, and the named
+        // actions have nothing to hang off.
+        .accessibilityElement(children: .combine)
         .accessibilityAction(named: entry.primaryActionLabel) {
             performPrimaryAction()
         }

@@ -42,9 +42,6 @@ struct OnboardingView: View {
             footer
         }
         .frame(width: 480, height: 470)
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            model.refreshAndResume()
-        }
     }
 
     // MARK: - Header and footer

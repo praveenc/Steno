@@ -14,14 +14,16 @@ import SwiftUI
 /// a fresh install the guided setup flow is presented as a sheet over the window;
 /// the window (with Notes selected) still opens behind it.
 public struct RootView: View {
-    @State private var model: AppModel
+    /// Injected and never replaced: the app entry point owns one `AppModel` for
+    /// the process lifetime. `@Bindable` rather than `@State` because the sidebar
+    /// needs a binding to `surface`, and because a `@State` box would latch the
+    /// first value and ignore later ones (the passed-value-as-state hazard).
+    @Bindable var model: AppModel
     @State private var settingsCategory: SettingsCategory = .general
+    @Environment(\.appearsActive) private var appearsActive
 
-    /// The app entry point injects its own long-lived model so the Scene-level
-    /// Settings command and the shell share one instance. Previews and tests can
-    /// use the default initializer.
-    public init(model: AppModel = AppModel()) {
-        _model = State(initialValue: model)
+    public init(model: AppModel) {
+        self.model = model
     }
 
     public var body: some View {
@@ -96,8 +98,13 @@ public struct RootView: View {
             }
         }
         .onAppear { model.start() }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            model.refreshAndResume()
+        // A late Accessibility grant starts watching without a relaunch. Driven by
+        // `appearsActive` rather than a `didBecomeActiveNotification` publisher:
+        // the SDK points at this environment value for exactly this question, and
+        // it needs no Combine subscription. The shell stays mounted behind the
+        // onboarding sheet, so this covers activation during setup too.
+        .onChange(of: appearsActive) { _, active in
+            if active { model.refreshAndResume() }
         }
         .onChange(of: model.engine.lastSaved) { _, saved in
             Task { await model.handleTranscriptSaved(saved) }

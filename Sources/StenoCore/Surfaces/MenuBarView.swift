@@ -120,18 +120,38 @@ public struct MenuBarView: View {
         }
     }
 
-    /// Reopen (or focus) the single main window, then bring the app forward. Uses
-    /// `openWindow` so a window closed earlier is recreated, which an
-    /// AppKit-only bring-to-front cannot do.
     private func openMainWindow() {
-        openWindow(id: StenoWindow.main)
-        WindowActivation.activate()
+        WindowActivation.openMainWindow(using: openWindow)
     }
 
     private func revealTranscriptsFolder() {
         let dir = engine.transcriptsDirectory
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         NSWorkspace.shared.activateFileViewerSelecting([dir])
+    }
+}
+
+/// The application menu's Settings item.
+///
+/// A `View` rather than a bare `Button` in the app's `commands` block, because
+/// `@Environment` is unavailable in an `App` struct and this needs `openWindow`:
+/// the menu bar item keeps Steno running after the main window is closed, so the
+/// command must be able to bring a window back rather than only selecting a
+/// surface in a window that is not on screen.
+public struct SettingsCommandButton: View {
+    let model: AppModel
+    @Environment(\.openWindow) private var openWindow
+
+    public init(model: AppModel) {
+        self.model = model
+    }
+
+    public var body: some View {
+        Button("Settings\u{2026}") {
+            model.surface = .settings
+            WindowActivation.openMainWindow(using: openWindow)
+        }
+        .keyboardShortcut(",", modifiers: .command)
     }
 }
 
@@ -176,12 +196,20 @@ private struct MenuBarButton: View {
     }
 }
 
-/// Brings the app forward from a secondary scene. `openWindow` reopens or focuses
-/// the window; this then activates the app so the window comes to the front over
-/// other apps. Kept tiny and main-actor isolated.
+/// Brings the app forward from outside the main window's view tree. `openWindow`
+/// reopens or focuses the window; `NSApplication.activate()` then brings the app
+/// to the front over other apps.
+///
+/// Both the menu bar popover and the Settings menu command need this exact pair,
+/// and both can be invoked with no window on screen (the menu bar item keeps the
+/// app alive after the window is closed), so the sequence lives here once rather
+/// than in each call site. An AppKit-only bring-to-front cannot substitute: it
+/// cannot recreate a window the user has closed.
 @MainActor
 enum WindowActivation {
-    static func activate() {
-        NSApplication.shared.activate(ignoringOtherApps: true)
+    /// Open or focus the single main window, then bring the app forward.
+    static func openMainWindow(using openWindow: OpenWindowAction) {
+        openWindow(id: StenoWindow.main)
+        NSApplication.shared.activate()
     }
 }

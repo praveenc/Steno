@@ -14,14 +14,13 @@ struct StenoApp: App {
     var body: some Scene {
         Window("Steno", id: StenoWindow.main) {
             RootView(model: model)
-                .tint(Color(red: 0.486, green: 0.424, blue: 0.969))
+                .tint(.stenoBrand)
                 .frame(minWidth: 880, minHeight: 620)
         }
         .defaultSize(width: 1040, height: 760)
         .commands {
             CommandGroup(replacing: .appSettings) {
-                Button("Settings\u{2026}") { model.surface = .settings }
-                    .keyboardShortcut(",", modifiers: .command)
+                SettingsCommandButton(model: model)
             }
         }
 

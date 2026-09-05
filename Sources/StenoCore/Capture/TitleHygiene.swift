@@ -13,6 +13,7 @@ enum TitleHygiene {
         "meeting, selected",
         "screen share preview",
         "zoom meeting",
+        "webex meeting",
         "untitled",
         "no title"
     ]

@@ -63,6 +63,20 @@ struct TitleHygieneTests {
         #expect(TitleHygiene.clean("Zoom Meeting") == TitleHygiene.fallback)
     }
 
+    @Test("The WebEx platform-only fallback is treated as generic")
+    func webexFallbackIsGeneric() {
+        // WebexMeetingSource.readTitle returns the literal "Webex Meeting" when
+        // no meaningful window title exists. It is the platform name, not a
+        // subject, so it must clean to the fallback and not read as real, the
+        // same as Zoom's. This matters doubly for WebEx: the title is its only
+        // session-split signal, so a generic-but-persisted title would both
+        // mislabel the note and stand in as a split signal it should not.
+        for label in ["Webex Meeting", "WebEx Meeting", "webex meeting"] {
+            #expect(TitleHygiene.clean(label) == TitleHygiene.fallback)
+            #expect(!TitleHygiene.isReal(TitleHygiene.clean(label)))
+        }
+    }
+
     @Test("Blockquoted headings shed their leading markers")
     func stripsBlockquoteMarker() {
         #expect(TitleHygiene.stripBlockquoteMarker("> # Title") == "# Title")

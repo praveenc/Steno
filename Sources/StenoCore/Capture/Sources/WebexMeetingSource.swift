@@ -20,6 +20,17 @@ struct WebexMeetingSource: MeetingSource {
     func currentObservation() -> MeetingObservation? {
         guard let (root, window) = Self.findMeeting() else { return nil }
         let lines = Self.readAllCaptions(root)
+        // A meeting window was found but no captions were read: the caption
+        // layout may differ from the three the readers know, or captions may be
+        // off in the meeting. Record the AX tree so a fix can be based on the
+        // real structure. Best-effort and throttled; it never affects capture.
+        if lines.isEmpty {
+            var roots: [(bundleId: String, node: any AXNode)] = []
+            for bid in Self.bundleIds {
+                if let r = axAppRoot(bundleId: bid) { roots.append((bid, r)) }
+            }
+            WebexCaptureDiagnostics.dumpIfStale(roots: roots)
+        }
         return MeetingObservation(
             platform: .webex,
             meetingId: "",   // read-only path exposes no stable id; coordinator treats "" as a continuation

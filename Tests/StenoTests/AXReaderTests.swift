@@ -281,6 +281,24 @@ struct WebexReaderFixtureTests {
         ])
         #expect(WebexMeetingSource.findMeetingWindow(idle) == nil)
     }
+
+    @Test("WebEx diagnostic renders the roots and caption-bearing nodes")
+    func webexDiagnosticRender() {
+        let root = FakeAXNode(role: "AXApplication", children: [
+            FakeAXNode(role: "AXWindow", title: "Webex Meeting", children: [
+                FakeAXNode(role: "AXCell", desc: "At 03:57, JP Ruiz (AWS), I understand. Row 41 of 43"),
+                FakeAXNode(role: "AXStaticText", value: "Alice: hello everyone"),
+            ])
+        ])
+        let text = WebexCaptureDiagnostics.render(roots: [("com.webex.meetingmanager", root)])
+        #expect(text.contains("Steno WebEx capture diagnostic"))
+        #expect(text.contains("== Root com.webex.meetingmanager =="))
+        #expect(text.contains("Webex Meeting"))
+        // The AXCell caption row is recorded, so a real hub-cell layout that the
+        // reader missed is visible in the dump.
+        #expect(text.contains("At 03:57, JP Ruiz (AWS)"))
+        #expect(text.contains("Alice: hello everyone"))
+    }
 }
 
 // MARK: - Slack

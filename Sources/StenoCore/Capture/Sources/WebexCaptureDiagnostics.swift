@@ -1,0 +1,95 @@
+import ApplicationServices
+import Foundation
+
+/// Best-effort, local-only diagnostics for WebEx capture. When a WebEx meeting
+/// window is present but the caption reader returns nothing, this records the
+/// WebEx Accessibility tree to `~/.steno/logs/webex-capture-diagnostic.txt` so a
+/// recurring miss can be pinned to the exact AX structure. It never affects
+/// capture and is throttled by the log file's own modification time, so the
+/// recursive tree walk cannot run on every poll of a long meeting.
+///
+/// WebEx hosts the meeting in one of several processes and renders captions in
+/// one of three layouts (the structured Captions panel, the unified-hub AXCell
+/// rows, or the floating overlay). The reader is transcribed from a prior tool
+/// and is the least field-verified of the three platforms, so a real tree dump
+/// is the fastest way to see which layout a given WebEx version actually uses.
+///
+/// This mirrors `ZoomCaptureDiagnostics`. It only captures data; it does not
+/// change how captions are read.
+enum WebexCaptureDiagnostics {
+    /// Minimum seconds between dumps. Bounds the cost over a long meeting and
+    /// avoids rewriting the file on every poll.
+    static let throttleSeconds: TimeInterval = 60
+    /// Depth and node caps keep the dump readable and small.
+    static let maxDepth = 16
+    static let maxNodes = 4000
+
+    static func logURL(fileManager: FileManager = .default) -> URL {
+        StenoPaths.baseDirectory(fileManager: fileManager)
+            .appendingPathComponent("logs", isDirectory: true)
+            .appendingPathComponent("webex-capture-diagnostic.txt")
+    }
+
+    /// Write the dump unless a recent one exists. Best-effort: any failure is
+    /// swallowed so diagnostics never disrupt capture. `roots` are the WebEx AX
+    /// roots to record (the process hosting the meeting window plus any other
+    /// running WebEx processes), keyed by bundle id for readability.
+    static func dumpIfStale(
+        roots: [(bundleId: String, node: any AXNode)],
+        fileManager: FileManager = .default
+    ) {
+        let url = logURL(fileManager: fileManager)
+        if let attrs = try? fileManager.attributesOfItem(atPath: url.path),
+           let modified = attrs[.modificationDate] as? Date,
+           Date().timeIntervalSince(modified) < throttleSeconds {
+            return
+        }
+        let text = render(roots: roots)
+        try? fileManager.createDirectory(
+            at: url.deletingLastPathComponent(),
+            withIntermediateDirectories: true
+        )
+        try? text.write(to: url, atomically: true, encoding: .utf8)
+    }
+
+    static func render(roots: [(bundleId: String, node: any AXNode)]) -> String {
+        let stamp = ISO8601DateFormatter().string(from: Date())
+        var out = "Steno WebEx capture diagnostic\n"
+        out += "Generated: \(stamp)\n"
+        out += "Reason: a WebEx meeting window was found but no captions were read "
+        out += "(the caption layout may differ from the panel, hub-cell, or overlay "
+        out += "readers, or captions may be off in the meeting).\n"
+        out += "Local only. May include caption text; do not share verbatim.\n"
+
+        for (bundleId, node) in roots {
+            out += "\n== Root \(bundleId) ==\n"
+            var count = 0
+            appendTree(node, depth: 0, count: &count, into: &out)
+        }
+        return out
+    }
+
+    private static func appendTree(
+        _ el: any AXNode,
+        depth: Int,
+        count: inout Int,
+        into out: inout String
+    ) {
+        guard depth <= maxDepth, count < maxNodes else { return }
+        count += 1
+        let indent = String(repeating: "  ", count: depth)
+        var line = "role=\(el.role)"
+        let desc = el.desc
+        let title = el.title
+        if !desc.isEmpty { line += " desc=\"\(desc)\"" }
+        if !title.isEmpty { line += " title=\"\(title)\"" }
+        if el.role == "AXStaticText" || el.role == "AXCell" {
+            let val = el.valueText
+            if !val.isEmpty { line += " value=\"\(val.prefix(80))\"" }
+        }
+        out += indent + line + "\n"
+        for child in el.children {
+            appendTree(child, depth: depth + 1, count: &count, into: &out)
+        }
+    }
+}

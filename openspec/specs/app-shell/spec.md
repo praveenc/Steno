@@ -21,13 +21,6 @@ The app SHALL present exactly two navigable surfaces (Notes and Settings) from t
 - **WHEN** the user selects Settings from the navigation sidebar
 - **THEN** the main content area displays the Settings surface
 
-### Requirement: Labeled placeholder content
-Each surface SHALL render an identifiable, labeled placeholder until its own feature change replaces it, so that the shell is verifiable before any feature logic exists.
-
-#### Scenario: Each surface shows its placeholder
-- **WHEN** the user views any surface on a fresh build
-- **THEN** that surface displays a placeholder labeled with the surface name
-
 ### Requirement: Per-user data location
 Steno SHALL store all of its persistent data (meeting transcripts, summaries, capture settings, summarization settings, and onboarding state) under a single per-user base directory in the user's home folder (`~/.steno`), rather than in the macOS Application Support directory or inside the app bundle, so the data stays in one place that is easy to reach and is untouched by reinstalling the app.
 
@@ -40,11 +33,17 @@ Steno SHALL store all of its persistent data (meeting transcripts, summaries, ca
 - **THEN** the user's transcripts, summaries, and settings under `~/.steno` are unaffected
 
 ### Requirement: Standard Settings keyboard shortcut
-Steno SHALL provide the standard macOS application Settings menu item bound to the Command+, shortcut. Invoking it SHALL select the in-window Settings surface in the main window, rather than opening a separate settings window.
+Steno SHALL provide the standard macOS application Settings menu item bound to the Command+, shortcut.
+Invoking it SHALL select the in-window Settings surface in the main window, rather than opening a separate settings window.
+Because Steno keeps running with its menu bar item after the main window is closed, invoking the shortcut SHALL also open or bring forward the main window, so the selected Settings surface is visible rather than changing state in a window that is not on screen.
 
 #### Scenario: Command+, selects Settings
 - **WHEN** the user presses Command+, while the main window is active and any surface is shown
 - **THEN** the main content area displays the Settings surface
+
+#### Scenario: Command+, with the main window closed
+- **WHEN** the user presses Command+, while the app is running with no main window on screen
+- **THEN** the main window opens and comes to the front with the Settings surface selected
 
 #### Scenario: Settings menu item is present
 - **WHEN** the user opens the application menu
@@ -80,6 +79,7 @@ These visual refinements SHALL NOT add a navigation destination or change which 
 ### Requirement: Consistent shell status presentation
 The Notes header, non-Notes toolbar indicator, status detail popover, and menu bar panel SHALL use the same capture-state vocabulary, icon treatment, typography hierarchy, and semantic colors.
 The presentations SHALL continue to derive behavior from the existing shared capture state and SHALL NOT add a manual start control.
+Every presentation SHALL read one shared derived capture state rather than deriving its own, so no two visible presentations can disagree about the current state.
 
 #### Scenario: Capture state changes
 - **WHEN** capture changes among permission-needed, not-watching, watching, and recording
@@ -88,4 +88,8 @@ The presentations SHALL continue to derive behavior from the existing shared cap
 #### Scenario: Menu bar panel opens
 - **WHEN** the user opens Steno from the menu bar
 - **THEN** the panel separates current status from quick actions using the same visual language as the main window while preserving every existing action
+
+#### Scenario: Multiple presentations are visible at once
+- **WHEN** the capture state changes while both a main-window status presentation and the menu bar icon are visible
+- **THEN** both reflect the same state, because both read the one derived state rather than computing it separately
 

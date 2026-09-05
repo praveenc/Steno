@@ -5,18 +5,17 @@ history see `CHANGELOG.md`.
 
 ## Active change
 
-`harden-swiftui-layer`: implemented and validated, awaiting review before archive.
+`harden-webex-capture`: implemented and validated, awaiting review before archive.
 
-A review of the SwiftUI layer produced this change: it fixes Command+, doing nothing when the main window is closed, moves the Notes list refresh off the main actor, removes three latent state hazards, consolidates the four capture-status derivations and three status layouts into one each, deletes seven unreferenced symbols, and adds render tests over every surface.
+A review of the WebEx capture path produced this change. It fixes three things: the WebEx fallback title `"Webex Meeting"` was not in `TitleHygiene.junk`, so it passed the generic-label filter and was persisted as a real title (and, since WebEx has no stable id and no elapsed timer, the title is its only session-split signal, so a wrong-but-persisted title was also a capture-correctness bug); WebEx had no capture diagnostics while Zoom and Slack both dump their AX tree on an empty-caption read, so `WebexCaptureDiagnostics` now mirrors them; and the `Capture session lifecycle` spec stated screen-share continuity and the connected-time reset as platform-neutral when both are Zoom-only, now scoped to platforms that expose those signals.
 
-The one behavior fix a user will notice: with the window closed the app stays alive through its menu bar item, and Command+, previously only mutated the selected surface, so it appeared dead. It now reopens and focuses the window like the menu bar's own Settings action.
+Deliberately out of scope, recorded in the proposal: the repository-wide stable-identifier inconsistency (WebEx and Slack always emit empty ids, Zoom often does, the identity requirement still says "stable"), left for its own change; and live-meeting verification of the four WebEx bundle identifiers and three caption layouts, which the new diagnostics are what enable.
 
-Two deliberate deviations from the plan, both recorded in `design.md`:
+Verified: `swift build` warning-free, 385 tests passing (up from 383), and the diagnostics render test proven to fail on a broken render before restoring. Not verified: the diagnostics file against a live WebEx meeting with captions failing to read, which needs a real meeting.
 
-- `Text(timerInterval:)` was not adopted for the elapsed timers. It renders unpadded minutes (`0:05`) where `CaptureTiming.elapsed` renders `00:05`, and keeping the appearance identical was a goal of the change. The formatter stays and is now tested.
-- `NotesBrowserModel`'s injectable `FileManager` was removed rather than threaded through the new off-main-actor scan. `FileManager` is not `Sendable`, so capturing the stored instance in a detached task is a real data race, and nothing anywhere injected a non-default instance.
+## Recently shipped: SwiftUI layer hardening
 
-Verified: `swift build` warning-free, 383 tests passing (up from 365), and the signed bundle installed in `/Applications` and run for several minutes over a real 74-transcript archive with no crash and no error originating in Steno.
+`harden-swiftui-layer` (archived) fixed Command+, doing nothing when the main window is closed, moved the Notes list refresh off the main actor, removed three latent state hazards, consolidated the four capture-status derivations and three status layouts into one each, deleted seven unreferenced symbols, and added render tests over every surface. Two deviations are recorded in its archived `design.md`: `Text(timerInterval:)` was not adopted (it renders unpadded minutes where `CaptureTiming.elapsed` pads, and identical appearance was a goal), and `NotesBrowserModel`'s injectable `FileManager` was removed rather than threaded through the off-main-actor scan (`FileManager` is not `Sendable` and nothing injected a non-default instance). Four manual UI checks (Command+, with the window closed, Notes over a real archive, VoiceOver row navigation, a live meeting capture) remain unverified and are noted in the archived `tasks.md`.
 
 ## Recently shipped: native UI polish and Kiro timeout correction
 

@@ -1,13 +1,24 @@
 # Steno
 
-Steno is a single-process macOS app that captures meeting audio context and turns
-it into clean, Obsidian-compatible notes. It is a slim, pure Swift/SwiftUI rebuild
-of an earlier two-part tool (a Swift capture app plus a Node processing service),
-collapsing everything into one native application targeting macOS 26+.
+Steno is a single-process macOS app that captures meeting context and turns
+it into clean, Obsidian-compatible notes. It reads live captions from meeting
+apps through the macOS Accessibility API, then summarizes each transcript with a
+configurable AI provider. It is a slim, pure Swift/SwiftUI rebuild of an earlier
+two-part tool (a Swift capture app plus a Node processing service), collapsing
+everything into one native application targeting macOS 26+.
 
-Status: early scaffold. Only the app shell exists today. Capture, transcript
-processing, summarization, notes/vault, and the first-run setup wizard land as
-separate, sequenced changes (see `openspec/` and `STATUS.md`).
+Steno watches for meetings on its own and captures Zoom, Cisco WebEx, and Slack
+huddles automatically, with no manual start. When a meeting ends it writes the
+transcript and, when a summarization provider is configured, an Obsidian-style
+Markdown note. Transcripts and notes stay on your Mac.
+
+Capture depends on closed captions being visible in the meeting: Steno reads the
+caption text from the Accessibility tree, so captions must be turned on in the
+meeting app for anything to be captured.
+
+Status: capture, summarization, the Notes browser, notes/vault storage, and the
+first-run setup flow have all shipped. See `openspec/` and `STATUS.md` for the
+current state and the change history.
 
 ## Requirements
 
@@ -69,7 +80,7 @@ persists across rebuilds.
 | Path | What it holds |
 |---|---|
 | `Sources/Steno/` | Thin executable: the SwiftUI `@main` entry point |
-| `Sources/StenoCore/` | App shell, views, and (later) feature modules |
+| `Sources/StenoCore/` | App shell, views, capture, summarization, and notes modules |
 | `Tests/StenoTests/` | Unit tests for StenoCore |
 | `openspec/` | Spec-driven change proposals and specs (source of truth for behavior) |
 

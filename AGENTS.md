@@ -27,12 +27,20 @@ and MCP layers are all removed. There is exactly one process and one app.
 
 ## Build and test (run on the HOST, not the container)
 
-The container has no Swift toolchain. Build and test on the host:
+The container has no Swift toolchain. Build and test on the host, through the
+wrapper that pins `swift` to Xcode:
 
 ```bash
-swift build
-DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test
+Scripts/swift.sh build
+Scripts/swift.sh test
 ```
+
+Do not run a bare `swift build`. The standalone Command Line Tools lack the SwiftUI
+macro plugin (`libSwiftUIMacros.dylib`) and the Swift Testing runner, so a bare
+`swift build` fails on the first view with "plugin for module SwiftUIMacros not
+found". The wrapper sets `DEVELOPER_DIR` to `/Applications/Xcode.app/Contents/Developer`
+for one invocation and respects a caller-provided value. `Scripts/bundle.sh` applies
+the same pin itself.
 
 The `openspec` CLI also runs on the host.
 

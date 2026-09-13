@@ -20,6 +20,20 @@
 
 set -euo pipefail
 
+# Build with Xcode's toolchain. SwiftUI's macros (@State, @Bindable, ...) are
+# a compiler plugin, libSwiftUIMacros.dylib, that ships only inside Xcode; the
+# standalone Command Line Tools do not carry it, so a bare `swift build` fails
+# with "plugin for module SwiftUIMacros not found". Respect a caller-provided
+# DEVELOPER_DIR (a different Xcode install), otherwise default to the standard
+# location, and fail early with a clear message if that is not an Xcode.
+export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
+if [[ ! -d "$DEVELOPER_DIR/Platforms/MacOSX.platform" ]]; then
+    echo "error: DEVELOPER_DIR=$DEVELOPER_DIR is not an Xcode toolchain." >&2
+    echo "       Steno needs Xcode (not just the Command Line Tools) to build." >&2
+    echo "       Install Xcode, or point DEVELOPER_DIR at its Contents/Developer." >&2
+    exit 1
+fi
+
 BUNDLE_ID="dev.steno.Steno"
 APP_NAME="Steno"
 MIN_MACOS="26.0"

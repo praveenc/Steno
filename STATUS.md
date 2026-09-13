@@ -13,7 +13,7 @@ Still true and unchanged: WebEx has no stable meeting id and no process-running 
 
 Verified: build warning-free with the Xcode toolchain, 390 tests passing (up from 385), and the timer tests proven to fail on a broken reader before restoring. Not verified: an actual back-to-back same-titled WebEx split in the field.
 
-Note for the host build: `swift build` under the bare Command Line Tools now fails on the SwiftUI `@State` macro ("plugin for module SwiftUIMacros not found"); the CLT at `/Library/Developer/CommandLineTools` reports Swift 6.4. Use `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer` for `swift build` as well as `swift test`.
+Toolchain note: the standalone Command Line Tools do not ship the SwiftUI macro plugin (`libSwiftUIMacros.dylib`), so a bare `swift build` fails on the first `@State`. Fixed in this change by `Scripts/swift.sh`, a wrapper that pins `DEVELOPER_DIR` to Xcode for one invocation, plus the same pin inside `Scripts/bundle.sh`; README and AGENTS.md now point at the wrapper. The CLT receipt shows it was updated on 2026-09-09 (Swift 6.4), which is when the bare build started failing.
 
 ## Recently shipped: WebEx capture hardening
 

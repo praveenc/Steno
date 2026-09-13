@@ -23,27 +23,32 @@ current state and the change history.
 ## Requirements
 
 - macOS 26 or later
-- Swift 6.1+ toolchain (Xcode 26+ or matching Command Line Tools)
+- Xcode 26 or later. The standalone Command Line Tools are not enough: SwiftUI's
+  macros (`@State`, `@Bindable`, and friends) are a compiler plugin that ships only
+  inside Xcode, and so is the Swift Testing runner. A bare `swift build` under the
+  Command Line Tools fails with "plugin for module SwiftUIMacros not found".
 
 ## Build and run
 
+Use the wrapper, which points `swift` at Xcode for one invocation without changing
+your machine-wide `xcode-select`:
+
 ```bash
 # Build the app
-swift build
+Scripts/swift.sh build
 
 # Run it (launches the shell window)
-swift run Steno
+Scripts/swift.sh run Steno
 ```
+
+The wrapper is just `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift "$@"`
+with a check that the path is really an Xcode. If your Xcode lives elsewhere, set
+`DEVELOPER_DIR` yourself and the wrapper respects it.
 
 ## Test
 
-Tests use the Swift Testing framework, which ships with the full Xcode toolchain
-(the Command Line Tools alone build the app but do not include the test runner).
-Point the build at Xcode for the test command, without changing your global
-toolchain selection:
-
 ```bash
-DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test
+Scripts/swift.sh test
 ```
 
 ## Package as an app (.app bundle)

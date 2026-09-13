@@ -187,11 +187,12 @@ Steno SHALL present a capture status indicator that is visible and reachable fro
 
 ### Requirement: Deterministic caption extraction contract
 The per-platform Accessibility readers SHALL derive their captions, meeting-active
-signal, title, and meeting identifier as a deterministic function of the Accessibility
-node tree they are given, independent of any live process. Each reader SHALL be
-exercisable against an in-memory node tree so its output for a known meeting UI layout is
-verifiable without a running meeting. Refactoring the readers to read through this seam
-SHALL NOT change what is captured at runtime.
+signal, title, meeting identifier, and (where the platform exposes one) elapsed-since-join
+timer as a deterministic function of the Accessibility node tree they are given,
+independent of any live process. Each reader SHALL be exercisable against an in-memory
+node tree so its output for a known meeting UI layout is verifiable without a running
+meeting. Refactoring the readers to read through this seam SHALL NOT change what is
+captured at runtime.
 
 #### Scenario: Zoom caption table is read into ordered speaker and text lines
 - **WHEN** a reader is given a node tree containing Zoom's closed-caption `AXTable` with
@@ -210,6 +211,18 @@ SHALL NOT change what is captured at runtime.
   overlay)
 - **THEN** it returns the same ordered speaker and text lines for that layout, preferring
   the panel, then hub cells, then the overlay
+
+#### Scenario: WebEx call duration is read as the elapsed-since-join timer
+- **WHEN** a reader is given a WebEx meeting window containing a static text labeled
+  `Call duration` whose value is an `MM:SS` or `H:MM:SS` clock
+- **THEN** the observation carries that clock as elapsed-since-join seconds, so the
+  coordinator's connected-time reset can split back-to-back WebEx meetings that share a
+  title; when no such text exists the observation carries no elapsed value
+
+#### Scenario: WebEx call duration marks the window as in-meeting
+- **WHEN** a WebEx window exposes the `Call duration` static text but none of the toolbar
+  buttons the reader otherwise looks for
+- **THEN** the reader still treats it as a meeting window
 
 #### Scenario: Slack captions are read from a labeled container or a combined-caption fallback
 - **WHEN** a reader is given a Slack huddle node tree whose captions are in a labeled

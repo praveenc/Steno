@@ -282,6 +282,70 @@ struct WebexReaderFixtureTests {
         #expect(WebexMeetingSource.findMeetingWindow(idle) == nil)
     }
 
+    /// A meeting window shaped like the 2026-09-11 live dump: title, Meeting
+    /// Info button, the meeting name as a static text, the `Call duration`
+    /// timer with its label in the node title and the clock in its value, then
+    /// the toolbar.
+    private func liveMeetingWindow(duration: String) -> FakeAXNode {
+        FakeAXNode(role: "AXWindow", title: "AWS: FS - Bedrock sync ", children: [
+            FakeAXNode(role: "AXButton", title: "Meeting Info"),
+            FakeAXNode(role: "AXStaticText", value: "AWS: FS - Bedrock sync "),
+            FakeAXNode(role: "AXStaticText", title: "Call duration", value: duration),
+            FakeAXNode(role: "AXButton", title: "Closed captions more options"),
+            FakeAXNode(role: "AXButton", title: "Leave meeting"),
+        ])
+    }
+
+    @Test("Reads the Call duration timer as elapsed-since-join seconds")
+    func callDuration() {
+        #expect(WebexMeetingSource.readCallDuration(liveMeetingWindow(duration: "09:24")) == 9 * 60 + 24)
+        #expect(WebexMeetingSource.readCallDuration(liveMeetingWindow(duration: "1:02:05")) == 3600 + 120 + 5)
+        #expect(WebexMeetingSource.readCallDuration(liveMeetingWindow(duration: "00:00")) == 0)
+    }
+
+    @Test("No Call duration text yields no elapsed value")
+    func callDurationAbsent() {
+        let window = FakeAXNode(role: "AXWindow", children: [
+            FakeAXNode(role: "AXButton", title: "Leave meeting"),
+            // A caption-shaped clock in an unlabeled static text must not be
+            // mistaken for the timer.
+            FakeAXNode(role: "AXStaticText", value: "03:57"),
+        ])
+        #expect(WebexMeetingSource.readCallDuration(window) == nil)
+        // Unparseable value: label present, no clock.
+        #expect(WebexMeetingSource.readCallDuration(liveMeetingWindow(duration: "connecting")) == nil)
+    }
+
+    @Test("Call duration beyond the depth cap is ignored")
+    func callDurationDepthCap() {
+        var node = FakeAXNode(role: "AXStaticText", title: "Call duration", value: "05:00")
+        for _ in 0..<5 { node = FakeAXNode(role: "AXGroup", children: [node]) }
+        let window = FakeAXNode(role: "AXWindow", children: [node])
+        #expect(WebexMeetingSource.readCallDuration(window) == nil)
+    }
+
+    @Test("Call duration alone marks a window as in-meeting")
+    func callDurationIsMeetingSignal() {
+        let onlyTimer = FakeAXNode(children: [
+            FakeAXNode(role: "AXWindow", children: [
+                FakeAXNode(role: "AXStaticText", title: "Call duration", value: "00:42")
+            ])
+        ])
+        #expect(WebexMeetingSource.findMeetingWindow(onlyTimer) != nil)
+        // The older label still counts.
+        let older = FakeAXNode(children: [
+            FakeAXNode(role: "AXWindow", children: [
+                FakeAXNode(role: "AXStaticText", desc: "Meeting duration", value: "00:42")
+            ])
+        ])
+        #expect(WebexMeetingSource.findMeetingWindow(older) != nil)
+        // A plain static text is not a signal.
+        let plain = FakeAXNode(children: [
+            FakeAXNode(role: "AXWindow", children: [FakeAXNode(role: "AXStaticText", value: "00:42")])
+        ])
+        #expect(WebexMeetingSource.findMeetingWindow(plain) == nil)
+    }
+
     @Test("WebEx diagnostic renders the roots and caption-bearing nodes")
     func webexDiagnosticRender() {
         let root = FakeAXNode(role: "AXApplication", children: [

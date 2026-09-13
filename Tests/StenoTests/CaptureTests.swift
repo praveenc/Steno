@@ -478,6 +478,24 @@ struct SessionCoordinatorTests {
         #expect({ if case .continued = outcome { return true } else { return false } }())
         #expect(coord.current?.title == "Weekly sync")
     }
+
+    @Test("Same-titled back-to-back WebEx meetings split on the Call duration reset")
+    func webexCallDurationSplits() {
+        // WebEx has no meeting id, so without the timer two meetings in the same
+        // recurring series (same title) would merge. With the Call duration read
+        // as connectedElapsed, the large drop on the second join splits them.
+        var coord = SessionCoordinator(graceWindow: 90)
+        _ = coord.advance(obs(.webex, id: "", title: "Team sync", connected: 60), now: t0)
+        _ = coord.advance(obs(.webex, id: "", title: "Team sync", connected: 900), now: t0.addingTimeInterval(840))
+        let outcome = coord.advance(obs(.webex, id: "", title: "Team sync", connected: 30), now: t0.addingTimeInterval(900))
+        guard case .switched(let ended, let started) = outcome else {
+            Issue.record("expected .switched, got \(outcome)")
+            return
+        }
+        #expect(ended.title == "Team sync")
+        #expect(started.title == "Team sync")
+        #expect(ended.startedAt != started.startedAt)
+    }
 }
 
 // MARK: - End to end through the fake source

@@ -35,7 +35,8 @@ struct WebexMeetingSource: MeetingSource {
             platform: .webex,
             meetingId: "",   // read-only path exposes no stable id; coordinator treats "" as a continuation
             rawTitle: Self.readTitle(window),
-            captions: lines
+            captions: lines,
+            connectedElapsed: Self.readCallDuration(window)
         )
     }
 
@@ -57,6 +58,18 @@ struct WebexMeetingSource: MeetingSource {
         return candidates.max { $0.children.count < $1.children.count }
     }
 
+    /// Labels WebEx puts on the elapsed-since-join timer, by build. The current
+    /// client uses `Call duration` in the node's title (seen in a live dump);
+    /// `Meeting duration` is kept for older builds. Compared case-insensitively
+    /// against both title and description.
+    static let durationLabels: Set<String> = ["call duration", "meeting duration"]
+
+    static func isDurationTimer(_ el: any AXNode) -> Bool {
+        guard el.role == "AXStaticText" else { return false }
+        return durationLabels.contains(el.title.lowercased())
+            || durationLabels.contains(el.desc.lowercased())
+    }
+
     /// True when the subtree looks like a live meeting: a closed-caption or
     /// leave/end button, or the meeting-duration timer. Every signal is a
     /// meeting-only element so the always-running hub process does not mint
@@ -70,11 +83,30 @@ struct WebexMeetingSource: MeetingSource {
             if label.contains("leave meeting") || label.contains("end meeting")
                 || label.contains("leave call") || label.contains("end call") { return true }
         }
-        if role == "AXStaticText", el.desc == "Meeting duration" { return true }
+        if isDurationTimer(el) { return true }
         for child in el.children {
             if windowHasMeetingToolbar(child, depth: depth + 1) { return true }
         }
         return false
+    }
+
+    // MARK: - Elapsed timer
+
+    /// Elapsed-since-join seconds from the meeting window's `Call duration`
+    /// text, or nil when it is absent or unparseable. Matched by label rather
+    /// than by clock shape so a caption timestamp or a chat message can never be
+    /// mistaken for it. The node sits directly under the window in the live tree,
+    /// so the depth cap is small. Feeds the coordinator's connected-time reset,
+    /// which is what lets two back-to-back same-titled WebEx meetings split.
+    static func readCallDuration(_ window: any AXNode, depth: Int = 0) -> Int? {
+        if depth > 4 { return nil }
+        if isDurationTimer(window) {
+            return ZoomMeetingSource.parseConnectedElapsed(window.valueText)
+        }
+        for child in window.children {
+            if let elapsed = readCallDuration(child, depth: depth + 1) { return elapsed }
+        }
+        return nil
     }
 
     // MARK: - Captions (panel > hub cells > floating overlay)

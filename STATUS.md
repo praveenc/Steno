@@ -5,13 +5,19 @@ history see `CHANGELOG.md`.
 
 ## Active change
 
-`harden-webex-capture`: implemented and validated, awaiting review before archive.
+`webex-call-duration`: implemented and validated, awaiting review before archive.
 
-A review of the WebEx capture path produced this change. It fixes three things: the WebEx fallback title `"Webex Meeting"` was not in `TitleHygiene.junk`, so it passed the generic-label filter and was persisted as a real title (and, since WebEx has no stable id and no elapsed timer, the title is its only session-split signal, so a wrong-but-persisted title was also a capture-correctness bug); WebEx had no capture diagnostics while Zoom and Slack both dump their AX tree on an empty-caption read, so `WebexCaptureDiagnostics` now mirrors them; and the `Capture session lifecycle` spec stated screen-share continuity and the connected-time reset as platform-neutral when both are Zoom-only, now scoped to platforms that expose those signals.
+The first live WebEx Accessibility dump (2026-09-11, written by the diagnostics added in `harden-webex-capture`) showed the meeting window carries an elapsed-since-join timer: an `AXStaticText` titled `Call duration` with an `MM:SS` value, directly under the window. `WebexMeetingSource` now reads it and reports it as `connectedElapsed`, reusing Zoom's clock parser, so the coordinator's connected-time reset can split two back-to-back WebEx meetings that share a title. Until now a title change was WebEx's only split signal, so a recurring series with a fixed subject merged into one transcript. The same label is also accepted as an in-meeting signal; the reader previously looked only for `Meeting duration`, which the current build does not emit.
 
-Deliberately out of scope, recorded in the proposal: the repository-wide stable-identifier inconsistency (WebEx and Slack always emit empty ids, Zoom often does, the identity requirement still says "stable"), left for its own change; and live-meeting verification of the four WebEx bundle identifiers and three caption layouts, which the new diagnostics are what enable.
+Still true and unchanged: WebEx has no stable meeting id and no process-running override, and which of the three caption layouts current WebEx renders is unknown (the dump predates captions being switched on; capture itself is confirmed by a 322-line transcript from the same meeting).
 
-Verified: `swift build` warning-free, 385 tests passing (up from 383), and the diagnostics render test proven to fail on a broken render before restoring. Not verified: the diagnostics file against a live WebEx meeting with captions failing to read, which needs a real meeting.
+Verified: build warning-free with the Xcode toolchain, 390 tests passing (up from 385), and the timer tests proven to fail on a broken reader before restoring. Not verified: an actual back-to-back same-titled WebEx split in the field.
+
+Note for the host build: `swift build` under the bare Command Line Tools now fails on the SwiftUI `@State` macro ("plugin for module SwiftUIMacros not found"); the CLT at `/Library/Developer/CommandLineTools` reports Swift 6.4. Use `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer` for `swift build` as well as `swift test`.
+
+## Recently shipped: WebEx capture hardening
+
+`harden-webex-capture` (archived) added `"webex meeting"` to the generic-title filter (the WebEx fallback label was being persisted as a real title, and title is WebEx's only session-split signal), added `WebexCaptureDiagnostics` mirroring Zoom and Slack, and scoped the lifecycle spec's screen-share and connected-time-reset guarantees to platforms that expose those signals. Field-tested for several days on a live WebEx; capture works once closed captions are on in the meeting.
 
 ## Recently shipped: SwiftUI layer hardening
 

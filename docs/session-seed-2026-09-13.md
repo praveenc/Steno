@@ -32,6 +32,7 @@ Not yet field-confirmed: an actual same-titled back-to-back WebEx split.
 - The `meeting-capture` spec's `Meeting identity and title` requirement says "stable meeting identifier," but WebEx and Slack always emit `meetingId: ""` and Zoom often does. Repo-wide inconsistency, needs its own change.
 - Which of the three WebEx caption layouts (panel, hub `AXCell`, overlay) current WebEx renders. Capture works; the dump predates captions being on, so the layout is unknown.
 - Four manual UI checks from `harden-swiftui-layer` (Command+, with window closed, Notes over a real archive, VoiceOver row navigation) were never run; recorded in that archive's `tasks.md`.
+- Parked: why `SummarizationSettingsModel.selectedProvider` was written to collapse every non-Kiro family to Bedrock. See the decisions under the next feature; check the archive before undoing it, then move on.
 - The AX tree walk on the 1.5s capture tick is main-actor synchronous. Idle CPU is ~5-8% and was that way before this session. Needs an Instruments trace before anyone touches it.
 
 ## Toolchain (this bit you the moment you run anything)
@@ -135,6 +136,12 @@ The gap is the settings model and UI, not the providers:
 So the Anthropic change is mostly: make `selectProvider` and `selectedProvider` honor `.anthropicMessages`, set that family's defaults (base URL `https://api.anthropic.com`, the `authScheme` Anthropic needs, a default model), add the picker entry in both surfaces, add an Anthropic model list to `ModelCatalog`, make sure the key path resolves `.keychain` for it, and test it. Read `AnthropicMessagesProvider.swift` and `SummarizationSettings.swift` first to see what `authScheme` and `endpointBaseURL` defaults it expects; do not guess the header scheme.
 
 OpenRouter is an OpenAI-compatible endpoint with a different base URL, so it likely fits `openAICompatible` with a preset, not a new family. Decide that in the design.
+
+### Decisions already made (do not re-ask)
+
+1. One OpenSpec change per provider, in this order: Anthropic, OpenAI, OpenRouter, generic OpenAI-compatible. Each is tested thoroughly, merged, archived, bundled, and installed before the next starts. Do not batch them.
+2. The user has a real Anthropic API key and will supply it at the machine for end-to-end proof (a real summary written to a note). Unit tests use `FakeTransport` and need no key; the key is only for the final live check, and it goes into Keychain through the app's own Save Key path, never into a file, a log, a test, or a commit.
+3. Parked, with a note: `selectedProvider` collapses every non-Kiro family to Bedrock, and its doc comment says this is so "the picker always shows a valid selection," which reads as a deliberate choice. The Anthropic change must still undo the collapse for `.anthropicMessages`, but nobody has yet checked `openspec/changes/archive/` for the change that introduced it or whether a reason (an internal constraint, a half-finished migration) still applies. Do that check as the first step of the Anthropic design, record what you find in that design, and do not spend more than a few minutes on it.
 
 ### How to start
 

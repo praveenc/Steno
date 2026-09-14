@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Observation
 
@@ -50,6 +51,9 @@ public final class AppModel {
     public var menuBarSymbol: String { captureState.menuBarSymbol }
 
     @ObservationIgnored private var didStart = false
+    /// Keeps the quit observer registered for the life of the process; removed
+    /// only by a test that wants to tear a model down cleanly.
+    @ObservationIgnored private var terminationObserver: NSObjectProtocol?
 
     /// The app entry point creates the shared model with no arguments; the
     /// injectable designated initializer below stays internal for tests.
@@ -81,7 +85,8 @@ public final class AppModel {
 
     /// One-time launch wiring: prepare notifications, apply the configured grace
     /// window, keep it applied on later changes, start or stop watching when the
-    /// launch toggle changes, and resume watching now. Idempotent.
+    /// launch toggle changes, hand each saved transcript to the summarizer,
+    /// finalize on quit, and resume watching now. Idempotent.
     func start() {
         guard !didStart else { return }
         didStart = true
@@ -94,7 +99,38 @@ public final class AppModel {
             guard let self else { return }
             if enabled { self.refreshAndResume() } else { self.engine.stopPolling() }
         }
+        // The saved-transcript hand-off lives here, on the process-lifetime
+        // model, not on a view: a view's onChange unmounts with its window, and
+        // capture keeps running through the menu bar item after the window
+        // closes, so a view-bound observer would silently stop automatic
+        // summarization exactly when the user is not looking.
+        engine.onTranscriptSaved = { [weak self] saved in
+            guard let self else { return }
+            Task { await self.handleTranscriptSaved(saved) }
+        }
+        // A quit during a meeting (menu bar Quit, Command-Q, the Dock) must
+        // finalize like a normal meeting end: sidecar, notification, and the
+        // saved transcript for launch-time backfill to pick up. SwiftUI's Window
+        // scene has no applicationShouldTerminate hook, and this notification
+        // fires on every quit path before the process exits.
+        terminationObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.willTerminateNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.finalizeForTermination()
+            }
+        }
         refreshAndResume()
+    }
+
+    /// What the quit path does: finalize the active session so the transcript
+    /// carries its sidecar and is handed to the summarizer. Exposed so a test
+    /// can exercise it directly; posting the real termination notification is
+    /// process-wide and would reach every live model in the test process.
+    func finalizeForTermination() {
+        engine.finishCurrentSession()
     }
 
     /// Re-check permission and resume watching if it should be running but is

@@ -106,9 +106,6 @@ public struct RootView: View {
         .onChange(of: appearsActive) { _, active in
             if active { model.refreshAndResume() }
         }
-        .onChange(of: model.engine.lastSaved) { _, saved in
-            Task { await model.handleTranscriptSaved(saved) }
-        }
         .onChange(of: model.summarizer.status) { _, status in
             // A background summary finished: refresh the Notes list so the new
             // summary appears without the user pressing Refresh. This is the one

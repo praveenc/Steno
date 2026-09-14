@@ -29,6 +29,12 @@ enum ProviderFamily: String, Codable, Sendable, CaseIterable {
     /// The local kiro-cli command-line tool. It owns authentication (a Builder ID
     /// or internal login) and model access, so Steno stores no key for it.
     case kiroCLI
+
+    /// The families the provider picker offers, in display order. A family not
+    /// listed here can still be configured on disk and summarizes normally, but
+    /// the picker reads it as the first entry so it always shows a valid
+    /// selection. Families are opened up one change at a time.
+    static let selectable: [ProviderFamily] = [.bedrockRuntimeSigV4, .anthropicMessages, .kiroCLI]
 }
 
 /// Where the bearer token is read from. The secret itself is never stored here

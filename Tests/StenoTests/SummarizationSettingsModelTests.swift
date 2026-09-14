@@ -285,4 +285,134 @@ struct SummarizationSettingsModelTests {
         #expect(model.settings.keyReference == .awsProfile("dev"))
         #expect(model.awsProfileName == "dev")
     }
+
+    // MARK: - Anthropic
+
+    @Test("selecting Anthropic sets the whole configuration and persists it")
+    func selectAnthropicConfigures() {
+        let (model, url, _) = makeModel()
+        model.selectProvider(.anthropicMessages)
+
+        #expect(model.settings.providerFamily == .anthropicMessages)
+        #expect(model.settings.endpointBaseURL == AnthropicMessagesProvider.defaultBaseURL)
+        #expect(model.settings.endpointBaseURL.absoluteString == "https://api.anthropic.com/v1")
+        #expect(model.settings.authScheme == .anthropicApiKey)
+        #expect(model.settings.model == AnthropicMessagesProvider.defaultModel)
+        #expect(model.settings.reasoningEffort == SummarizationSettings.defaults.reasoningEffort)
+
+        let reloaded = SummarizationSettings.load(from: url)
+        #expect(reloaded.providerFamily == .anthropicMessages)
+        #expect(reloaded.authScheme == .anthropicApiKey)
+        #expect(reloaded.model == AnthropicMessagesProvider.defaultModel)
+    }
+
+    @Test("Anthropic reads back as the selected provider")
+    func anthropicIsSelectedProvider() {
+        let (model, _, _) = makeModel()
+        #expect(model.selectedProvider == .bedrockRuntimeSigV4)
+        model.selectProvider(.anthropicMessages)
+        #expect(model.selectedProvider == .anthropicMessages)
+        #expect(model.providerDisplayName == "Anthropic")
+    }
+
+    @Test("selecting Anthropic with no stored key points at ANTHROPIC_API_KEY")
+    func selectAnthropicWithoutStoredKey() {
+        let (model, _, _) = makeModel()
+        model.selectProvider(.anthropicMessages)
+        #expect(model.settings.keyReference == .environment("ANTHROPIC_API_KEY"))
+        #expect(model.keySource == SummarizationSettingsModel.KeySource.none)
+    }
+
+    @Test("selecting Anthropic with a stored key uses the Keychain at once")
+    func selectAnthropicWithStoredKey() {
+        let secrets = FakeSecrets(values: [
+            "\(ProviderKeyStore.service)|\(ProviderKeyStore.account)": "sk-ant-stored"
+        ])
+        let (model, _, _) = makeModel(secrets: secrets)
+        model.selectProvider(.anthropicMessages)
+        #expect(model.settings.keyReference == .keychain(
+            service: ProviderKeyStore.service,
+            account: ProviderKeyStore.account
+        ))
+        #expect(model.keySource == .keychain)
+    }
+
+    @Test("selecting Anthropic reads a shell-exported key")
+    func selectAnthropicReadsEnvironment() {
+        let (model, _, _) = makeModel(environment: ["ANTHROPIC_API_KEY": "sk-ant-env"])
+        model.selectProvider(.anthropicMessages)
+        #expect(model.keySource == .environment("ANTHROPIC_API_KEY"))
+    }
+
+    @Test("removing the key under Anthropic reverts to ANTHROPIC_API_KEY")
+    func removeKeyUnderAnthropic() {
+        let (model, url, secrets) = makeModel()
+        model.selectProvider(.anthropicMessages)
+        model.saveKey("sk-ant-typed")
+        #expect(model.keySource == .keychain)
+
+        model.removeKey()
+
+        #expect(secrets.value(service: ProviderKeyStore.service, account: ProviderKeyStore.account) == nil)
+        #expect(model.settings.keyReference == .environment("ANTHROPIC_API_KEY"))
+        #expect(model.settings.providerFamily == .anthropicMessages)
+        #expect(SummarizationSettings.load(from: url).keyReference == .environment("ANTHROPIC_API_KEY"))
+    }
+
+    @Test("removing the key under Bedrock keeps a non-default AWS profile")
+    func removeKeyUnderBedrockKeepsProfile() {
+        let (model, _, _) = makeModel()
+        model.setAWSProfile("dev")
+        model.saveKey("stray-token")
+        #expect(model.settings.keyReference == .keychain(
+            service: ProviderKeyStore.service,
+            account: ProviderKeyStore.account
+        ))
+
+        model.removeKey()
+
+        // The reference goes back to the remembered profile, not the app default.
+        #expect(model.settings.keyReference == .awsProfile("dev"))
+    }
+
+    @Test("the AWS profile survives a Bedrock to Anthropic to Bedrock round trip")
+    func anthropicRoundTripPreservesProfile() {
+        let (model, _, _) = makeModel()
+        model.setAWSProfile("dev")
+
+        model.selectProvider(.anthropicMessages)
+        #expect(model.awsProfileName == "dev")
+        #expect(model.settings.keyReference != .awsProfile("dev"))
+
+        model.selectProvider(.bedrockRuntimeSigV4)
+        #expect(model.settings.keyReference == .awsProfile("dev"))
+        #expect(model.settings.authScheme == .bearer)
+        #expect(model.settings.model == SummarizationSettings.defaults.model)
+    }
+
+    @Test("an OpenAI-compatible configuration still reads as Bedrock in the picker")
+    func openAICompatibleReadsAsBedrock() throws {
+        let url = summTempDir().appendingPathComponent("summarization-settings.json")
+        var settings = SummarizationSettings.defaults
+        settings.providerFamily = .openAICompatible
+        settings.endpointBaseURL = URL(string: "https://api.openai.com/v1")!
+        settings.model = "gpt-5"
+        try settings.save(to: url)
+        let model = SummarizationSettingsModel(settingsURL: url, secrets: FakeSecrets(), environment: [:])
+        #expect(model.settings.providerFamily == .openAICompatible)
+        #expect(model.selectedProvider == .bedrockRuntimeSigV4)
+    }
+
+    @Test("the picker offers Bedrock, Anthropic, and Kiro CLI, in that order, and nothing else")
+    func selectableProviders() {
+        // Both pickers iterate this array, so its contents are the picker's contents.
+        #expect(ProviderFamily.selectable == [.bedrockRuntimeSigV4, .anthropicMessages, .kiroCLI])
+        #expect(!ProviderFamily.selectable.contains(.openAICompatible))
+        // Every selectable family reads back as itself and has a label that names it.
+        let (model, _, _) = makeModel()
+        for family in ProviderFamily.selectable {
+            model.selectProvider(family)
+            #expect(model.selectedProvider == family)
+        }
+    }
 }

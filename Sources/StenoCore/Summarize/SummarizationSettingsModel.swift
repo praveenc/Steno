@@ -180,23 +180,47 @@ final class SummarizationSettingsModel {
         }
     }
 
-    /// Delete the stored key and revert the reference to the default environment
-    /// variable, so resolution falls back to the shell-provided token.
+    /// Delete the stored key and revert the reference to the active provider's
+    /// default, so resolution falls back to whatever that provider reads without
+    /// a stored key: the remembered AWS profile for Bedrock, the shell-provided
+    /// `ANTHROPIC_API_KEY` for Anthropic.
     func removeKey() {
         try? secrets.remove(
             service: ProviderKeyStore.service,
             account: ProviderKeyStore.account
         )
-        settings.keyReference = SummarizationSettings.defaults.keyReference
+        settings.keyReference = defaultKeyReference(for: settings.providerFamily)
         persist()
+    }
+
+    /// Whether the fixed `ProviderKeyStore` Keychain item currently holds a value.
+    private var hasStoredKey: Bool {
+        nonEmpty(secrets.value(service: ProviderKeyStore.service, account: ProviderKeyStore.account)) != nil
+    }
+
+    /// The key reference a family falls back to when no key is stored for it.
+    private func defaultKeyReference(for family: ProviderFamily) -> KeyReference {
+        switch family {
+        case .bedrockRuntimeSigV4:
+            return .awsProfile(settings.awsProfileName)
+        case .anthropicMessages:
+            return .environment(AnthropicMessagesProvider.environmentKeyName)
+        case .kiroCLI:
+            return .kiroCLI
+        case .openAICompatible:
+            return SummarizationSettings.defaults.keyReference
+        }
     }
 
     // MARK: - Provider selection
 
-    /// Switch the summarization provider between the two supported backends and
-    /// persist the choice. Amazon Bedrock signs requests with SigV4 using an AWS
-    /// profile; the local kiro-cli provider delegates to the kiro-cli tool and
-    /// needs no key. Any other configured family maps to the Bedrock default.
+    /// Switch the summarization provider and persist the choice. Each branch
+    /// sets the family, endpoint, model, and key reference together so no
+    /// provider is left with another's endpoint or credential pointer. Amazon
+    /// Bedrock signs requests with SigV4 using an AWS profile; Anthropic calls
+    /// the Messages API with an API key from the Keychain or the environment;
+    /// the local kiro-cli provider delegates to the kiro-cli tool and needs no
+    /// key. Any other family maps to the Bedrock default.
     func selectProvider(_ family: ProviderFamily) {
         let d = SummarizationSettings.defaults
         switch family {
@@ -205,21 +229,37 @@ final class SummarizationSettingsModel {
             settings.keyReference = .kiroCLI
             settings.model = KiroCLIProvider.defaultModel
             settings.endpointBaseURL = URL(string: "https://kiro-cli.local")!
+            settings.authScheme = d.authScheme
+        case .anthropicMessages:
+            settings.providerFamily = .anthropicMessages
+            settings.endpointBaseURL = AnthropicMessagesProvider.defaultBaseURL
+            settings.authScheme = .anthropicApiKey
+            settings.model = AnthropicMessagesProvider.defaultModel
+            settings.reasoningEffort = d.reasoningEffort
+            // A key the user already saved is used at once; otherwise fall back
+            // to the shell variable so a key exported there works with no UI step.
+            settings.keyReference = hasStoredKey
+                ? .keychain(service: ProviderKeyStore.service, account: ProviderKeyStore.account)
+                : defaultKeyReference(for: .anthropicMessages)
         default:
             settings.providerFamily = .bedrockRuntimeSigV4
             settings.keyReference = .awsProfile(settings.awsProfileName)
             settings.model = d.model
             settings.endpointBaseURL = d.endpointBaseURL
             settings.reasoningEffort = d.reasoningEffort
+            settings.authScheme = d.authScheme
         }
         persist()
     }
 
-    /// The active provider as one of the two selectable options. Any other family
-    /// (an OpenAI or Anthropic config set outside the picker) reads as Bedrock so
-    /// the picker always shows a valid selection.
+    /// The active provider as one of the picker's entries. A family that is not
+    /// yet offered in the picker (OpenAI-compatible, until its own change) reads
+    /// as the first entry: a `Picker` whose selection matches no tag renders
+    /// empty.
     var selectedProvider: ProviderFamily {
-        settings.providerFamily == .kiroCLI ? .kiroCLI : .bedrockRuntimeSigV4
+        ProviderFamily.selectable.contains(settings.providerFamily)
+            ? settings.providerFamily
+            : ProviderFamily.selectable[0]
     }
 
     // MARK: - Editable provider fields

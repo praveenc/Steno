@@ -173,25 +173,40 @@ final class SummarizationSettingsModel {
                 service: ProviderKeyStore.service,
                 account: ProviderKeyStore.account
             )
+            lastKeyError = nil
             persist()
         } catch {
-            // Best-effort: if the Keychain write fails, leave the reference and
-            // the stored settings unchanged so nothing points at a missing key.
+            // If the Keychain write fails, leave the reference and the stored
+            // settings unchanged so nothing points at a missing key, and say so.
+            lastKeyError = "Could not store the key in the Keychain: \(error.localizedDescription)"
         }
     }
 
     /// Delete the stored key and revert the reference to the active provider's
     /// default, so resolution falls back to whatever that provider reads without
     /// a stored key: the remembered AWS profile for Bedrock, the shell-provided
-    /// `ANTHROPIC_API_KEY` for Anthropic.
+    /// `ANTHROPIC_API_KEY` for Anthropic. The reference changes only after the
+    /// deletion succeeds: a failed delete leaves the key stored and referenced,
+    /// and reports the failure, so the UI never claims a key is gone while the
+    /// Keychain still holds it.
     func removeKey() {
-        try? secrets.remove(
-            service: ProviderKeyStore.service,
-            account: ProviderKeyStore.account
-        )
+        do {
+            try secrets.remove(
+                service: ProviderKeyStore.service,
+                account: ProviderKeyStore.account
+            )
+        } catch {
+            lastKeyError = "Could not remove the key from the Keychain: \(error.localizedDescription)"
+            return
+        }
+        lastKeyError = nil
         settings.keyReference = defaultKeyReference(for: settings.providerFamily)
         persist()
     }
+
+    /// The most recent Keychain failure, for the key row to show. Nil after a
+    /// successful save or remove.
+    private(set) var lastKeyError: String?
 
     /// Whether the fixed `ProviderKeyStore` Keychain item currently holds a value.
     private var hasStoredKey: Bool {

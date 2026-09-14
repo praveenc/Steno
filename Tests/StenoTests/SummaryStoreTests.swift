@@ -90,6 +90,38 @@ struct SummaryStoreTests {
         #expect(try mdFiles(in: dir).count == 2)
     }
 
+    @Test("a third same-title note in the same minute is kept, not overwritten")
+    func thirdSameMinuteCollisionKept() throws {
+        // The store used to check only the base name and then write the
+        // time-suffixed candidate unchecked, so the third meeting's note
+        // overwrote the second's. Three distinct transcripts, same title, same
+        // minute: all three notes must survive with their own sources.
+        let dir = tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let store = SummaryStore(directory: dir)
+        let when = day(hour: 9, minute: 30)
+        let transcripts = (1...3).map { transcript("Zoom_m\($0)_2026-07-18_09-30-0\($0).txt") }
+        var urls: [URL] = []
+        for t in transcripts {
+            urls.append(try store.write(
+                summary: MeetingSummary(title: "Standup", overview: "note for \(t.lastPathComponent)"),
+                forTranscript: t, date: when, platform: "Zoom", timeZone: utc
+            ))
+        }
+        #expect(urls.map(\.lastPathComponent) == [
+            "2026-07-18 Standup.md",
+            "2026-07-18 Standup 0930.md",
+            "2026-07-18 Standup 0930-2.md"
+        ])
+        #expect(try mdFiles(in: dir).count == 3)
+        // Each note still names its own transcript; nothing was overwritten.
+        for (t, u) in zip(transcripts, urls) {
+            let text = try String(contentsOf: u, encoding: .utf8)
+            #expect(NoteFile.source(fromMarkdown: text) == t.lastPathComponent)
+            #expect(store.noteURL(forTranscript: t)?.lastPathComponent == u.lastPathComponent)
+        }
+    }
+
     @Test("re-summarizing with a changed title keeps exactly one note")
     func reSummarizeKeepsOneNote() throws {
         let dir = tempDir()

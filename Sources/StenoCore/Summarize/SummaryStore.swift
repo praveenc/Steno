@@ -55,9 +55,10 @@ struct SummaryStore {
 
     /// Write the note for a transcript. The filename is `YYYY-MM-DD <Title>.md`;
     /// when a different meeting already holds that name on the same day, an HHmm
-    /// suffix disambiguates. Re-summarizing overwrites the transcript's existing
-    /// note, and when a new title changes the filename the stale file is removed,
-    /// so there is always exactly one note per transcript.
+    /// suffix disambiguates, and a numeric suffix after that. Re-summarizing
+    /// overwrites the transcript's existing note, and when a new title changes
+    /// the filename the stale file is removed, so there is always exactly one
+    /// note per transcript and a note never overwrites another transcript's.
     @discardableResult
     func write(
         summary: MeetingSummary,
@@ -71,12 +72,21 @@ struct SummaryStore {
         let source = transcript.lastPathComponent
         let existing = noteURL(forTranscript: transcript, fileManager: fileManager)
         let base = NoteFile.baseName(date: date, title: summary.title, timeZone: timeZone)
+        let stamp = NoteFile.timeStamp(date, timeZone: timeZone)
+        // Probe candidates until one is free or already belongs to this
+        // transcript. Only the base name used to be checked, so a third
+        // same-title note in one minute overwrote the second.
+        func isUsable(_ url: URL) -> Bool {
+            !fileManager.fileExists(atPath: url.path) || sourceOf(url, fileManager: fileManager) == source
+        }
         var target = directory.appendingPathComponent("\(base).md")
-        // Disambiguate only against a note that belongs to a different transcript.
-        if fileManager.fileExists(atPath: target.path),
-           sourceOf(target, fileManager: fileManager) != source {
-            let stamp = NoteFile.timeStamp(date, timeZone: timeZone)
+        if !isUsable(target) {
             target = directory.appendingPathComponent("\(base) \(stamp).md")
+            var n = 2
+            while !isUsable(target) {
+                target = directory.appendingPathComponent("\(base) \(stamp)-\(n).md")
+                n += 1
+            }
         }
         let content = NoteFile.render(
             summary: summary,
@@ -85,7 +95,7 @@ struct SummaryStore {
             source: source,
             timeZone: timeZone
         )
-        try Data(content.utf8).write(to: target)
+        try Data(content.utf8).write(to: target, options: .atomic)
         // Remove a stale note only when it is genuinely a different file. Compare
         // resolved paths: `index()` returns symlink-resolved URLs, so a raw URL
         // comparison could treat the note we just wrote as stale and delete it

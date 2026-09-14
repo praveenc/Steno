@@ -211,6 +211,7 @@ struct SettingsView: View {
                         Button("Remove Key", role: .destructive) { summarization.removeKey() }
                             .disabled(summarization.keySource != .keychain)
                     }
+                    KeyErrorRow(message: summarization.lastKeyError)
                     Text("The key is stored in your macOS Keychain, never in a settings file.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)

@@ -274,3 +274,18 @@ struct AnthropicMessagesProviderTests {
         }
     }
 }
+
+
+@Suite("URLSession transport")
+struct URLSessionTransportTests {
+    @Test("the production session allows an hour per request, not URLSession's minute")
+    func longInferenceTimeout() {
+        // A large transcript can take Claude on Bedrock many minutes; AWS
+        // recommends a client read timeout of at least 3600 seconds. The
+        // URLSession default of 60 seconds fails a healthy request.
+        let transport = URLSessionTransport()
+        #expect(URLSessionTransport.requestTimeout == 3600)
+        #expect(transport.session.configuration.timeoutIntervalForRequest == 3600)
+        #expect(transport.session.configuration.timeoutIntervalForResource == 3600)
+    }
+}

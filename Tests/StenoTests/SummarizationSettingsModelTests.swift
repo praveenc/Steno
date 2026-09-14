@@ -375,6 +375,38 @@ struct SummarizationSettingsModelTests {
         #expect(model.settings.keyReference == .awsProfile("dev"))
     }
 
+    @Test("a failed Keychain deletion leaves the key referenced and reports it")
+    func removeKeyFailureKeepsReference() {
+        let (model, url, secrets) = makeModel()
+        model.selectProvider(.anthropicMessages)
+        model.saveKey("sk-ant-typed")
+        #expect(model.keySource == .keychain)
+        #expect(model.lastKeyError == nil)
+
+        secrets.failRemove = true
+        model.removeKey()
+
+        // The Keychain still holds the key, so the reference must still point at
+        // it and the UI must not claim it is gone.
+        #expect(secrets.value(service: ProviderKeyStore.service, account: ProviderKeyStore.account) == "sk-ant-typed")
+        #expect(model.settings.keyReference == .keychain(
+            service: ProviderKeyStore.service,
+            account: ProviderKeyStore.account
+        ))
+        #expect(model.keySource == .keychain)
+        #expect(model.lastKeyError?.contains("Could not remove") == true)
+        #expect(SummarizationSettings.load(from: url).keyReference == .keychain(
+            service: ProviderKeyStore.service,
+            account: ProviderKeyStore.account
+        ))
+
+        // Once the Keychain cooperates, the remove goes through and the error clears.
+        secrets.failRemove = false
+        model.removeKey()
+        #expect(model.lastKeyError == nil)
+        #expect(model.settings.keyReference == .environment("ANTHROPIC_API_KEY"))
+    }
+
     @Test("the AWS profile survives a Bedrock to Anthropic to Bedrock round trip")
     func anthropicRoundTripPreservesProfile() {
         let (model, _, _) = makeModel()

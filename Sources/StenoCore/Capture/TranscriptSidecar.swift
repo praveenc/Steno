@@ -57,6 +57,6 @@ struct TranscriptSidecar: Codable, Equatable, Sendable {
         encoder.dateEncodingStrategy = .iso8601
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         let data = try encoder.encode(self)
-        try data.write(to: Self.url(forTranscript: transcript))
+        try data.write(to: Self.url(forTranscript: transcript), options: .atomic)
     }
 }

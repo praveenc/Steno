@@ -33,6 +33,21 @@ struct KeySourceRow: View {
     }
 }
 
+/// The most recent Keychain failure, shown under the key row so a save or
+/// remove that did not take is never silent. Renders nothing when there is none.
+struct KeyErrorRow: View {
+    let message: String?
+
+    var body: some View {
+        if let message {
+            Label(message, systemImage: "exclamationmark.triangle")
+                .font(.footnote)
+                .foregroundStyle(.red)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
 extension SummarizationSettingsModel {
     /// Binds a provider picker to the model's selectable providers (Amazon
     /// Bedrock, Anthropic, Kiro CLI). Setting a value switches the whole provider

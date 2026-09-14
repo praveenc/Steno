@@ -63,6 +63,9 @@ struct TrackingProvider: SummarizationProvider {
 /// write, and delete so settings tests never touch the real Keychain.
 final class FakeSecrets: SecretStore, @unchecked Sendable {
     private var storage: [String: String]
+    /// When set, `remove` throws instead of deleting, to model a Keychain that
+    /// refuses the operation.
+    var failRemove = false
     init(values: [String: String] = [:]) { self.storage = values }
     func value(service: String, account: String) -> String? {
         storage["\(service)|\(account)"]
@@ -71,6 +74,7 @@ final class FakeSecrets: SecretStore, @unchecked Sendable {
         storage["\(service)|\(account)"] = value
     }
     func remove(service: String, account: String) throws {
+        if failRemove { throw KeychainError.unexpectedStatus(-25300) }
         storage["\(service)|\(account)"] = nil
     }
 }

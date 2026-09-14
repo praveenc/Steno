@@ -34,7 +34,9 @@ The setup flow SHALL show whether Accessibility permission is granted, SHALL off
 - **THEN** setup proceeds and watching will resume automatically once permission is granted
 
 ### Requirement: Summarization setup step
-The setup flow SHALL let the user choose how summaries are produced (off, manual, or automatic), choose the provider (Amazon Bedrock signed with SigV4 or the local kiro-cli login), and, for Bedrock, store a provider key in the Keychain or keep an already-resolved key source. It SHALL reuse the same persisted settings and secure key storage as the Settings surface and SHALL NOT display any secret value. Selecting kiro-cli SHALL require no key.
+The setup flow SHALL let the user choose how summaries are produced (off, manual, or automatic), choose the provider (Amazon Bedrock signed with SigV4, Anthropic with an API key, or the local kiro-cli login), and, for Amazon Bedrock and Anthropic, store a provider key in the Keychain or keep an already-resolved key source.
+It SHALL reuse the same persisted settings and secure key storage as the Settings surface and SHALL NOT display any secret value.
+Selecting kiro-cli SHALL require no key.
 
 #### Scenario: Choosing a mode persists
 - **WHEN** the user picks a summarization mode in setup and finishes
@@ -47,6 +49,10 @@ The setup flow SHALL let the user choose how summaries are produced (off, manual
 #### Scenario: Selecting kiro-cli needs no key
 - **WHEN** the user selects the local kiro-cli provider in setup
 - **THEN** the step requires no key entry
+
+#### Scenario: Selecting Anthropic in setup offers key entry
+- **WHEN** the user selects Anthropic in the summaries step
+- **THEN** the step shows the key source and the key entry field, and a saved key is stored in the Keychain and referenced by the Anthropic configuration
 
 ### Requirement: Completion and re-entry
 Finishing the setup flow SHALL mark setup complete and dismiss it, returning the user to the Notes surface. The Settings surface SHALL offer a control to run setup again, which SHALL re-present the flow and re-check the Accessibility grant, so a permission dropped by a re-signed reinstall can be restored without editing settings by hand. Re-running setup SHALL NOT wipe existing settings.

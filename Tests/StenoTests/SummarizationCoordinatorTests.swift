@@ -338,4 +338,69 @@ struct SummarizationCoordinatorTests {
         #expect(entry.outcome == "notConfigured")
         #expect(entry.noteFile == nil)
     }
+
+    @Test("Anthropic settings drive the real factory end to end with the stored key")
+    func anthropicEndToEnd() async throws {
+        // The only test that exercises the whole chain together: settings, key
+        // resolution from the Keychain, the default provider factory, the
+        // Anthropic provider, and the transport. Everything else stubs the
+        // provider.
+        let dir = summTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let transcript = writeTranscript(longTranscript, in: dir)
+        let summaries = dir.appendingPathComponent("summaries", isDirectory: true)
+        let logs = dir.appendingPathComponent("logs", isDirectory: true)
+        let settingsURL = dir.appendingPathComponent("summarization-settings.json")
+
+        // Configure through the model, as the picker does, then save a key.
+        let secrets = FakeSecrets()
+        let model = SummarizationSettingsModel(settingsURL: settingsURL, secrets: secrets, environment: [:])
+        model.selectProvider(.anthropicMessages)
+        model.saveKey("sk-ant-live")
+        let settings = SummarizationSettings.load(from: settingsURL)
+        #expect(settings.providerFamily == .anthropicMessages)
+
+        let envelope = """
+        { "content": [ { "type": "text", "text": \(jsonString(sampleSummaryJSON)) } ] }
+        """
+        let transport = FakeTransport(json: envelope)
+        let coordinator = SummarizationCoordinator(
+            settingsProvider: { settings },
+            keyResolver: KeyResolver(environment: [:], secrets: secrets),
+            transport: transport,
+            notesDirectory: { summaries },
+            logsDirectory: { logs }
+        )
+
+        await coordinator.summarize(url: transcript, context: ctx)
+
+        let req = try #require(transport.lastRequest)
+        #expect(req.url?.absoluteString == "https://api.anthropic.com/v1/messages")
+        #expect(req.value(forHTTPHeaderField: "x-api-key") == "sk-ant-live")
+        #expect(req.value(forHTTPHeaderField: "Authorization") == nil)
+        #expect(req.value(forHTTPHeaderField: "anthropic-version") == "2023-06-01")
+        let body = String(data: req.httpBody ?? Data(), encoding: .utf8) ?? ""
+        #expect(body.contains("\"model\":\"\(AnthropicMessagesProvider.defaultModel)\""))
+
+        #expect(SummaryStore(directory: summaries).hasSummary(forTranscript: transcript))
+        if case .done = coordinator.status {} else {
+            Issue.record("expected done, got \(coordinator.status)")
+        }
+        let entry = try onlyLogEntry(in: logs)
+        #expect(entry.outcome == "done")
+        #expect(entry.provider == "anthropicMessages")
+
+        // The key went to the secret store and nowhere else.
+        let raw = try String(contentsOf: settingsURL, encoding: .utf8)
+        #expect(!raw.contains("sk-ant-live"))
+        let logText = try String(contentsOf: logs.appendingPathComponent(SummarizationLog.fileName), encoding: .utf8)
+        #expect(!logText.contains("sk-ant-live"))
+    }
+}
+
+/// Encode `text` as a JSON string literal, quotes included, for embedding model
+/// output inside a hand-written response envelope.
+private func jsonString(_ text: String) -> String {
+    let data = try! JSONEncoder().encode(text)
+    return String(decoding: data, as: UTF8.self)
 }

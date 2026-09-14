@@ -215,12 +215,7 @@ private struct SummariesStep: View {
 
     @ViewBuilder
     private var keySection: some View {
-        if summarization.selectedProvider == .kiroCLI {
-            Text("Kiro CLI uses its existing login. No key is needed.")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-        } else {
+        if summarization.selectedProvider.usesProviderKey {
             KeySourceRow(keySource: summarization.keySource)
             SecureField("Paste a provider key", text: $keyInput)
                 .textFieldStyle(.roundedBorder)
@@ -237,6 +232,20 @@ private struct SummariesStep: View {
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+        } else {
+            KeySourceRow(keySource: summarization.keySource)
+            Text(noKeyHint)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    /// Shown in place of the key field for a provider that takes no key.
+    private var noKeyHint: String {
+        switch summarization.selectedProvider {
+        case .kiroCLI: "Kiro CLI uses its existing login. No key is needed."
+        default: "Amazon Bedrock signs requests with your AWS profile. No key is needed."
         }
     }
 

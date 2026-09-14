@@ -202,9 +202,12 @@ struct AWSCredentialResolver: AWSCredentialProviding {
                     "AWS credential_process did not respond within \(Int(seconds))s and was stopped."
                 )
             },
-            failure: { status, stderr in
+            failure: { status, _ in
+                // The helper's stderr is dropped, not clipped: AWS documents that
+                // credential helpers can write sensitive data there, and this
+                // message reaches the UI and the permanent summarization log.
                 SummarizationError.noAccess(
-                    "credential_process exited \(status): \(String(stderr.prefix(200)))"
+                    "AWS credential_process exited \(status). Run it in a terminal to see its output."
                 )
             }
         )

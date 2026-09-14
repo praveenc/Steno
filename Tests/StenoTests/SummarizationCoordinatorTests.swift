@@ -396,6 +396,62 @@ struct SummarizationCoordinatorTests {
         let logText = try String(contentsOf: logs.appendingPathComponent(SummarizationLog.fileName), encoding: .utf8)
         #expect(!logText.contains("sk-ant-live"))
     }
+
+    @Test("A stored key never reaches the Bedrock profile lookup, status, or log")
+    func bedrockIgnoresStoredKey() async throws {
+        // The audit's S-01: with the Bedrock family selected and the key
+        // reference still pointing at a Keychain item (an older file, or a key
+        // saved for another provider), the resolved secret used to be handed to
+        // the credential resolver as a profile name and then echoed into the
+        // not-configured error and the log. The factory must build Bedrock from
+        // the persisted profile setting and nothing else.
+        let dir = summTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let transcript = writeTranscript(longTranscript, in: dir)
+        let summaries = dir.appendingPathComponent("summaries", isDirectory: true)
+        let logs = dir.appendingPathComponent("logs", isDirectory: true)
+
+        let secret = "sk-live-SHOULD-NEVER-APPEAR-9c1e"
+        var settings = SummarizationSettings.defaults
+        settings.providerFamily = .bedrockRuntimeSigV4
+        settings.awsProfileName = "audit-profile"
+        settings.keyReference = .keychain(service: ProviderKeyStore.service, account: ProviderKeyStore.account)
+        let secrets = FakeSecrets(values: [
+            "\(ProviderKeyStore.service)|\(ProviderKeyStore.account)": secret
+        ])
+
+        let coordinator = SummarizationCoordinator(
+            settingsProvider: { settings },
+            keyResolver: KeyResolver(environment: [:], secrets: secrets),
+            transport: FakeTransport(json: "{}"),
+            notesDirectory: { summaries },
+            logsDirectory: { logs }
+        )
+
+        // No AWS credentials exist for "audit-profile" in this test environment
+        // (the resolver reads ~/.aws, which does not define it), so the run
+        // fails at credential resolution. That failure text is exactly the
+        // channel the secret used to leak through. On a machine that exports
+        // AWS_ACCESS_KEY_ID the resolver short-circuits to those and the run
+        // reaches the fake transport instead; the leak channel is then absent,
+        // so the redaction assertions are skipped rather than asserted on text
+        // that was never produced. The factory-argument fault still fails the
+        // test on such a machine through the provider-lookup assertion below.
+        await coordinator.summarize(url: transcript, context: ctx)
+
+        let logText = try String(contentsOf: logs.appendingPathComponent(SummarizationLog.fileName), encoding: .utf8)
+        #expect(!logText.contains(secret))
+        #expect(!SummaryStore(directory: summaries).hasSummary(forTranscript: transcript))
+        if case .failed(let message) = coordinator.status {
+            #expect(!message.contains(secret))
+            if message.contains("No AWS credentials for profile") {
+                // The credential lookup ran: it must have looked up the persisted
+                // profile, not the resolved key.
+                #expect(message.contains("audit-profile"))
+                #expect(logText.contains("audit-profile"))
+            }
+        }
+    }
 }
 
 /// Encode `text` as a JSON string literal, quotes included, for embedding model

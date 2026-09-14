@@ -183,12 +183,19 @@ struct SummarizationSettings: Codable, Sendable, Equatable {
             .appendingPathComponent("summarization-settings.json")
     }
 
-    /// Load settings from `url`, or return defaults when the file is missing or
-    /// unreadable. Never throws for a missing file: defaults are the contract.
+    /// Load settings from `url`. A missing file yields the defaults: that is the
+    /// first-run contract and never throws. A file that exists but cannot be
+    /// read or decoded yields the defaults with summarization disabled: the
+    /// defaults turn automatic summarization on, and a damaged file must never
+    /// re-enable transmission a user had switched off. The damaged file is left
+    /// in place so it can be inspected.
     static func load(from url: URL, fileManager: FileManager = .default) -> SummarizationSettings {
-        guard let data = try? Data(contentsOf: url) else { return .defaults }
-        guard let decoded = try? JSONDecoder().decode(SummarizationSettings.self, from: data) else {
-            return .defaults
+        guard fileManager.fileExists(atPath: url.path) else { return .defaults }
+        guard let data = try? Data(contentsOf: url),
+              let decoded = try? JSONDecoder().decode(SummarizationSettings.self, from: data) else {
+            var closed = SummarizationSettings.defaults
+            closed.enabled = false
+            return closed
         }
         return decoded.normalized()
     }

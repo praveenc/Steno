@@ -199,11 +199,7 @@ struct SettingsView: View {
 
             Section("Provider Key") {
                 KeySourceRow(keySource: summarization.keySource)
-                if summarization.selectedProvider == .kiroCLI {
-                    Text("Kiro CLI uses its existing login. No key is needed here.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                } else {
+                if summarization.selectedProvider.usesProviderKey {
                     SecureField("Paste a provider key", text: $keyInput)
                     HStack {
                         Button("Save Key") {
@@ -216,6 +212,10 @@ struct SettingsView: View {
                             .disabled(summarization.keySource != .keychain)
                     }
                     Text("The key is stored in your macOS Keychain, never in a settings file.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                } else {
+                    Text(noKeyHint)
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
@@ -364,6 +364,16 @@ struct SettingsView: View {
             return "Calls the Anthropic Messages API with your API key, stored in the Keychain."
         default:
             return "Signs Bedrock requests with AWS SigV4 from your AWS profile."
+        }
+    }
+
+    /// Shown in place of the key field for a provider that takes no key.
+    private var noKeyHint: String {
+        switch summarization.selectedProvider {
+        case .kiroCLI:
+            return "Kiro CLI uses its existing login. No key is needed here."
+        default:
+            return "Amazon Bedrock signs requests with your AWS profile. No key is needed here."
         }
     }
 }

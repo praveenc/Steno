@@ -36,6 +36,17 @@ enum ProviderFamily: String, Codable, Sendable, CaseIterable {
     /// selection. Families are opened up one change at a time.
     static let selectable: [ProviderFamily] = [.bedrockRuntimeSigV4, .anthropicMessages, .kiroCLI]
 
+    /// Whether this family authenticates with a bearer or API key the user
+    /// supplies. Bedrock signs with an AWS profile and kiro-cli owns its own
+    /// login, so neither offers a key field: a secret pasted there would be
+    /// misread as a profile name.
+    var usesProviderKey: Bool {
+        switch self {
+        case .openAICompatible, .anthropicMessages: true
+        case .bedrockRuntimeSigV4, .kiroCLI: false
+        }
+    }
+
     /// The label shown in the provider picker and the Active Provider family
     /// row: the provider name, then how it authenticates.
     var displayName: String {

@@ -25,6 +25,37 @@ struct SummarizationSettingsTests {
         #expect(SummarizationSettings.load(from: url) == .defaults)
     }
 
+    @Test("A damaged settings file fails closed and is left untouched")
+    func damagedFileFailsClosed() throws {
+        let dir = summTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let url = dir.appendingPathComponent("summarization-settings.json")
+        let garbage = Data("this is not json {{{".utf8)
+        try garbage.write(to: url)
+
+        let loaded = SummarizationSettings.load(from: url)
+
+        // The defaults would turn automatic summarization on; a damaged file
+        // must not do that on the user's behalf.
+        #expect(loaded.enabled == false)
+        var expected = SummarizationSettings.defaults
+        expected.enabled = false
+        #expect(loaded == expected)
+        // The bytes stay for inspection; nothing rewrote or removed the file.
+        #expect(try Data(contentsOf: url) == garbage)
+    }
+
+    @Test("A JSON array is a damaged settings file too")
+    func nonObjectFailsClosed() throws {
+        let dir = summTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let url = dir.appendingPathComponent("summarization-settings.json")
+        try Data("[1, 2, 3]".utf8).write(to: url)
+        #expect(SummarizationSettings.load(from: url).enabled == false)
+    }
+
     @Test("Save then load round-trips")
     func roundTrip() throws {
         let dir = summTempDir()

@@ -160,10 +160,13 @@ struct KiroCLIProvider: SummarizationProvider {
             currentDirectory: KiroCLIProvider.workingDirectory(),
             timeout: KiroCLIProvider.summarizationTimeout,
             timeoutError: KiroCLIProvider.timeoutError,
-            failure: { status, stderr in
+            failure: { status, _ in
+                // stderr is dropped, not clipped: this message reaches the UI and
+                // the permanent summarization log, and a CLI can print anything
+                // there (a token, a path, a prompt echo).
                 SummarizationError.noAccess(
-                    "kiro-cli exited \(status): \(String(stderr.prefix(200))). "
-                    + "If you are not signed in, run kiro-cli login."
+                    "kiro-cli exited \(status). "
+                    + "If you are not signed in, run kiro-cli login; otherwise run it in a terminal to see its output."
                 )
             }
         )

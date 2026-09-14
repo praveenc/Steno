@@ -62,6 +62,49 @@ struct SubprocessTimeoutTests {
     }
 }
 
+/// The production failure builders drop the child's stderr. The message they
+/// build goes to the UI and to the permanent summarization log, and a credential
+/// helper or a CLI can print a secret to stderr, so the payload must never be
+/// carried through, not even a prefix of it. Each test runs the real shipped
+/// closure against a real child that prints a marker to stderr and exits nonzero.
+@Suite("Subprocess failure text redaction")
+struct SubprocessFailureRedactionTests {
+    private let marker = "SECRET-STDERR-PAYLOAD-7f3a"
+
+    @Test("credential_process failures carry the exit status and not stderr")
+    func credentialProcessRedacts() async {
+        do {
+            _ = try await AWSCredentialResolver.runProcessDefault(
+                "/bin/sh", ["-c", "echo \(marker) 1>&2; exit 3"]
+            )
+            Issue.record("expected a failure error")
+        } catch let SummarizationError.noAccess(message) {
+            #expect(message.contains("exited 3"))
+            #expect(!message.contains(marker))
+            #expect(!message.contains("SECRET"))
+        } catch {
+            Issue.record("unexpected error \(error)")
+        }
+    }
+
+    @Test("kiro-cli failures carry the exit status and the login hint, not stderr")
+    func kiroRedacts() async {
+        do {
+            _ = try await KiroCLIProvider.runProcessDefault(
+                "/bin/sh", ["-c", "echo \(marker) 1>&2; exit 4"]
+            )
+            Issue.record("expected a failure error")
+        } catch let SummarizationError.noAccess(message) {
+            #expect(message.contains("exited 4"))
+            #expect(message.contains("kiro-cli login"))
+            #expect(!message.contains(marker))
+            #expect(!message.contains("SECRET"))
+        } catch {
+            Issue.record("unexpected error \(error)")
+        }
+    }
+}
+
 @Suite("credential_process tokenization")
 struct CredentialProcessTokenizeTests {
     @Test("Splits a plain command on whitespace")

@@ -253,13 +253,16 @@ final class SummarizationCoordinator {
                 transport: transport
             )
         case .bedrockRuntimeSigV4:
-            // `token` carries the AWS profile name resolved by KeyResolver, not a
-            // secret. Credentials are fetched fresh per call inside the provider.
+            // SigV4 has no bearer key. The profile comes from the persisted
+            // setting, never from `token`: the key reference can point at a
+            // Keychain item (an older file, or a key saved for another provider),
+            // and reading that value as a profile name would put the secret into
+            // the credential lookup and, through its error text, into the log.
             return BedrockRuntimeProvider(
                 endpointBaseURL: settings.endpointBaseURL,
                 model: settings.model,
                 transport: transport,
-                credentials: AWSCredentialResolver(profile: token)
+                credentials: AWSCredentialResolver(profile: settings.awsProfileName)
             )
         case .kiroCLI:
             // `token` is the non-secret sentinel from KeyResolver and is ignored:

@@ -111,12 +111,18 @@ struct SessionCoordinator {
             return .started(started)
         }
 
-        // A new meeting is detected by any of three signals, so a back-to-back
+        // A new meeting is detected by any of four signals, so a back-to-back
         // meeting splits even when the id is empty (the common Zoom case):
+        //  - the platform changing (the composite source probes Zoom, then
+        //    WebEx, then Slack; a different platform answering means the
+        //    earlier one returned nothing, so its captions must not land in
+        //    the first platform's transcript);
         //  - a different non-empty meeting id;
         //  - a different non-empty (cleaned) title;
         //  - the connected-time elapsed resetting (a decrease beyond tolerance),
         //    which happens on a new join.
+        let platformSwitch = session.platform != obs.platform
+
         let idSwitch = !session.meetingId.isEmpty
             && !obs.meetingId.isEmpty
             && session.meetingId != obs.meetingId
@@ -138,10 +144,10 @@ struct SessionCoordinator {
             // delay, poll interval), so a near-zero ceiling wrongly merged
             // back-to-back meetings. The substantial-prior guard keeps
             // early-meeting jitter from splitting.
-            return last >= connectedResetMinPrior && (last - now) > connectedResetDrop
+            return last >= connectedResetMinPrior && (last - now) >= connectedResetDrop
         }()
 
-        if idSwitch || titleSwitch || connectedReset {
+        if platformSwitch || idSwitch || titleSwitch || connectedReset {
             let ended = session
             let started = start(from: obs, at: now)
             return .switched(ended: ended, started: started)
@@ -162,8 +168,11 @@ struct SessionCoordinator {
         // While the source process is still running the meeting UI may just be
         // unreachable (screen share, minimized), so hold far longer than when
         // the process is gone. This is what keeps a live meeting from
-        // fragmenting into multiple transcripts across a screen share.
-        let timeout = sourceProcessRunning ? processRunningGrace : graceWindow
+        // fragmenting into multiple transcripts across a screen share. The
+        // process hold is never shorter than the configured grace: the user
+        // can raise the grace to 180s, and a screen share must not then end a
+        // meeting sooner than a closed app would.
+        let timeout = sourceProcessRunning ? max(processRunningGrace, graceWindow) : graceWindow
         if now.timeIntervalSince(seen) > timeout {
             current = nil
             lastActive = nil

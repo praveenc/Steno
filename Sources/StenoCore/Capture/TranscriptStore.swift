@@ -35,18 +35,17 @@ struct TranscriptStore {
 
 /// Writes a single session's transcript file.
 ///
-/// Two modes: `append` adds lines to the end, and `rewrite` replaces the whole
-/// file from the deduplicated transcript state. The capture engine uses
-/// `rewrite` because progressive-build collapse can replace a line in place, so
-/// the file must always mirror the current deduplicated state rather than being
-/// an append-only log.
+/// `rewrite` replaces the whole file from the deduplicated transcript state. The
+/// capture engine rewrites rather than appends because progressive-build
+/// collapse can replace a line in place, so the file must always mirror the
+/// current deduplicated state rather than being an append-only log.
 ///
 /// `rewrite` is atomic: it writes the payload to a sibling temporary file and
 /// renames it into place, so the transcript path always resolves to a complete
 /// file (the previous full state or the new full state) and an interrupted write
 /// never leaves a torn transcript. Because an atomic replace swaps the file's
-/// inode, the writer holds no persistent handle across rewrites; each write opens
-/// what it needs and completes on its own.
+/// inode, the writer holds no persistent handle; each write opens what it needs
+/// and completes on its own.
 final class TranscriptWriter {
     let url: URL
 
@@ -60,19 +59,6 @@ final class TranscriptWriter {
         }
     }
 
-    func append(_ lines: [String]) throws {
-        guard !lines.isEmpty else { return }
-        let text = lines.joined(separator: "\n") + "\n"
-        guard let data = text.data(using: .utf8) else { return }
-        // Open, seek to end, write, and close within the call rather than holding
-        // a shared handle, so append never races the atomic inode swap `rewrite`
-        // performs.
-        let handle = try FileHandle(forWritingTo: url)
-        defer { try? handle.close() }
-        try handle.seekToEnd()
-        try handle.write(contentsOf: data)
-    }
-
     /// Replace the entire file with `text` (a trailing newline is added when
     /// non-empty). The write is atomic: the payload is written to a temporary
     /// file and renamed onto `url`, so a reader sees either the whole previous
@@ -82,8 +68,4 @@ final class TranscriptWriter {
         let payload = text.isEmpty ? Data() : Data((text + "\n").utf8)
         try payload.write(to: url, options: .atomic)
     }
-
-    /// No persistent handle is held, so there is nothing to close. Kept so
-    /// callers that finalize a session need no change.
-    func close() {}
 }

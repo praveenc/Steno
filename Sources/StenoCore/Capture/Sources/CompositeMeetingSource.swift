@@ -20,9 +20,11 @@ struct CompositeMeetingSource: MeetingSource {
         return nil
     }
 
-    /// Running if any composed source's capture process is running, so a live
-    /// Zoom share holds the session even when no observation is available.
-    func isCaptureProcessRunning() -> Bool {
-        sources.contains { $0.isCaptureProcessRunning() }
+    /// Running if the composed source for `platform` reports its process running,
+    /// so a live Zoom share holds a Zoom session even when no observation is
+    /// available. Each source answers only for its own platform, so an idle
+    /// Zoom app cannot hold a finished WebEx or Slack session open.
+    func isCaptureProcessRunning(for platform: MeetingPlatform) -> Bool {
+        sources.contains { $0.isCaptureProcessRunning(for: platform) }
     }
 }

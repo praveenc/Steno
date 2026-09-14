@@ -5,19 +5,31 @@ import Testing
 // MARK: - Test support
 
 /// A scripted MeetingSource for tests: returns each queued observation in turn.
+/// `processRunning` answers for every platform unless `runningPlatform` narrows
+/// it, which models a single platform's app being open.
 final class FakeMeetingSource: MeetingSource {
     private var queue: [MeetingObservation?]
     private let processRunning: Bool
-    init(_ queue: [MeetingObservation?], processRunning: Bool = false) {
+    private let runningPlatform: MeetingPlatform?
+    init(
+        _ queue: [MeetingObservation?],
+        processRunning: Bool = false,
+        runningPlatform: MeetingPlatform? = nil
+    ) {
         self.queue = queue
         self.processRunning = processRunning
+        self.runningPlatform = runningPlatform
     }
 
     func currentObservation() -> MeetingObservation? {
         queue.isEmpty ? nil : queue.removeFirst()
     }
 
-    func isCaptureProcessRunning() -> Bool { processRunning }
+    func isCaptureProcessRunning(for platform: MeetingPlatform) -> Bool {
+        guard processRunning else { return false }
+        guard let runningPlatform else { return true }
+        return platform == runningPlatform
+    }
 }
 
 private func utcCalendar() -> Calendar {
@@ -338,6 +350,57 @@ struct SessionCoordinatorTests {
         let ended = coord.advance(nil, sourceProcessRunning: true, now: t0.addingTimeInterval(91))
         #expect(ended == .ended(session))
         #expect(coord.current == nil)
+    }
+
+    @Test("The process-running hold is never shorter than the configured grace")
+    func processGraceNeverUndercutsGrace() {
+        // The user can raise the grace to 180s (the Settings maximum). With the
+        // built-in 90s process hold that used to mean a screen share ended a
+        // meeting sooner than a closed app would.
+        var coord = SessionCoordinator(graceWindow: 180)
+        let started = coord.advance(obs(id: "m-1"), now: t0)
+        guard case let .started(session) = started else { Issue.record("no start"); return }
+
+        let held = coord.advance(nil, sourceProcessRunning: true, now: t0.addingTimeInterval(120))
+        #expect(held == .idle)
+        #expect(coord.current == session)
+
+        let ended = coord.advance(nil, sourceProcessRunning: true, now: t0.addingTimeInterval(181))
+        #expect(ended == .ended(session))
+    }
+
+    @Test("A different platform is an unconditional switch")
+    func platformChangeSwitches() {
+        // A WebEx meeting starting right after a Zoom meeting, both with empty
+        // ids and the same generic title: id and title give no signal, and
+        // neither carries a timer here. The platform alone must split, or the
+        // WebEx captions land in the Zoom transcript.
+        var coord = SessionCoordinator(graceWindow: 90)
+        let started = coord.advance(obs(.zoom, id: "", title: "Untitled meeting"), now: t0)
+        guard case let .started(zoom) = started else { Issue.record("no start"); return }
+
+        let outcome = coord.advance(obs(.webex, id: "", title: "Untitled meeting"), now: t0.addingTimeInterval(5))
+        guard case let .switched(ended, began) = outcome else {
+            Issue.record("expected .switched on a platform change, got \(outcome)")
+            return
+        }
+        #expect(ended == zoom)
+        #expect(began.platform == .webex)
+    }
+
+    @Test("A connected-time drop of exactly the threshold splits; one second less does not")
+    func connectedDropBoundary() {
+        // The documented rule is "at least 60 seconds". A strict comparison
+        // silently exempted the exact boundary.
+        var exact = SessionCoordinator(graceWindow: 90)
+        _ = exact.advance(obs(id: "", connected: 200), now: t0)
+        let atThreshold = exact.advance(obs(id: "", connected: 140), now: t0.addingTimeInterval(2))
+        #expect({ if case .switched = atThreshold { return true } else { return false } }())
+
+        var under = SessionCoordinator(graceWindow: 90)
+        _ = under.advance(obs(id: "", connected: 200), now: t0)
+        let justUnder = under.advance(obs(id: "", connected: 141), now: t0.addingTimeInterval(2))
+        #expect({ if case .continued = justUnder { return true } else { return false } }())
     }
 
     @Test("reset clears the in-flight session but keeps the timeouts")

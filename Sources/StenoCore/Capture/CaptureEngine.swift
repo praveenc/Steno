@@ -28,6 +28,12 @@ final class CaptureEngine {
     var lastSavedURL: URL? { lastSaved?.url }
     /// A short human summary of the last save, for example "Weekly sync (12 lines)".
     private(set) var lastSavedSummary: String?
+    /// Called at the end of finalize with the same value written to `lastSaved`.
+    /// The app model wires this to the summarization hand-off so it runs for the
+    /// whole process lifetime; a view observer would unmount with its window and
+    /// silently stop automatic summarization while capture carried on through
+    /// the menu bar item.
+    var onTranscriptSaved: ((SavedTranscript) -> Void)?
 
     private let source: MeetingSource
     private let store: TranscriptStore
@@ -104,6 +110,10 @@ final class CaptureEngine {
         pollTask?.cancel()
         pollTask = nil
         isPolling = false
+        // Stopping the watcher is a teardown, not a pause: finalize whatever is
+        // open so the status cannot read "Recording" with nothing watching and
+        // a later start cannot continue a stale transcript.
+        finishCurrentSession()
     }
 
     func requestPermission() { authorizer.requestPrompt() }
@@ -148,7 +158,12 @@ final class CaptureEngine {
         // Only probe the process when there is no observation: if the meeting
         // UI just went unreachable (screen share) while the app is alive, hold
         // the session on the long timeout instead of the short grace window.
-        let running = observation == nil && source.isCaptureProcessRunning()
+        // Ask about the active session's own platform; with no session the
+        // answer is moot, and another platform's idle app must not hold anything.
+        let running: Bool = {
+            guard observation == nil, let platform = coordinator.current?.platform else { return false }
+            return source.isCaptureProcessRunning(for: platform)
+        }()
         switch coordinator.advance(observation, sourceProcessRunning: running, now: now) {
         case .started(let session):
             beginSession(session, with: observation, now: now)
@@ -207,7 +222,7 @@ final class CaptureEngine {
             // Pair the saved transcript with the context of the session being
             // finalized, set as one value so an observer can never read the URL
             // with a later session's context (the platform-switch desync).
-            lastSaved = SavedTranscript(
+            let saved = SavedTranscript(
                 url: writer.url,
                 context: MeetingContext(
                     title: session.title,
@@ -215,6 +230,7 @@ final class CaptureEngine {
                     date: session.startedAt
                 )
             )
+            lastSaved = saved
             lastSavedSummary = "\(session.title) (\(count) \(lineWord))"
             // Persist the captured title beside the transcript so a later
             // summarize or re-summarize can prefer it over an AI title.
@@ -226,16 +242,15 @@ final class CaptureEngine {
                 duration: accumulator.capturedDuration
             ).write(forTranscript: writer.url)
             notifier.transcriptSaved(title: session.title, lineCount: count, fileURL: writer.url)
+            onTranscriptSaved?(saved)
         } else if let writer {
             // A session that captured no caption lines (for example a Slack huddle
             // that exposes no transcript) leaves only the empty file the writer
             // created up front. Remove it so it does not pollute the Notes list or
             // trigger a "too short to summarize" skip on backfill. Best-effort:
             // failure to delete never disrupts capture.
-            writer.close()
             try? store.removeIfEmpty(writer.url)
         }
-        writer?.close()
         writer = nil
         activeSession = nil
     }

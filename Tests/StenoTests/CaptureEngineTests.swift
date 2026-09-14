@@ -56,28 +56,8 @@ private func tempDir() -> URL {
 
 @Suite("Transcript writer")
 struct TranscriptWriterTests {
-    @Test("Appends lines in order and reads back with trailing newlines")
-    func roundTrip() throws {
-        let dir = tempDir()
-        defer { try? FileManager.default.removeItem(at: dir) }
-        let store = TranscriptStore(directory: dir)
-        let session = CaptureSession(
-            platform: .zoom,
-            meetingId: "abc",
-            title: "Design review",
-            startedAt: Date(timeIntervalSinceReferenceDate: 0)
-        )
-        let writer = try store.makeWriter(for: session)
-        try writer.append(["A", "B"])
-        try writer.append(["C"])
-        writer.close()
-
-        let text = try String(contentsOf: writer.url, encoding: .utf8)
-        #expect(text == "A\nB\nC\n")
-    }
-
-    @Test("Appending nothing is a no-op")
-    func emptyAppend() throws {
+    @Test("The store creates the session file up front, empty")
+    func createsEmptyFile() throws {
         let dir = tempDir()
         defer { try? FileManager.default.removeItem(at: dir) }
         let store = TranscriptStore(directory: dir)
@@ -88,9 +68,6 @@ struct TranscriptWriterTests {
             startedAt: Date(timeIntervalSinceReferenceDate: 0)
         )
         let writer = try store.makeWriter(for: session)
-        try writer.append([])
-        writer.close()
-
         let text = try String(contentsOf: writer.url, encoding: .utf8)
         #expect(text.isEmpty)
     }
@@ -109,7 +86,6 @@ struct TranscriptWriterTests {
         let writer = try store.makeWriter(for: session)
         try writer.rewrite("A: one\nB: two\nC: three")
         try writer.rewrite("A: one\nB: two")
-        writer.close()
 
         let text = try String(contentsOf: writer.url, encoding: .utf8)
         #expect(text == "A: one\nB: two\n")
@@ -127,7 +103,6 @@ struct TranscriptWriterTests {
         let writer = try store.makeWriter(for: session)
         try writer.rewrite(String(repeating: "long line of caption text\n", count: 50))
         try writer.rewrite("short")
-        writer.close()
         let text = try String(contentsOf: writer.url, encoding: .utf8)
         #expect(text == "short\n")
     }
@@ -143,7 +118,6 @@ struct TranscriptWriterTests {
         )
         let writer = try store.makeWriter(for: session)
         for i in 1...5 { try writer.rewrite((1...i).map { "line \($0)" }.joined(separator: "\n")) }
-        writer.close()
         let text = try String(contentsOf: writer.url, encoding: .utf8)
         #expect(text == "line 1\nline 2\nline 3\nline 4\nline 5\n")
     }
@@ -160,7 +134,6 @@ struct TranscriptWriterTests {
         let writer = try store.makeWriter(for: session)
         try writer.rewrite("A: one\nB: two")
         try writer.rewrite("")
-        writer.close()
         let text = try String(contentsOf: writer.url, encoding: .utf8)
         #expect(text.isEmpty)
     }
@@ -185,7 +158,6 @@ struct TranscriptWriterTests {
         let after = try String(contentsOf: writer.url, encoding: .utf8)
         #expect(after == second + "\n")
         #expect(!after.contains("twoC"))  // no torn concatenation of old+new
-        writer.close()
     }
 }
 
@@ -472,5 +444,68 @@ struct CaptureEngineTests {
         eng.tick(now: base.addingTimeInterval(100))
         #expect(eng.phase == .idle)
         #expect(eng.activeSession == nil)
+    }
+
+    @Test("Another platform's running app does not hold a finished session")
+    func otherPlatformProcessDoesNotHold() {
+        let dir = tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        // A Slack huddle ends while the Zoom app sits open with no meeting. The
+        // fake reports a running process for Zoom only, which is what the real
+        // composite source now does. The Slack session must end on the ordinary
+        // grace, not be held for the process grace by an unrelated app.
+        let slack = MeetingObservation(
+            platform: .slack, meetingId: "", rawTitle: "Huddle", transcriptText: "A\nB"
+        )
+        let source = FakeMeetingSource([slack], processRunning: true, runningPlatform: .zoom)
+        let eng = engine(source: source, dir: dir, graceWindow: 30)
+        let base = Date(timeIntervalSinceReferenceDate: 5_000_000)
+
+        eng.tick(now: base)
+        #expect(eng.activeSession?.platform == .slack)
+        // Past the 30s grace, well inside the 90s process grace: with the OR'd
+        // probe this stayed open; it must end.
+        eng.tick(now: base.addingTimeInterval(50))
+        #expect(eng.phase == .idle)
+        #expect(eng.activeSession == nil)
+    }
+
+    @Test("Stopping the watcher finalizes the active session")
+    func stopPollingFinalizes() throws {
+        let dir = tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let source = FakeMeetingSource([makeObs(id: "m-1", title: "Weekly sync", text: "A\nB")])
+        let eng = engine(source: source, dir: dir)
+        eng.tick(now: Date(timeIntervalSinceReferenceDate: 5_000_000))
+        #expect(eng.phase == .capturing)
+
+        // stopPolling with no timer running is the same teardown the toggle
+        // drives; it must not leave the session, the writer, or the phase behind.
+        eng.stopPolling()
+
+        #expect(eng.activeSession == nil)
+        #expect(eng.phase == .idle)
+        #expect(eng.isPolling == false)
+        let saved = try #require(eng.lastSaved)
+        #expect(saved.context.title == "Weekly sync")
+        #expect(FileManager.default.fileExists(atPath: TranscriptSidecar.url(forTranscript: saved.url).path))
+    }
+
+    @Test("Finalize hands the saved transcript to the registered callback")
+    func finalizeInvokesCallback() throws {
+        let dir = tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let source = FakeMeetingSource([makeObs(id: "m-1", title: "Weekly sync", text: "A\nB")])
+        let eng = engine(source: source, dir: dir, graceWindow: 30)
+        var received: [SavedTranscript] = []
+        eng.onTranscriptSaved = { received.append($0) }
+        let base = Date(timeIntervalSinceReferenceDate: 5_000_000)
+
+        eng.tick(now: base)
+        eng.tick(now: base.addingTimeInterval(100))   // past grace: finalize
+
+        #expect(received.count == 1)
+        #expect(received.first == eng.lastSaved)
+        #expect(received.first?.context.title == "Weekly sync")
     }
 }

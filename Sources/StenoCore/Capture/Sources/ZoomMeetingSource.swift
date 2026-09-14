@@ -53,9 +53,10 @@ struct ZoomMeetingSource: MeetingSource {
     /// available. During a screen share Zoom hides the meeting window and can
     /// move the caption table beyond AX reach; the app itself stays alive, so
     /// we hold the session on the long process-running timeout rather than
-    /// finalizing and fragmenting the transcript.
-    func isCaptureProcessRunning() -> Bool {
-        axAppRoot(bundleId: Self.mainBundleId) != nil
+    /// finalizing and fragmenting the transcript. Answers only for Zoom: a
+    /// running Zoom app says nothing about a WebEx or Slack session.
+    func isCaptureProcessRunning(for platform: MeetingPlatform) -> Bool {
+        platform == .zoom && axAppRoot(bundleId: Self.mainBundleId) != nil
     }
 
     // MARK: - Detection

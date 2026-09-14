@@ -85,18 +85,26 @@ The list, from the models overview: `claude-sonnet-5`, `claude-opus-5`, `claude-
 Alternative: query `GET /v1/models` live.
 Rejected for now: it needs the key before the list can load, adds a network call to Settings, and the curated approach is what Bedrock uses; the Custom entry covers anything missing.
 
-### Picker entries stay inline in the two views
+### Picker entries come from one list on the type
 
-Both views gain one `Text("Anthropic (API key)").tag(ProviderFamily.anthropicMessages)` line.
-Alternative: a shared `selectableProviders` array with labels, iterated with `ForEach`.
-Deferred: with three entries the duplication is two lines; the OpenAI change will add a fourth and is the right moment to extract, when the shape of the label and hint pairs is known.
+Designed as two inline `Text(...).tag(...)` lines, with extraction deferred to the OpenAI change.
+Reversed during implementation: the render test for the provider form passed with the Anthropic entry deleted from the picker, because a `Picker` draws regardless of which tags it holds.
+A test can only catch a missing entry if the entries are a value it can inspect, so `ProviderFamily.selectable` (display order) and `ProviderFamily.displayName` moved onto the type, both pickers iterate the list with `ForEach`, and `selectedProvider` falls back to the list's first entry.
+The model suite asserts the list's exact contents.
+The Anthropic family label changed from "Anthropic Messages" to "Anthropic (API key)" so all three entries follow one shape: provider, then how it authenticates.
 
 ### Hint and key-section gating by capability, not by family
 
 `providerHint` gains an Anthropic branch.
 The key section already gates on `selectedProvider == .kiroCLI`, so Anthropic falls into the key-entry branch with no change; the same holds in `OnboardingView.keySection`.
 The AWS profile field already gates on `== .bedrockRuntimeSigV4`, so it disappears under Anthropic with no change.
-No new view code beyond the picker line and the hint.
+No new view code beyond the picker `ForEach` and the hint.
+
+### Every `selectProvider` branch resets `authScheme`
+
+Found by the round-trip test, not by reading: only the Anthropic branch set `authScheme`, so Bedrock to Anthropic to Bedrock left `.anthropicApiKey` in a Bedrock configuration.
+SigV4 ignores the field, so nothing broke today, but the OpenAI change would have inherited it into a bearer provider.
+All three branches now set it, which is what "no field is inherited" requires.
 
 ### Testing
 

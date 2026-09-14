@@ -5,15 +5,30 @@ history see `CHANGELOG.md`.
 
 ## Active change
 
-`webex-call-duration`: implemented and validated, awaiting review before archive.
+`add-anthropic-provider`: implemented and validated on its branch, awaiting review before merge and archive.
+First of four provider changes (Anthropic, then OpenAI, OpenRouter, generic OpenAI-compatible), each shipped on its own.
 
-The first live WebEx Accessibility dump (2026-09-11, written by the diagnostics added in `harden-webex-capture`) showed the meeting window carries an elapsed-since-join timer: an `AXStaticText` titled `Call duration` with an `MM:SS` value, directly under the window. `WebexMeetingSource` now reads it and reports it as `connectedElapsed`, reusing Zoom's clock parser, so the coordinator's connected-time reset can split two back-to-back WebEx meetings that share a title. Until now a title change was WebEx's only split signal, so a recurring series with a fixed subject merged into one transcript. The same label is also accepted as an in-meeting signal; the reader previously looked only for `Meeting duration`, which the current build does not emit.
+The Anthropic Messages provider, the Keychain key store, and the key entry UI all already existed, but the provider picker offered only Amazon Bedrock and Kiro CLI and `SummarizationSettingsModel` collapsed every other family to Bedrock.
+That was a scoping decision recorded in the archived `kiro-cli-provider` design, not a constraint.
+Anthropic (API key) is now a third picker entry in Settings and in guided setup.
+Selecting it sets the whole configuration at once (family, `https://api.anthropic.com/v1`, the `x-api-key` scheme, `claude-sonnet-5`, default reasoning effort) and points the key reference at the stored Keychain key when one exists, else at `ANTHROPIC_API_KEY`.
+The picker entries and their labels now come from `ProviderFamily.selectable` and `ProviderFamily.displayName`, iterated with `ForEach`, so a test asserts the picker's exact contents.
+`ModelCatalog` offers a curated Claude list for the Anthropic family.
 
-Still true and unchanged: WebEx has no stable meeting id and no process-running override, and which of the three caption layouts current WebEx renders is unknown (the dump predates captions being switched on; capture itself is confirmed by a 322-line transcript from the same meeting).
+Two latent faults fixed on the way: `removeKey()` always reverted to the Bedrock profile `001`, which under Anthropic would have handed a profile name to the API as the key and under Bedrock reset a customized profile; it now reverts to the active family's default.
+And only the Anthropic branch of `selectProvider` set `authScheme`, so a round trip left `.anthropicApiKey` in a Bedrock configuration; every branch resets it now.
 
-Verified: build warning-free with the Xcode toolchain, 390 tests passing (up from 385), and the timer tests proven to fail on a broken reader before restoring. Not verified: an actual back-to-back same-titled WebEx split in the field.
+Verified: build warning-free, 403 tests passing (up from 390), every new test fault-injected and shown to fail on the rule it covers, user log line count unchanged across the run.
+A new coordinator test drives the real `defaultProviderFactory` for the Anthropic family end to end against a fake transport; that factory had no test before.
+Not verified: a live summary with the user's real Anthropic key, which is the last task and needs the installed bundle.
 
-Toolchain note: the standalone Command Line Tools do not ship the SwiftUI macro plugin (`libSwiftUIMacros.dylib`), so a bare `swift build` fails on the first `@State`. Fixed in this change by `Scripts/swift.sh`, a wrapper that pins `DEVELOPER_DIR` to Xcode for one invocation, plus the same pin inside `Scripts/bundle.sh`; README and AGENTS.md now point at the wrapper. The CLT receipt shows it was updated on 2026-09-09 (Swift 6.4), which is when the bare build started failing.
+## Recently shipped: WebEx call duration
+
+`webex-call-duration` (archived) reads the WebEx meeting window's `Call duration` timer (`AXStaticText`, `MM:SS`, found by the diagnostics from `harden-webex-capture` in the first live dump) as `connectedElapsed`, reusing Zoom's clock parser, so same-titled back-to-back WebEx meetings split on the timer reset like Zoom's do.
+The same label also counts as an in-meeting signal; the old `Meeting duration` label is not emitted by current WebEx.
+Still true: WebEx has no stable meeting id and no process-running override, and which of the three caption layouts current WebEx renders is unknown.
+Not yet field-confirmed: an actual same-titled back-to-back WebEx split.
+The same change pinned the build to Xcode through `Scripts/swift.sh` after a Command Line Tools update (2026-09-09, Swift 6.4) dropped the SwiftUI macro plugin and broke a bare `swift build`.
 
 ## Recently shipped: WebEx capture hardening
 

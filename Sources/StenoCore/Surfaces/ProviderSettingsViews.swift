@@ -34,8 +34,9 @@ struct KeySourceRow: View {
 }
 
 extension SummarizationSettingsModel {
-    /// Binds a provider picker to the model's two-option provider selection.
-    /// Setting a value switches the whole provider configuration and persists it.
+    /// Binds a provider picker to the model's selectable providers (Amazon
+    /// Bedrock, Anthropic, Kiro CLI). Setting a value switches the whole provider
+    /// configuration and persists it.
     var providerBinding: Binding<ProviderFamily> {
         Binding(
             get: { self.selectedProvider },

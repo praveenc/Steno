@@ -159,8 +159,9 @@ struct SettingsView: View {
         Form {
             Section("Provider") {
                 Picker("Backend", selection: summarization.providerBinding) {
-                    Text("Amazon Bedrock (SigV4)").tag(ProviderFamily.bedrockRuntimeSigV4)
-                    Text("Kiro CLI (local login)").tag(ProviderFamily.kiroCLI)
+                    ForEach(ProviderFamily.selectable, id: \.self) { family in
+                        Text(family.displayName).tag(family)
+                    }
                 }
                 Text(providerHint)
                     .font(.footnote)
@@ -359,19 +360,10 @@ struct SettingsView: View {
         switch summarization.selectedProvider {
         case .kiroCLI:
             return "Uses your local kiro-cli login. No key is stored."
+        case .anthropicMessages:
+            return "Calls the Anthropic Messages API with your API key, stored in the Keychain."
         default:
             return "Signs Bedrock requests with AWS SigV4 from your AWS profile."
-        }
-    }
-}
-
-private extension ProviderFamily {
-    var displayName: String {
-        switch self {
-        case .openAICompatible: "OpenAI-compatible"
-        case .anthropicMessages: "Anthropic Messages"
-        case .bedrockRuntimeSigV4: "Amazon Bedrock (SigV4)"
-        case .kiroCLI: "Kiro CLI (local login)"
         }
     }
 }

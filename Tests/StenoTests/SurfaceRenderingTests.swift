@@ -170,6 +170,35 @@ struct SurfaceRenderingTests {
         expectRenders(SettingsCommandButton(model: model), width: 220, height: 44, "Settings command")
     }
 
+    @Test("The provider form renders under every selectable provider")
+    func providerFormRendersEveryProvider() throws {
+        // Each provider takes a different branch of the form (AWS profile field,
+        // key entry, kiro-cli notice, its own hint), so each is drawn once. The
+        // settings model writes to a temp file, never the user's real settings.
+        let settingsURL = summTempDir().appendingPathComponent("summarization-settings.json")
+        let summarization = SummarizationSettingsModel(
+            settingsURL: settingsURL,
+            secrets: FakeSecrets(),
+            environment: [:]
+        )
+        let capture = CaptureSettingsModel(settingsURL: nil)
+        for family in [ProviderFamily.bedrockRuntimeSigV4, .anthropicMessages, .kiroCLI] {
+            summarization.selectProvider(family)
+            #expect(summarization.selectedProvider == family)
+            expectRenders(
+                SettingsView(
+                    summarization: summarization,
+                    capture: capture,
+                    category: .constant(.provider),
+                    onRunSetupAgain: {}
+                ),
+                width: 760,
+                height: 720,
+                "provider form under \(family)"
+            )
+        }
+    }
+
     @Test("The guided setup renders at every step")
     func onboardingRendersEveryStep() throws {
         let model = makeModel(transcripts: summTempDir(), summaries: summTempDir())

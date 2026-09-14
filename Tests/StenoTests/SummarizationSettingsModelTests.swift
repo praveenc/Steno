@@ -414,5 +414,6 @@ struct SummarizationSettingsModelTests {
             model.selectProvider(family)
             #expect(model.selectedProvider == family)
         }
+        #expect(ProviderFamily.anthropicMessages.displayName == "Anthropic (API key)")
     }
 }

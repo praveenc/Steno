@@ -35,6 +35,17 @@ enum ProviderFamily: String, Codable, Sendable, CaseIterable {
     /// the picker reads it as the first entry so it always shows a valid
     /// selection. Families are opened up one change at a time.
     static let selectable: [ProviderFamily] = [.bedrockRuntimeSigV4, .anthropicMessages, .kiroCLI]
+
+    /// The label shown in the provider picker and the Active Provider family
+    /// row: the provider name, then how it authenticates.
+    var displayName: String {
+        switch self {
+        case .openAICompatible: "OpenAI-compatible"
+        case .anthropicMessages: "Anthropic (API key)"
+        case .bedrockRuntimeSigV4: "Amazon Bedrock (SigV4)"
+        case .kiroCLI: "Kiro CLI (local login)"
+        }
+    }
 }
 
 /// Where the bearer token is read from. The secret itself is never stored here

@@ -203,8 +203,9 @@ private struct SummariesStep: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text("Provider").font(.headline)
                 Picker("Provider", selection: summarization.providerBinding) {
-                    Text("Amazon Bedrock (SigV4)").tag(ProviderFamily.bedrockRuntimeSigV4)
-                    Text("Kiro CLI (local login)").tag(ProviderFamily.kiroCLI)
+                    ForEach(ProviderFamily.selectable, id: \.self) { family in
+                        Text(family.displayName).tag(family)
+                    }
                 }
                 .labelsHidden()
                 keySection

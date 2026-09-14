@@ -5,22 +5,33 @@ history see `CHANGELOG.md`.
 
 ## Active change
 
-`add-anthropic-provider`: implemented and validated on its branch, awaiting review before merge and archive.
-First of four provider changes (Anthropic, then OpenAI, OpenRouter, generic OpenAI-compatible), each shipped on its own.
+`harden-audit-findings`: implemented and validated on its branch, awaiting review before merge and archive.
 
-The Anthropic Messages provider, the Keychain key store, and the key entry UI all already existed, but the provider picker offered only Amazon Bedrock and Kiro CLI and `SummarizationSettingsModel` collapsed every other family to Bedrock.
-That was a scoping decision recorded in the archived `kiro-cli-provider` design, not a constraint.
-Anthropic (API key) is now a third picker entry in Settings and in guided setup.
-Selecting it sets the whole configuration at once (family, `https://api.anthropic.com/v1`, the `x-api-key` scheme, `claude-sonnet-5`, default reasoning effort) and points the key reference at the stored Keychain key when one exists, else at `ANTHROPIC_API_KEY`.
-The picker entries and their labels now come from `ProviderFamily.selectable` and `ProviderFamily.displayName`, iterated with `ForEach`, so a test asserts the picker's exact contents.
-`ModelCatalog` offers a curated Claude list for the Anthropic family.
+A static audit of the codebase (kept beside the change as `audit-report.md`, with every finding's disposition in `disposition.md`) found 21 defects, 10 gaps, and four improvements.
+Each was re-read against the source.
+This change takes the report's own first four priority groups: the three security findings, the five session-boundary defects, the Bedrock transport timeout, and the data-loss writers, plus the threshold nits and dead code found beside them.
+Everything else is deferred with a reason in the design; none of it was rejected as wrong.
 
-Two latent faults fixed on the way: `removeKey()` always reverted to the Bedrock profile `001`, which under Anthropic would have handed a profile name to the API as the key and under Bedrock reset a customized profile; it now reverts to the active family's default.
-And only the Anthropic branch of `selectProvider` set `authScheme`, so a round trip left `.anthropicApiKey` in a Bedrock configuration; every branch resets it now.
+Security: the Bedrock provider was built from the token the key resolver returned, so a Keychain-referenced key under the SigV4 family became the AWS profile name and was echoed into the error text and `summarization.jsonl`; the factory now reads the persisted profile and the key field is hidden for families that take no key.
+Helper stderr (credential_process, kiro-cli) no longer reaches the error text or the log.
+A damaged settings file loads with summarization disabled instead of with the automatic-on-end default.
 
-Verified: build warning-free, 403 tests passing (up from 390), every new test fault-injected and shown to fail on the rule it covers, user log line count unchanged across the run.
-A new coordinator test drives the real `defaultProviderFactory` for the Anthropic family end to end against a fake transport; that factory had no test before.
-Not verified: a live summary with the user's real Anthropic key, which is the last task and needs the installed bundle.
+Session boundaries: a platform change now splits the session; only the active session's own platform can hold it on the process grace (an idle Zoom no longer keeps a finished WebEx or Slack session open); stopping the watcher finalizes; quitting finalizes through `willTerminateNotification`; the saved-transcript hand-off is wired in `AppModel.start()` so closing the main window no longer stops automatic summarization; an exact 60 second timer drop splits; the process grace is never shorter than the configured grace.
+
+Storage and transport: the production transport allows an hour per request (URLSession's default of one minute failed every long Bedrock summary); note paths are probed until free and written atomically; a failed Keychain deletion leaves the key referenced and reports it; capture settings, summarization settings, and the sidecar are written atomically.
+The `transcript-summarization` spec now names the default model the code has used since the Opus bump.
+
+Verified: warning-free clean build, 417 tests passing three runs in a row (up from 403), every new test fault-injected and shown to fail on the rule it covers, user log line count unchanged.
+Not verified here: a quit during a live meeting producing a sidecar, which needs a real meeting.
+
+## Recently shipped: Anthropic provider
+
+`add-anthropic-provider` (archived) opened Anthropic (API key) as a third picker entry in Settings and guided setup.
+The provider, the Keychain store, and the key entry UI already existed; the settings model had collapsed every non-kiro family to Bedrock, a scoping decision from the `kiro-cli-provider` change.
+Selecting Anthropic sets the whole configuration at once and points the key reference at the stored Keychain key when one exists, else at `ANTHROPIC_API_KEY`.
+Picker entries come from `ProviderFamily.selectable` so a test asserts the picker's exact contents.
+Two latent faults fixed on the way: `removeKey()` reverting to the Bedrock profile under any provider, and `authScheme` inherited across a provider switch.
+Not yet verified: a live summary with the user's real key, which is the first thing to do after the next install.
 
 ## Recently shipped: WebEx call duration
 

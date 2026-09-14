@@ -24,8 +24,10 @@ struct ModelOption: Equatable, Sendable, Identifiable {
 /// tool is missing, not signed in, or prints something unparsable. Bedrock has
 /// no cheap listing (the control-plane `ListInferenceProfiles` API needs a
 /// separate endpoint and IAM permission), so its list is a curated set of
-/// Anthropic inference-profile ids. The Settings "Custom" field covers anything
-/// not listed for either provider.
+/// Anthropic inference-profile ids. The Anthropic direct API is also curated:
+/// its Models API needs the key before the list can load, and a fixed list
+/// matches how Bedrock is handled. The Settings "Custom" field covers anything
+/// not listed for any provider.
 enum ModelCatalog {
     /// Curated Bedrock Anthropic inference-profile ids. The current default
     /// (Opus 4.6) is listed first so it heads the Settings dropdown.
@@ -33,6 +35,16 @@ enum ModelCatalog {
         ModelOption(id: "global.anthropic.claude-opus-4-6", label: "Claude Opus 4.6"),
         ModelOption(id: "global.anthropic.claude-opus-4-7", label: "Claude Opus 4.7"),
         ModelOption(id: "global.anthropic.claude-sonnet-4-6", label: "Claude Sonnet 4.6")
+    ]
+
+    /// Curated Anthropic direct API model ids, from the Anthropic models
+    /// overview. The provider default (Sonnet 5) is listed first so it heads the
+    /// Settings dropdown.
+    static let anthropicModels: [ModelOption] = [
+        ModelOption(id: AnthropicMessagesProvider.defaultModel, label: "Claude Sonnet 5"),
+        ModelOption(id: "claude-opus-5", label: "Claude Opus 5"),
+        ModelOption(id: "claude-fable-5-1", label: "Claude Fable 5.1"),
+        ModelOption(id: "claude-haiku-4-5-20251001", label: "Claude Haiku 4.5")
     ]
 
     /// Fallback kiro-cli models used when the live list cannot be read.
@@ -43,14 +55,22 @@ enum ModelCatalog {
 
     /// The models to offer for `family`. For kiro-cli this runs the CLI off the
     /// caller's task; any failure falls back to `kiroFallbackModels` and never
-    /// throws, so the Settings picker always has something to show.
+    /// throws, so the Settings picker always has something to show. The other
+    /// families return their curated lists.
     static func options(
         for family: ProviderFamily,
         binaryPath: String = KiroCLIProvider.resolveBinaryPath(),
         isExecutable: @Sendable (String) -> Bool = { FileManager.default.isExecutableFile(atPath: $0) },
         runProcess: @Sendable (String, [String]) async throws -> Data = KiroCLIProvider.runProcessDefault
     ) async -> [ModelOption] {
-        guard family == .kiroCLI else { return bedrockModels }
+        switch family {
+        case .anthropicMessages:
+            return anthropicModels
+        case .bedrockRuntimeSigV4, .openAICompatible:
+            return bedrockModels
+        case .kiroCLI:
+            break
+        }
         guard isExecutable(binaryPath) else { return kiroFallbackModels }
         do {
             let data = try await runProcess(binaryPath, ["chat", "--list-models", "--format", "json"])

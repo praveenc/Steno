@@ -95,4 +95,14 @@ struct ModelCatalogTests {
         #expect(options.contains { $0.id == "global.anthropic.claude-opus-4-6" })
         #expect(options == ModelCatalog.bedrockModels)
     }
+
+    @Test("Anthropic returns its curated list, default first, with no Bedrock ids")
+    func anthropicCuratedList() async {
+        let options = await ModelCatalog.options(for: .anthropicMessages)
+        #expect(options == ModelCatalog.anthropicModels)
+        #expect(options.first?.id == AnthropicMessagesProvider.defaultModel)
+        // Direct API ids carry no Bedrock inference-profile prefix.
+        #expect(!options.contains { $0.id.contains("anthropic.") })
+        #expect(!options.contains { $0.id.hasPrefix("global.") })
+    }
 }

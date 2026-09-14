@@ -7,6 +7,17 @@ import Foundation
 /// header is chosen by `authScheme`. Reasoning-effort mapping to the Anthropic
 /// thinking budget is deferred; this provider omits it in v1.
 struct AnthropicMessagesProvider: SummarizationProvider {
+    /// The Anthropic direct API. The provider appends `messages` to this, so the
+    /// version segment belongs here.
+    static let defaultBaseURL = URL(string: "https://api.anthropic.com/v1")!
+    /// The current Sonnet: fast, and the best cost balance for a meeting note.
+    /// Opus and Fable are listed above it in the model catalog for users who
+    /// want them.
+    static let defaultModel = "claude-sonnet-5"
+    /// The environment variable Anthropic's own SDKs read, used as the key
+    /// reference when no key is stored in the Keychain.
+    static let environmentKeyName = "ANTHROPIC_API_KEY"
+
     let baseURL: URL
     let model: String
     let token: String

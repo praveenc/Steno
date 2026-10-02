@@ -559,6 +559,77 @@ struct SessionCoordinatorTests {
         #expect(started.title == "Team sync")
         #expect(ended.startedAt != started.startedAt)
     }
+
+    @Test("A WebEx call moving between its main and floating windows stays one session")
+    func webexWindowSwapDoesNotSplit() {
+        // The 2026-10-02 field failure: one call (Call duration climbing the
+        // whole time) became four transcripts because WebEx alternates the
+        // meeting between its subject-titled main window and its multitasking
+        // floating window, and the chrome title was taken as a real subject.
+        let subject = "AWS: FS - Bedrock sync"
+        let chrome = "Webex multitasking floating window"
+        let sequence: [(title: String, elapsed: Int)] = [
+            (subject, 840), (chrome, 870), (subject, 1020), (chrome, 1100),
+            (chrome, 1380), (subject, 1410), (chrome, 1500)
+        ]
+        var coord = SessionCoordinator(graceWindow: 30)
+        var outcomes: [SessionCoordinator.Outcome] = []
+        for (i, step) in sequence.enumerated() {
+            outcomes.append(coord.advance(
+                obs(.webex, id: "", title: step.title, connected: step.elapsed),
+                now: t0.addingTimeInterval(Double(i) * 2)
+            ))
+        }
+        guard case .started(let first) = outcomes[0] else {
+            Issue.record("expected the first poll to start a session, got \(outcomes[0])")
+            return
+        }
+        #expect(first.title == subject)
+        for (i, outcome) in outcomes.enumerated().dropFirst() {
+            guard case .continued(let session) = outcome else {
+                Issue.record("poll \(i) (\(sequence[i].title)) should continue, got \(outcome)")
+                continue
+            }
+            // The chrome title never replaces the meeting's own subject.
+            #expect(session.title == subject)
+        }
+    }
+
+    @Test("A session that began in the floating window adopts the meeting subject")
+    func fallbackTitledSessionAdoptsSubject() {
+        // Capture can begin while only the floating window is in the tree. The
+        // chrome title is generic, so the session starts under the fallback,
+        // and takes the subject the moment the main window exposes it, without
+        // a split and without moving the start.
+        var coord = SessionCoordinator(graceWindow: 30)
+        let started = coord.advance(
+            obs(.webex, id: "", title: "Webex multitasking floating window", connected: 30), now: t0)
+        guard case .started(let session) = started else {
+            Issue.record("expected a start, got \(started)")
+            return
+        }
+        #expect(session.title == TitleHygiene.fallback)
+
+        let next = coord.advance(
+            obs(.webex, id: "", title: "AWS: FS - Bedrock sync", connected: 32), now: t0.addingTimeInterval(2))
+        guard case .continued(let adopted) = next else {
+            Issue.record("expected the subject to be adopted in place, got \(next)")
+            return
+        }
+        #expect(adopted.title == "AWS: FS - Bedrock sync")
+        #expect(adopted.startedAt == session.startedAt)
+        #expect(coord.current?.title == "AWS: FS - Bedrock sync")
+    }
+
+    @Test("A real-titled session still switches on a different real title")
+    func adoptionDoesNotMaskARealSwitch() {
+        // Adoption replaces only the fallback; two real subjects remain the
+        // title-switch signal they always were.
+        var coord = SessionCoordinator(graceWindow: 30)
+        _ = coord.advance(obs(.webex, id: "", title: "Weekly sync"), now: t0)
+        let outcome = coord.advance(obs(.webex, id: "", title: "Design review"), now: t0.addingTimeInterval(2))
+        #expect({ if case .switched = outcome { return true } else { return false } }())
+    }
 }
 
 // MARK: - End to end through the fake source

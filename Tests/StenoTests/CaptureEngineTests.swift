@@ -491,6 +491,44 @@ struct CaptureEngineTests {
         #expect(FileManager.default.fileExists(atPath: TranscriptSidecar.url(forTranscript: saved.url).path))
     }
 
+    @Test("A WebEx call that swaps windows finalizes once, under the meeting subject")
+    func webexWindowSwapFinalizesOnce() throws {
+        let dir = tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        // Capture begins in the floating window (chrome title, no subject), the
+        // main window then shows the subject, and the call keeps swapping. All
+        // one call: one transcript, one sidecar, titled for the meeting.
+        func webex(_ title: String, _ text: String, _ elapsed: Int) -> MeetingObservation {
+            MeetingObservation(platform: .webex, meetingId: "", rawTitle: title,
+                               transcriptText: text, connectedElapsed: elapsed)
+        }
+        let chrome = "Webex multitasking floating window"
+        let subject = "AWS: FS - Bedrock sync"
+        let source = FakeMeetingSource([
+            webex(chrome, "Ruchi Agrawal: first line", 30),
+            webex(subject, "Ruchi Agrawal: first line\nBen Schiborr: second line", 32),
+            webex(chrome, "Ben Schiborr: second line\nRuchi Agrawal: third line", 34),
+            webex(subject, "Ruchi Agrawal: third line", 36),
+        ])
+        let eng = engine(source: source, dir: dir, graceWindow: 30)
+        var saved: [SavedTranscript] = []
+        eng.onTranscriptSaved = { saved.append($0) }
+        let base = Date(timeIntervalSinceReferenceDate: 5_000_000)
+        for i in 0..<4 { eng.tick(now: base.addingTimeInterval(Double(i) * 2)) }
+        eng.tick(now: base.addingTimeInterval(100))   // past grace: finalize
+
+        #expect(saved.count == 1)
+        let only = try #require(saved.first)
+        #expect(only.context.title == subject)
+        let sidecar = try #require(TranscriptSidecar.load(forTranscript: only.url))
+        #expect(sidecar.title == subject)
+        let text = try String(contentsOf: only.url, encoding: .utf8)
+        #expect(text.contains("first line"))
+        #expect(text.contains("third line"))
+        let files = try FileManager.default.contentsOfDirectory(atPath: dir.path).filter { $0.hasSuffix(".txt") }
+        #expect(files.count == 1)
+    }
+
     @Test("Finalize hands the saved transcript to the registered callback")
     func finalizeInvokesCallback() throws {
         let dir = tempDir()

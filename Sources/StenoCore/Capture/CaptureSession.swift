@@ -5,7 +5,9 @@ import Foundation
 struct CaptureSession: Equatable, Sendable {
     let platform: MeetingPlatform
     let meetingId: String
-    let title: String
+    /// Mutable only so a session that began under the fallback can adopt the
+    /// meeting's real subject; see `SessionCoordinator.advance`.
+    var title: String
     let startedAt: Date
 
     func fileName(calendar: Calendar = .current) -> String {
@@ -106,7 +108,7 @@ struct SessionCoordinator {
             return handleNoMeeting(sourceProcessRunning: sourceProcessRunning, now: now)
         }
 
-        guard let session = current else {
+        guard var session = current else {
             let started = start(from: obs, at: now)
             return .started(started)
         }
@@ -154,6 +156,14 @@ struct SessionCoordinator {
         }
 
         lastActive = now
+        // A session that began under the fallback (capture started while only a
+        // generic title was in the tree, such as WebEx's floating window) takes
+        // the first real subject the meeting exposes. Not a switch: same call,
+        // same start, same file; only the title it is recorded under improves.
+        if !TitleHygiene.isReal(session.title), TitleHygiene.isReal(newTitle) {
+            session.title = newTitle
+            current = session
+        }
         // Track the latest connected value so the next poll can spot a reset.
         // Only overwrite when a value is present, so a momentary gap in the
         // timer does not lose the reference point.

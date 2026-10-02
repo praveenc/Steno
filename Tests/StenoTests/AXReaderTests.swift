@@ -296,6 +296,81 @@ struct WebexReaderFixtureTests {
         ])
     }
 
+    /// The multitasking floating window exactly as the 2026-10-02 diagnostic
+    /// recorded it: the Call duration timer, the video grid, and the call
+    /// buttons, no caption tree. It has more children than a sparse main
+    /// window, so the old richest-subtree rule picked it and its chrome title.
+    private func floatingWindow(duration: String = "23:30") -> FakeAXNode {
+        FakeAXNode(role: "AXWindow", title: "Webex multitasking floating window", children: [
+            FakeAXNode(role: "AXImage", desc: "application icon"),
+            FakeAXNode(role: "AXStaticText", value: "Webex"),
+            FakeAXNode(role: "AXStaticText", title: "Call duration", value: duration),
+            FakeAXNode(role: "AXButton", title: "Hide video view"),
+            FakeAXNode(role: "AXScrollArea", children: [
+                FakeAXNode(role: "AXList", title: "Video Grid Area", children: [
+                    FakeAXNode(role: "AXGroup", title: "Chaitanya, , , , Video on, ", children: [
+                        FakeAXNode(role: "AXStaticText", value: "Chaitanya"),
+                        FakeAXNode(role: "AXStaticText", value: "Unverified"),
+                    ]),
+                ]),
+            ]),
+            FakeAXNode(role: "AXButton", title: "Unmute"),
+            FakeAXNode(role: "AXButton", title: "Stop video"),
+            FakeAXNode(role: "AXButton"),
+            FakeAXNode(role: "AXButton"),
+            FakeAXNode(role: "AXButton", title: "Leave meeting"),
+        ])
+    }
+
+    @Test("The subject window is chosen over a richer floating window")
+    func prefersSubjectWindow() throws {
+        let main = FakeAXNode(role: "AXWindow", title: "AWS: FS - Bedrock sync ", children: [
+            FakeAXNode(role: "AXStaticText", title: "Call duration", value: "23:30"),
+            FakeAXNode(role: "AXButton", title: "Leave meeting"),
+        ])
+        let root = FakeAXNode(role: "AXApplication", title: "Webex", children: [floatingWindow(), main])
+        let chosen = try #require(WebexMeetingSource.findMeetingWindow(root))
+        #expect(TitleHygiene.clean(WebexMeetingSource.readTitle(chosen)) == "AWS: FS - Bedrock sync")
+        // Order does not matter: the subject wins from either position.
+        let reversed = FakeAXNode(role: "AXApplication", title: "Webex", children: [main, floatingWindow()])
+        let again = try #require(WebexMeetingSource.findMeetingWindow(reversed))
+        #expect(TitleHygiene.clean(WebexMeetingSource.readTitle(again)) == "AWS: FS - Bedrock sync")
+    }
+
+    @Test("The floating window alone is a meeting with no real title")
+    func floatingWindowAloneIsGeneric() throws {
+        let root = FakeAXNode(role: "AXApplication", title: "Webex", children: [floatingWindow()])
+        let chosen = try #require(WebexMeetingSource.findMeetingWindow(root))
+        #expect(!TitleHygiene.isReal(TitleHygiene.clean(WebexMeetingSource.readTitle(chosen))))
+        #expect(WebexMeetingSource.readCallDuration(chosen) == 23 * 60 + 30)
+    }
+
+    @Test("Meeting-information rows are never read as captions")
+    func infoRowsAreNotCaptions() {
+        // The overlay reader matched "Access Code: 24820641177" from the
+        // meeting info panel in every 2026-10-02 transcript. The denylist
+        // entries ended in a colon and were compared against the speaker with
+        // the colon stripped, so they never matched; "Status: Connected" only
+        // passed the old test because "Status" has no space.
+        for row in ["Access Code: 24820641177", "Host Key: 123456", "Meeting Number: 2482 064 1177",
+                    "Attendee ID: 7788", "Video Address: 24820641177@meet.webex.com",
+                    "Audio Connection: Use computer audio"] {
+            #expect(!WebexMeetingSource.looksLikeCaptionValue(row), "\(row)")
+            let window = FakeAXNode(role: "AXWindow", title: "AWS: FS - Bedrock sync", children: [
+                FakeAXNode(role: "AXButton", title: "Leave meeting"),
+                FakeAXNode(role: "AXStaticText", value: row),
+            ])
+            let root = FakeAXNode(role: "AXApplication", children: [window])
+            #expect(WebexMeetingSource.readAllCaptions(root).isEmpty, "\(row)")
+        }
+        // A real two-word speaker is still a caption, including names that
+        // begin with a denylisted label: the match is exact, not a prefix.
+        #expect(WebexMeetingSource.looksLikeCaptionValue("Ruchi Agrawal: brb, back in a minute"))
+        for speaker in ["Urlich Becker", "Hostetler, Jane", "Hosting Team (AWS)", "Statuser Jones"] {
+            #expect(WebexMeetingSource.looksLikeCaptionValue("\(speaker): we can start now"), "\(speaker)")
+        }
+    }
+
     @Test("Reads the Call duration timer as elapsed-since-join seconds")
     func callDuration() {
         #expect(WebexMeetingSource.readCallDuration(liveMeetingWindow(duration: "09:24")) == 9 * 60 + 24)

@@ -52,10 +52,22 @@ struct WebexMeetingSource: MeetingSource {
         return nil
     }
 
-    /// The richest window whose subtree carries an in-call toolbar signal.
+    /// The in-meeting window to read the title from: one whose title is the
+    /// meeting subject when WebEx shows one, else the richest window whose
+    /// subtree carries an in-call signal. WebEx 46.8 can expose the call in
+    /// both its main window and its multitasking floating window, and the
+    /// floating one often has more children, so child count alone picked its
+    /// chrome title.
     static func findMeetingWindow(_ root: any AXNode) -> (any AXNode)? {
         let candidates = root.windows.filter { windowHasMeetingToolbar($0) }
-        return candidates.max { $0.children.count < $1.children.count }
+        func hasSubject(_ w: any AXNode) -> Bool {
+            TitleHygiene.isReal(TitleHygiene.clean(readTitle(w)))
+        }
+        return candidates.max { a, b in
+            let (sa, sb) = (hasSubject(a), hasSubject(b))
+            if sa != sb { return !sa }
+            return a.children.count < b.children.count
+        }
     }
 
     /// Labels WebEx puts on the elapsed-since-join timer, by build. The current
@@ -188,9 +200,14 @@ struct WebexMeetingSource: MeetingSource {
         return out
     }
 
-    /// UI labels shaped like "Word: text" that are not captions.
-    static let floatLabelDenylist = ["status:", "send to:", "host:", "host key:",
-        "attendee id:", "access code:", "meeting number:", "url:", "video address:", "audio connection:"]
+    /// Meeting-information labels shaped like "Label: value" that are not
+    /// captions, lowercased and without the colon: they are compared against
+    /// the speaker after the ": " has been split off. With the colon kept they
+    /// never matched, and "Access Code: ..." landed in every 2026-10-02
+    /// transcript. Matched exactly, not by prefix: "Host" must not reject a
+    /// speaker named "Hostetler", nor "url" one named "Urlich".
+    static let floatLabelDenylist: Set<String> = ["status", "send to", "host", "host key",
+        "attendee id", "access code", "meeting number", "url", "video address", "audio connection"]
 
     /// A real float caption value has at least one line shaped like
     /// "<Speaker Name>: <text>" where the speaker is not a UI label.
@@ -202,7 +219,7 @@ struct WebexMeetingSource: MeetingSource {
             let text = line[colon.upperBound...].trimmingCharacters(in: .whitespaces)
             let lowerSpk = speaker.lowercased()
             if speaker.count >= 2, speaker.count <= 60, !text.isEmpty,
-               !floatLabelDenylist.contains(where: { lowerSpk == $0 || lowerSpk.hasPrefix($0) }),
+               !floatLabelDenylist.contains(lowerSpk),
                speaker.contains(" ") || speaker.contains("(") {
                 return true
             }

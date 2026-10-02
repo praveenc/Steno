@@ -20,16 +20,20 @@ struct WebexMeetingSource: MeetingSource {
     func currentObservation() -> MeetingObservation? {
         guard let (root, window) = Self.findMeeting() else { return nil }
         let lines = Self.readAllCaptions(root)
-        // A meeting window was found but no captions were read: the caption
-        // layout may differ from the three the readers know, or captions may be
-        // off in the meeting. Record the AX tree so a fix can be based on the
-        // real structure. Best-effort and throttled; it never affects capture.
-        if lines.isEmpty {
+        // A meeting window was found but neither structured caption layout (the
+        // Captions panel group or the hub cells) was: the layout may differ from
+        // the ones the readers know, or captions may be off in the meeting.
+        // Record the AX tree so a fix can be based on the real structure. Keyed
+        // on the structured readers, not on `lines`, because the overlay reader
+        // matches any "Name: text" value and a stray chat line used to suppress
+        // the dump in exactly the meeting that needed it. Best-effort and
+        // throttled; it never affects capture.
+        if !Self.hasStructuredCaptions(root) {
             var roots: [(bundleId: String, node: any AXNode)] = []
             for bid in Self.bundleIds {
                 if let r = axAppRoot(bundleId: bid) { roots.append((bid, r)) }
             }
-            WebexCaptureDiagnostics.dumpIfStale(roots: roots)
+            WebexCaptureDiagnostics.dumpIfStale(roots: roots, chosenWindowTitle: window.title)
         }
         return MeetingObservation(
             platform: .webex,
@@ -122,6 +126,12 @@ struct WebexMeetingSource: MeetingSource {
     }
 
     // MARK: - Captions (panel > hub cells > floating overlay)
+
+    /// Whether either structured caption layout is present with content. The
+    /// overlay reader is shape-matched and excluded on purpose.
+    static func hasStructuredCaptions(_ root: any AXNode) -> Bool {
+        !readPanelCaptions(root).isEmpty || !readHubCellCaptions(root).isEmpty
+    }
 
     static func readAllCaptions(_ root: any AXNode) -> [CapturedLine] {
         let panel = readPanelCaptions(root)

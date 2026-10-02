@@ -20,9 +20,12 @@ enum WebexCaptureDiagnostics {
     /// Minimum seconds between dumps. Bounds the cost over a long meeting and
     /// avoids rewriting the file on every poll.
     static let throttleSeconds: TimeInterval = 60
-    /// Depth and node caps keep the dump readable and small.
-    static let maxDepth = 16
-    static let maxNodes = 4000
+    /// Depth and node caps bound the dump. Generous on purpose: the WebEx 46.8
+    /// captions panel sits at the bottom of the main meeting window, and the
+    /// 2026-10-02 dump (capped at 16, walked from the app's children only)
+    /// never reached it. The file is local and written at most once a minute.
+    static let maxDepth = 40
+    static let maxNodes = 20000
 
     static func logURL(fileManager: FileManager = .default) -> URL {
         StenoPaths.baseDirectory(fileManager: fileManager)
@@ -36,6 +39,7 @@ enum WebexCaptureDiagnostics {
     /// running WebEx processes), keyed by bundle id for readability.
     static func dumpIfStale(
         roots: [(bundleId: String, node: any AXNode)],
+        chosenWindowTitle: String? = nil,
         fileManager: FileManager = .default
     ) {
         let url = logURL(fileManager: fileManager)
@@ -44,7 +48,7 @@ enum WebexCaptureDiagnostics {
            Date().timeIntervalSince(modified) < throttleSeconds {
             return
         }
-        let text = render(roots: roots)
+        let text = render(roots: roots, chosenWindowTitle: chosenWindowTitle)
         try? fileManager.createDirectory(
             at: url.deletingLastPathComponent(),
             withIntermediateDirectories: true
@@ -52,7 +56,17 @@ enum WebexCaptureDiagnostics {
         try? text.write(to: url, atomically: true, encoding: .utf8)
     }
 
-    static func render(roots: [(bundleId: String, node: any AXNode)]) -> String {
+    /// Render each root twice over: its `AXWindows` (every window the app
+    /// reports, which is what the caption readers search) and then its
+    /// `AXChildren` (the menu bar and anything not listed as a window). The
+    /// 2026-10-02 dump walked children only and showed just the floating
+    /// window, while the Window menu listed the subject-titled main window too.
+    /// The window the reader chose is marked so a missed panel in another
+    /// window is obvious.
+    static func render(
+        roots: [(bundleId: String, node: any AXNode)],
+        chosenWindowTitle: String? = nil
+    ) -> String {
         let stamp = ISO8601DateFormatter().string(from: Date())
         var out = "Steno WebEx capture diagnostic\n"
         out += "Generated: \(stamp)\n"
@@ -61,10 +75,21 @@ enum WebexCaptureDiagnostics {
         out += "readers, or captions may be off in the meeting).\n"
         out += "Local only. May include caption text; do not share verbatim.\n"
 
+        if let chosenWindowTitle {
+            out += "Reader chose window: \"\(chosenWindowTitle)\"\n"
+        }
         for (bundleId, node) in roots {
-            out += "\n== Root \(bundleId) ==\n"
             var count = 0
+            let windows = node.windows
+            out += "\n== Root \(bundleId) windows (\(windows.count)) ==\n"
+            for window in windows {
+                let marker = (chosenWindowTitle != nil && window.title == chosenWindowTitle) ? "  <- chosen" : ""
+                out += "-- window \"\(window.title)\"\(marker)\n"
+                appendTree(window, depth: 0, count: &count, into: &out)
+            }
+            out += "\n== Root \(bundleId) children ==\n"
             appendTree(node, depth: 0, count: &count, into: &out)
+            if count >= maxNodes { out += "[node cap of \(maxNodes) reached; tree truncated]\n" }
         }
         return out
     }

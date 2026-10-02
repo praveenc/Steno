@@ -431,12 +431,60 @@ struct WebexReaderFixtureTests {
         ])
         let text = WebexCaptureDiagnostics.render(roots: [("com.webex.meetingmanager", root)])
         #expect(text.contains("Steno WebEx capture diagnostic"))
-        #expect(text.contains("== Root com.webex.meetingmanager =="))
+        #expect(text.contains("== Root com.webex.meetingmanager windows (1) =="))
+        #expect(text.contains("== Root com.webex.meetingmanager children =="))
         #expect(text.contains("Webex Meeting"))
         // The AXCell caption row is recorded, so a real hub-cell layout that the
         // reader missed is visible in the dump.
         #expect(text.contains("At 03:57, JP Ruiz (AWS)"))
         #expect(text.contains("Alice: hello everyone"))
+    }
+
+    @Test("WebEx diagnostic walks every window deep and marks the chosen one")
+    func webexDiagnosticDepthAndChosen() {
+        // The 2026-10-02 dump was capped at depth 16 and walked the app's
+        // children only, so it held the floating window and none of the main
+        // window's captions panel. A panel nested 30 deep in the main window
+        // must now appear, under the window list, with the chosen window marked.
+        var deep = FakeAXNode(role: "AXStaticText", value: "Ruchi Agrawal: deep caption text")
+        for _ in 0..<30 { deep = FakeAXNode(role: "AXGroup", children: [deep]) }
+        let main = FakeAXNode(role: "AXWindow", title: "AWS: FS - Bedrock sync", children: [
+            FakeAXNode(role: "AXButton", title: "Leave meeting"),
+            deep,
+        ])
+        let floating = FakeAXNode(role: "AXWindow", title: "Webex multitasking floating window")
+        let root = FakeAXNode(role: "AXApplication", title: "Webex", children: [floating, main])
+
+        let text = WebexCaptureDiagnostics.render(
+            roots: [("Cisco-Systems.Spark", root)],
+            chosenWindowTitle: "AWS: FS - Bedrock sync"
+        )
+        #expect(text.contains("Reader chose window: \"AWS: FS - Bedrock sync\""))
+        #expect(text.contains("-- window \"AWS: FS - Bedrock sync\"  <- chosen"))
+        #expect(text.contains("-- window \"Webex multitasking floating window\"\n"))
+        #expect(text.contains("deep caption text"))
+        #expect(text.contains("== Root Cisco-Systems.Spark windows (2) =="))
+    }
+
+    @Test("A stray chat line does not suppress the diagnostic")
+    func structuredCaptionsGateTheDump() {
+        // The overlay reader matches any "Name: text" value. A chat message in
+        // the window is not a caption layout, so the dump must still be due.
+        let chatOnly = FakeAXNode(role: "AXApplication", children: [
+            FakeAXNode(role: "AXWindow", title: "AWS: FS - Bedrock sync", children: [
+                FakeAXNode(role: "AXButton", title: "Leave meeting"),
+                FakeAXNode(role: "AXStaticText", value: "Ruchi Agrawal: brb"),
+            ])
+        ])
+        #expect(!WebexMeetingSource.readAllCaptions(chatOnly).isEmpty)
+        #expect(!WebexMeetingSource.hasStructuredCaptions(chatOnly))
+
+        let withHub = FakeAXNode(role: "AXApplication", children: [
+            FakeAXNode(role: "AXWindow", children: [
+                FakeAXNode(role: "AXCell", desc: "At 03:57, JP Ruiz (AWS), I understand. Row 41 of 43"),
+            ])
+        ])
+        #expect(WebexMeetingSource.hasStructuredCaptions(withHub))
     }
 }
 

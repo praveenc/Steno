@@ -5,24 +5,29 @@ history see `CHANGELOG.md`.
 
 ## Active change
 
-`harden-audit-findings`: implemented and validated on its branch, awaiting review before merge and archive.
+`fix-webex-session-splits`: implemented and validated on its branch, awaiting review before merge and archive.
 
-A static audit of the codebase (kept beside the change as `audit-report.md`, with every finding's disposition in `disposition.md`) found 21 defects, 10 gaps, and four improvements.
-Each was re-read against the source.
-This change takes the report's own first four priority groups: the three security findings, the five session-boundary defects, the Bedrock transport timeout, and the data-loss writers, plus the threshold nits and dead code found beside them.
-Everything else is deferred with a reason in the design; none of it was rejected as wrong.
+**WebEx speech capture is still broken after this change.** It fixes the splitting and the junk lines; the caption reader for WebEx 46.8 needs one more meeting's diagnostic dump and is the follow-up change.
 
-Security: the Bedrock provider was built from the token the key resolver returned, so a Keychain-referenced key under the SigV4 family became the AWS profile name and was echoed into the error text and `summarization.jsonl`; the factory now reads the persisted profile and the key field is hidden for families that take no key.
-Helper stderr (credential_process, kiro-cli) no longer reaches the error text or the log.
-A damaged settings file loads with summarization disabled instead of with the automatic-on-end default.
+A 30-minute WebEx call on 2026-10-02 became four transcripts with no speech in them (229 bytes in total).
+`Call duration` in the diagnostic dump read 23:30 at 13:22:41, so it was one call from 12:59:11.
+WebEx 46.8 moves a live call between its subject-titled main window and `Webex multitasking floating window`; the chrome title was taken as a real subject, so each move was a title switch.
+The chrome title is now generic, a fallback-titled session adopts the meeting's real subject without splitting, and the reader prefers the subject window.
+Every line captured that day was `Access Code: ...` or chat, read by the overlay reader because its info-row denylist (entries ending in a colon, compared against a speaker without one) never matched; it now matches exactly.
+Every WebEx transcript since WebEx updated on 2026-09-11 has been one or two lines of chat or info text; the Sep 11 morning capture (322 lines) was the last real one.
+The user reports captions render in a separate panel at the bottom of the main meeting window.
+The diagnostic now walks every window to depth 40, marks the window the reader chose, and is no longer suppressed by a stray chat line, so the next meeting with captions on leaves the tree the reader needs.
 
-Session boundaries: a platform change now splits the session; only the active session's own platform can hold it on the process grace (an idle Zoom no longer keeps a finished WebEx or Slack session open); stopping the watcher finalizes; quitting finalizes through `willTerminateNotification`; the saved-transcript hand-off is wired in `AppModel.start()` so closing the main window no longer stops automatic summarization; an exact 60 second timer drop splits; the process grace is never shorter than the configured grace.
+Verified: warning-free clean build, 426 tests passing three runs in a row (up from 417), every new test fault-injected; the replay of the day's window sequence failed with four sessions before the fix.
+Not verified: a live WebEx call staying in one transcript, which needs the next meeting.
 
-Storage and transport: the production transport allows an hour per request (URLSession's default of one minute failed every long Bedrock summary); note paths are probed until free and written atomically; a failed Keychain deletion leaves the key referenced and reports it; capture settings, summarization settings, and the sidecar are written atomically.
-The `transcript-summarization` spec now names the default model the code has used since the Opus bump.
+## Recently shipped: static audit findings
 
-Verified: warning-free clean build, 417 tests passing three runs in a row (up from 403), every new test fault-injected and shown to fail on the rule it covers, user log line count unchanged.
-Not verified here: a quit during a live meeting producing a sidecar, which needs a real meeting.
+`harden-audit-findings` (archived) took the first four priority groups of a static audit (the report and a per-finding disposition table archive with the change).
+Security: the Bedrock provider no longer reads the resolved bearer key as an AWS profile name, helper stderr no longer reaches the error text or the log, and a damaged settings file loads with summarization off.
+Session boundaries: a platform change splits, only the active platform's process holds a session, stopping the watcher and quitting both finalize, the saved-transcript hand-off lives on the app model so a closed window no longer stops automatic summarization, an exact 60 second timer drop splits, and the process grace never undercuts the configured grace.
+Storage and transport: an hour-long request timeout, note paths probed until free and written atomically, a failed Keychain delete leaves the key referenced, and three writers made atomic.
+Fourteen findings are deferred with reasons in its design; none were rejected.
 
 ## Recently shipped: Anthropic provider
 

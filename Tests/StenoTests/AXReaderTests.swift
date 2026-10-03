@@ -466,6 +466,29 @@ struct WebexReaderFixtureTests {
         #expect(text.contains("== Root Cisco-Systems.Spark windows (2) =="))
     }
 
+    @Test("WebEx diagnostic records whether the captions toggle is enabled")
+    func webexDiagnosticRecordsEnabledState() {
+        // WebEx disables Meetings & Calls > Meeting & Call Controls > Start or
+        // stop closed captions outside a call and enables it during one. The
+        // flag shows in the dump only when false, so an enabled tree stays
+        // uncluttered.
+        func root(enabled: Bool) -> FakeAXNode {
+            FakeAXNode(role: "AXApplication", title: "Webex", children: [
+                FakeAXNode(role: "AXMenuBar", children: [
+                    FakeAXNode(role: "AXMenuItem", title: "Start or stop closed captions", enabled: enabled),
+                    FakeAXNode(role: "AXMenuItem", title: "Open Dialpad"),
+                ])
+            ])
+        }
+        let off = WebexCaptureDiagnostics.render(roots: [("Cisco-Systems.Spark", root(enabled: false))])
+        #expect(off.contains("title=\"Start or stop closed captions\" enabled=false"))
+        #expect(!off.contains("title=\"Open Dialpad\" enabled=false"))
+
+        let on = WebexCaptureDiagnostics.render(roots: [("Cisco-Systems.Spark", root(enabled: true))])
+        #expect(on.contains("title=\"Start or stop closed captions\"\n"))
+        #expect(!on.contains("enabled=false"))
+    }
+
     @Test("A stray chat line does not suppress the diagnostic")
     func structuredCaptionsGateTheDump() {
         // The overlay reader matches any "Name: text" value. A chat message in

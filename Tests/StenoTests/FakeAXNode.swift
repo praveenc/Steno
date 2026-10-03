@@ -14,18 +14,21 @@ struct FakeAXNode: AXNode {
     var title: String
     var valueText: String
     var kids: [FakeAXNode]
+    var isEnabled: Bool
 
     init(
         role: String = "",
         desc: String = "",
         title: String = "",
         value: String = "",
+        enabled: Bool = true,
         children: [FakeAXNode] = []
     ) {
         self.role = role
         self.desc = desc
         self.title = title
         self.valueText = value
+        self.isEnabled = enabled
         self.kids = children
     }
 

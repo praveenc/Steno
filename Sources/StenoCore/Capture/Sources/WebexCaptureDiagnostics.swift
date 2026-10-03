@@ -20,7 +20,7 @@ enum WebexCaptureDiagnostics {
     /// Minimum seconds between dumps. Bounds the cost over a long meeting and
     /// avoids rewriting the file on every poll.
     static let throttleSeconds: TimeInterval = 60
-    /// Depth and node caps bound the dump. Generous on purpose: the WebEx 46.8
+    /// Depth and node caps bound the dump. Generous on purpose: the WebEx 46.9
     /// captions panel sits at the bottom of the main meeting window, and the
     /// 2026-10-02 dump (capped at 16, walked from the app's children only)
     /// never reached it. The file is local and written at most once a minute.
@@ -112,6 +112,10 @@ enum WebexCaptureDiagnostics {
             let val = el.valueText
             if !val.isEmpty { line += " value=\"\(val.prefix(80))\"" }
         }
+        // WebEx disables "Start or stop closed captions" outside a call and
+        // enables it inside one, so the flag says whether WebEx considers the
+        // call live, whichever window is showing it.
+        if !el.isEnabled { line += " enabled=false" }
         out += indent + line + "\n"
         for child in el.children {
             appendTree(child, depth: depth + 1, count: &count, into: &out)

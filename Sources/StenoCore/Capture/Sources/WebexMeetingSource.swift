@@ -58,7 +58,7 @@ struct WebexMeetingSource: MeetingSource {
 
     /// The in-meeting window to read the title from: one whose title is the
     /// meeting subject when WebEx shows one, else the richest window whose
-    /// subtree carries an in-call signal. WebEx 46.8 can expose the call in
+    /// subtree carries an in-call signal. WebEx 46.9 can expose the call in
     /// both its main window and its multitasking floating window, and the
     /// floating one often has more children, so child count alone picked its
     /// chrome title.

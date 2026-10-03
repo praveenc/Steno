@@ -8,7 +8,7 @@ enum TitleHygiene {
     static let fallback = "Untitled meeting"
 
     /// Generic UI strings that must never be used as a meeting title (lowercased).
-    /// The WebEx entries are window chrome: WebEx 46.8 moves a live call
+    /// The WebEx entries are window chrome: WebEx 46.9 moves a live call
     /// between its subject-titled main window and its multitasking floating
     /// window, and taking the floating window's title as a subject made every
     /// move a title switch (one call became four transcripts on 2026-10-02).

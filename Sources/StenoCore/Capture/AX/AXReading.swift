@@ -32,6 +32,15 @@ protocol AXNode {
     var children: [any AXNode] { get }
     /// Top-level windows, for an application root node.
     var windows: [any AXNode] { get }
+    /// Whether the node reports itself enabled. True when the attribute is
+    /// absent, which is how AX reports nodes that cannot be disabled. Read
+    /// only by diagnostics: a disabled menu item (WebEx's Start or stop closed
+    /// captions outside a call) is evidence, not a capture signal.
+    var isEnabled: Bool { get }
+}
+
+extension AXNode {
+    var isEnabled: Bool { true }
 }
 
 /// Production `AXNode` backed by a live `AXUIElement`. Each member is exactly the
@@ -60,6 +69,10 @@ struct AXElementNode: AXNode {
 
     var windows: [any AXNode] {
         ((rawValue(kAXWindowsAttribute) as? [AXUIElement]) ?? []).map(AXElementNode.init)
+    }
+
+    var isEnabled: Bool {
+        (rawValue(kAXEnabledAttribute) as? Bool) ?? true
     }
 }
 

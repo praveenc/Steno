@@ -32,5 +32,5 @@
 - [x] 4.2 No U+2014 or U+2013 in any touched file
 - [x] 4.3 Commit by concern; each commit builds and passes alone
 - [x] 4.4 Update `STATUS.md`, stating plainly that WebEx speech capture is still broken until the follow-up reader change
-- [ ] 4.5 Validate strictly; merge fast-forward to `main`; archive on `main`; commit the archive
+- [x] 4.5 Validate strictly; merge fast-forward to `main`; archive on `main`; commit the archive
 - [ ] 4.6 Bundle, reinstall, launch; user re-grants Accessibility and attends a WebEx with captions on; the new dump is the input to the follow-up change

@@ -7,18 +7,19 @@ history see `CHANGELOG.md`.
 
 `fix-webex-session-splits`: implemented and validated on its branch, awaiting review before merge and archive.
 
-**WebEx speech capture is still broken after this change.** It fixes the splitting and the junk lines; the caption reader for WebEx 46.8 needs one more meeting's diagnostic dump and is the follow-up change.
+**WebEx speech capture is still broken after this change.** It fixes the splitting and the junk lines; the caption reader for WebEx 46.9 needs one more meeting's diagnostic dump and is the follow-up change.
 
 A 30-minute WebEx call on 2026-10-02 became four transcripts with no speech in them (229 bytes in total).
 `Call duration` in the diagnostic dump read 23:30 at 13:22:41, so it was one call from 12:59:11.
-WebEx 46.8 moves a live call between its subject-titled main window and `Webex multitasking floating window`; the chrome title was taken as a real subject, so each move was a title switch.
+The running client is WebEx 46.9.0.35800, staged under `~/Library/Application Support/Cisco Spark/Webexteams_upgrades_arm/` while `/Applications/Webex.app` is a 46.8 launcher stub with the same bundle id, so reading the version from `/Applications` is misleading.
+WebEx 46.9 moves a live call between its subject-titled main window and `Webex multitasking floating window`; the chrome title was taken as a real subject, so each move was a title switch.
 The chrome title is now generic, a fallback-titled session adopts the meeting's real subject without splitting, and the reader prefers the subject window.
 Every line captured that day was `Access Code: ...` or chat, read by the overlay reader because its info-row denylist (entries ending in a colon, compared against a speaker without one) never matched; it now matches exactly.
 Every WebEx transcript since WebEx updated on 2026-09-11 has been one or two lines of chat or info text; the Sep 11 morning capture (322 lines) was the last real one.
-The user reports captions render in a separate panel at the bottom of the main meeting window.
+The user reports captions render in a separate panel at the bottom of the main meeting window, turned on from Meetings & Calls > Meeting & Call Controls > Start or stop closed captions, which WebEx disables outside a call; the dump now records that item's enabled state.
 The diagnostic now walks every window to depth 40, marks the window the reader chose, and is no longer suppressed by a stray chat line, so the next meeting with captions on leaves the tree the reader needs.
 
-Verified: warning-free clean build, 426 tests passing three runs in a row (up from 417), every new test fault-injected; the replay of the day's window sequence failed with four sessions before the fix.
+Verified: warning-free build, 427 tests passing three runs in a row (up from 417), every new test fault-injected; the replay of the day's window sequence failed with four sessions before the fix.
 Not verified: a live WebEx call staying in one transcript, which needs the next meeting.
 
 ## Recently shipped: static audit findings

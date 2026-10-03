@@ -14,7 +14,11 @@ The Window menu in the same dump lists `AWS: FS - Bedrock sync` as a second wind
 The gaps between files (13:03 to 13:13, 13:15 to 13:16, 13:22:41 to 13:22:53) are windows in which only the floating window was visible and nothing was captured; the engine deletes an empty transcript at finalize and writes no sidecar for it, which is why no file is titled with the chrome string.
 The 12:59:11 call start (from `Call duration`) means all four files belong to one call; the first is titled with the previous meeting's subject because WebEx still showed it.
 
-WebEx 46.8 is native Cocoa (frameworks under `CiscoSparkPlugin.bundle`, no Chromium), so no `AXManualAccessibility` switch is involved.
+The running client is WebEx 46.9.0.35800.
+It is installed in an unusual way: `/Applications/Webex.app` is a 46.8 launcher stub (its own `Info.plist` reads 46.8.0.35631, dated 2026-09-11), and the 46.9 build is staged under `~/Library/Application Support/Cisco Spark/Webexteams_upgrades_arm/46.9.0.35800_*/Webex.app`.
+The meeting process logs `binary_path=/Applications/Webex.app/Contents/MacOS/Webex` while its helpers (`WebexHelper`, `washost`) run from the staged 46.9 tree, and WebEx's own About reports 46.9.
+Both trees carry the bundle id `Cisco-Systems.Spark` and the same helper set, so Steno's attach-by-bundle-id path is unaffected; a version read from `/Applications/Webex.app` is the stub's, not the client's.
+WebEx 46.9 is native Cocoa (frameworks under `CiscoSparkPlugin.bundle`, no Chromium), so no `AXManualAccessibility` switch is involved.
 The last real WebEx capture was the morning of 2026-09-11; WebEx updated that afternoon, and every capture since has been one or two lines of chat or info text.
 
 ## Goals / Non-Goals
@@ -24,11 +28,11 @@ The last real WebEx capture was the morning of 2026-09-11; WebEx updated that af
 - One call yields one session, regardless of which WebEx window is showing it.
 - The session's title is the meeting subject, even when capture began in the chrome window.
 - Meeting-info rows never enter a transcript.
-- The next meeting with captions on leaves a dump the 46.8 caption reader can be written from.
+- The next meeting with captions on leaves a dump the 46.9 caption reader can be written from.
 
 **Non-Goals:**
 
-- The 46.8 caption reader. The user reports captions render in a separate panel at the bottom of the main meeting window; that subtree is not in today's dump. Writing a reader for an unseen layout would be a guess, and a wrong guess ships the same zero-capture behavior under a passing test. It is the follow-up change, built on the next dump.
+- The 46.9 caption reader. The user reports captions render in a separate panel at the bottom of the main meeting window, turned on from Meetings & Calls > Meeting & Call Controls > Start or stop closed captions (disabled outside a call); that subtree is not in today's dump. Writing a reader for an unseen layout would be a guess, and a wrong guess ships the same zero-capture behavior under a passing test. It is the follow-up change, built on the next dump.
 - Splitting the 12:59 call from the meeting before it at the right boundary. The first file carries the previous meeting's title because WebEx showed it; `Call duration` resetting is the signal for that boundary and already exists.
 - Repairing today's four files. They contain no speech; there is nothing to stitch.
 
@@ -73,6 +77,13 @@ Three changes, all to make the next dump sufficient on its own:
 - The dump marks the window the reader chose (`<- chosen`), so the next read shows at a glance whether the captions panel was in a window the reader passed over.
 - The trigger becomes "a meeting window exists and no caption container was found", not "zero lines read". Today the overlay reader's info-row match made `lines` non-empty, which would have suppressed the dump in exactly the meeting that needed it. With the denylist fixed that particular row no longer counts, but chat-shaped text can still look like a caption, so the trigger is tied to the structured readers (panel group or hub cells) finding nothing.
 
+### The captions menu item is recorded, enabled state included
+
+The 2026-10-02 dump already held `AXMenuItem title="Start or stop closed captions"` under the app's menu bar, but the dump omits each node's enabled state.
+WebEx disables that item outside a call and enables it inside one, so its state says whether WebEx itself considers the call live, independent of which window is showing.
+The dump now prints `enabled=false` on any node that reports `AXEnabled` false, so the next read shows the toggle's state directly.
+It does not prove captions are on (the item toggles, it is not a checkbox), and Steno does not use it as a capture signal; it is diagnostic only.
+
 ### Testing
 
 Fixtures are transcribed from the 2026-10-02 dump: the floating window (title, `Call duration`, video grid, call buttons) and a sibling main window titled `AWS: FS - Bedrock sync`.
@@ -96,4 +107,4 @@ Rollback is a revert.
 
 ## Open Questions
 
-- Where exactly the 46.8 captions panel sits, and in which process. Answered by the next dump.
+- Where exactly the 46.9 captions panel sits, and in which process. Answered by the next dump.

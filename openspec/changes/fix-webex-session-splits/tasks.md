@@ -20,6 +20,12 @@
 - [x] 3.3 Test the render: a node at depth 30 appears; the chosen window carries the marker
 - [x] 3.4 Fault-inject 3.3
 
+## 3b. Version and captions-toggle findings
+
+- [x] 3b.1 Record that the running client is 46.9.0.35800, staged under the WebEx upgrades folder while `/Applications/Webex.app` is a 46.8 stub with the same bundle id; correct the 46.8 references in code comments and artifacts
+- [x] 3b.2 Print `enabled=false` in the dump for any node whose `AXEnabled` is false, so the Start or stop closed captions item's state is visible; add `enabled` to the `AXNode` seam with a default of true
+- [x] 3b.3 Test the render prints the disabled marker for a disabled menu item and omits it for an enabled one; fault-inject. The live `AXElementNode.isEnabled` read is not unit-testable (it needs a trusted process and a real element); the next dump is its check
+
 ## 4. Verify and ship
 
 - [x] 4.1 `Scripts/swift.sh build` warning-free; `Scripts/swift.sh test` green three times; user log line count unchanged

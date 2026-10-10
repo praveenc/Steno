@@ -5,22 +5,21 @@ history see `CHANGELOG.md`.
 
 ## Active change
 
-`fix-webex-session-splits`: implemented and validated on its branch, awaiting review before merge and archive.
+None. Last shipped: `fix-webex-caption-capture` (archived); its live check is the next WebEx meeting.
 
-**WebEx speech capture is still broken after this change.** It fixes the splitting and the junk lines; the caption reader for WebEx 46.9 needs one more meeting's diagnostic dump and is the follow-up change.
+## Recently shipped: WebEx 46.9 caption capture
 
-A 30-minute WebEx call on 2026-10-02 became four transcripts with no speech in them (229 bytes in total).
-`Call duration` in the diagnostic dump read 23:30 at 13:22:41, so it was one call from 12:59:11.
-The running client is WebEx 46.9.0.35800, staged under `~/Library/Application Support/Cisco Spark/Webexteams_upgrades_arm/` while `/Applications/Webex.app` is a 46.8 launcher stub with the same bundle id, so reading the version from `/Applications` is misleading.
-WebEx 46.9 moves a live call between its subject-titled main window and `Webex multitasking floating window`; the chrome title was taken as a real subject, so each move was a title switch.
-The chrome title is now generic, a fallback-titled session adopts the meeting's real subject without splitting, and the reader prefers the subject window.
-Every line captured that day was `Access Code: ...` or chat, read by the overlay reader because its info-row denylist (entries ending in a colon, compared against a speaker without one) never matched; it now matches exactly.
-Every WebEx transcript since WebEx updated on 2026-09-11 has been one or two lines of chat or info text; the Sep 11 morning capture (322 lines) was the last real one.
-The user reports captions render in a separate panel at the bottom of the main meeting window, turned on from Meetings & Calls > Meeting & Call Controls > Start or stop closed captions, which WebEx disables outside a call; the dump now records that item's enabled state.
-The diagnostic now walks every window to depth 40, marks the window the reader chose, and is no longer suppressed by a stray chat line, so the next meeting with captions on leaves the tree the reader needs.
+WebEx speech had not been captured since WebEx updated on 2026-09-11; on 2026-10-09 the transcript held two chat lines while captions were on screen.
+The 10-09 dump showed the cause: WebEx 46.9 shows captions in a separate small window (title `Window`, empty role) whose only AX children are a Close button and a closed-captions options button, and the caption text has no AX element.
+NoteBuddy met the same silence on WebEx 46.8 and fixed it with OCR; Steno now does the same, as the last reader, only when that button-only caption window exists: ScreenCaptureKit captures that one window, Vision reads its `Name: text` lines, and the existing accumulator collapses growing lines.
+This needs the macOS Screen Recording permission, requested once per launch; without it nothing is captured from that window, as before.
+The overlay reader no longer descends into WebEx chat (text areas, the conversation-history list, message cells), which is where the two chat lines came from.
+The WebEx diagnostic now dumps every attribute of the caption window, walks element arrays other than `AXChildren`, prints the last OCR outcome (permission, window match with frames, image size, recognized lines), and once per WebEx process sets `AXManualAccessibility` on WebEx (Steno's only AX write, user-approved) and records whether the caption window gained children.
 
-Verified: warning-free build, 427 tests passing three runs in a row (up from 417), every new test fault-injected; the replay of the day's window sequence failed with four sessions before the fix.
-Not verified: a live WebEx call staying in one transcript, which needs the next meeting.
+Verified: warning-free build, 445 tests passing three runs in a row (up from 427), every new test fault-injected, the user's logs untouched by the suite.
+Not verified: anything live. The next WebEx call with captions on is the test: grant Screen Recording when asked, then read `~/.steno/logs/webex-capture-diagnostic.txt` (sections `attributes`, `Chromium accessibility probe`, `caption OCR`) and the transcript.
+If OCR captured speech, the open questions are quality and whether the AX probe made the text readable (then a later change can read it from AX and keep OCR as a fallback).
+If it captured nothing, the `caption OCR` line says which stage failed.
 
 ## Recently shipped: static audit findings
 

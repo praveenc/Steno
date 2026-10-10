@@ -27,6 +27,52 @@ enum WebexCaptureDiagnostics {
     static let maxDepth = 40
     static let maxNodes = 20000
 
+    /// Attribute-section bounds. The attribute dump is far more verbose per node
+    /// than the tree dump (every AX attribute and its value), so it is capped
+    /// tightly: depth 6 through AXChildren, depth 4 through the hidden element
+    /// arrays, 300 nodes total.
+    static let attributeMaxDepth = 6
+    static let attributeArrayDepth = 4
+    static let attributeNodeCap = 300
+    /// Element-array attributes to walk that are NOT AXChildren. Chromium hangs
+    /// its real tree off AXChildrenInNavigationOrder and friends when AXChildren
+    /// is empty, which is exactly the 46.9 caption-window case.
+    static let nonChildElementArrays = [
+        "AXChildrenInNavigationOrder", "AXVisibleChildren", "AXContents",
+        "AXTitleUIElement", "AXSections",
+    ]
+
+    /// Persists the one-shot Chromium accessibility probe across dumps: which
+    /// pids were probed (so the single AX write fires once per process per run)
+    /// and the caption-window child count at probe time (so the next dump can
+    /// report whether enabling accessibility revealed more children). Marked
+    /// @unchecked Sendable because every production access is serialized on the
+    /// main actor (CaptureEngine.tick) and tests pass their own instance.
+    final class ChromiumProbeState: @unchecked Sendable {
+        var probeResult: [pid_t: Int32] = [:]
+        var childCountAtProbe: [pid_t: Int] = [:]
+        init() {}
+    }
+
+    /// Shared probe state for the running app. See ChromiumProbeState.
+    static let sharedProbeState = ChromiumProbeState()
+
+    /// The ONE deliberate Accessibility WRITE in all of Steno. WebEx is a
+    /// Chromium app, and Chromium gates its full accessibility tree (including
+    /// the caption text that is otherwise painted with no AX node) behind the
+    /// AXManualAccessibility attribute an assistive client sets on the app
+    /// element. We set it once per WebEx process per run, only after the caption
+    /// window proved to carry no text-bearing descendant, and never from tests
+    /// (which inject a recorder closure instead). We deliberately do NOT set
+    /// AXEnhancedUserInterface: it changes window animation behavior for the
+    /// user. Returns the AXError raw value for the dump.
+    static func enableChromiumAccessibility(pid: pid_t) -> Int32 {
+        let app = AXUIElementCreateApplication(pid)
+        return AXUIElementSetAttributeValue(
+            app, "AXManualAccessibility" as CFString, kCFBooleanTrue
+        ).rawValue
+    }
+
     static func logURL(fileManager: FileManager = .default) -> URL {
         StenoPaths.baseDirectory(fileManager: fileManager)
             .appendingPathComponent("logs", isDirectory: true)
@@ -65,7 +111,9 @@ enum WebexCaptureDiagnostics {
     /// window is obvious.
     static func render(
         roots: [(bundleId: String, node: any AXNode)],
-        chosenWindowTitle: String? = nil
+        chosenWindowTitle: String? = nil,
+        probe: (pid_t) -> Int32 = enableChromiumAccessibility,
+        probeState: ChromiumProbeState = sharedProbeState
     ) -> String {
         let stamp = ISO8601DateFormatter().string(from: Date())
         var out = "Steno WebEx capture diagnostic\n"
@@ -90,6 +138,8 @@ enum WebexCaptureDiagnostics {
             out += "\n== Root \(bundleId) children ==\n"
             appendTree(node, depth: 0, count: &count, into: &out)
             if count >= maxNodes { out += "[node cap of \(maxNodes) reached; tree truncated]\n" }
+            appendAttributeSections(bundleId: bundleId, windows: windows, into: &out)
+            appendChromiumProbe(bundleId: bundleId, root: node, probe: probe, state: probeState, into: &out)
         }
         return out
     }
@@ -120,5 +170,131 @@ enum WebexCaptureDiagnostics {
         for child in el.children {
             appendTree(child, depth: depth + 1, count: &count, into: &out)
         }
+    }
+
+    // MARK: - Attribute section
+
+    /// A window earns an attribute dump when its own role is empty or
+    /// AXUnknown (the shape of the 46.9 caption window and of Chromium wrappers
+    /// that have not been coaxed into exposing their tree), or when a button in
+    /// its shallow subtree mentions closed captions. These are precisely the
+    /// windows whose caption text is suspected to live in attributes the tree
+    /// dump never prints.
+    static func windowNeedsAttributeDump(_ window: any AXNode) -> Bool {
+        if window.role.isEmpty || window.role == "AXUnknown" { return true }
+        return subtreeHasCaptionButton(window, depth: 0)
+    }
+
+    private static func subtreeHasCaptionButton(_ el: any AXNode, depth: Int) -> Bool {
+        if depth > 3 { return false }
+        if el.role == "AXButton",
+           (el.title + " " + el.desc).lowercased().contains("closed caption") {
+            return true
+        }
+        for child in el.children {
+            if subtreeHasCaptionButton(child, depth: depth + 1) { return true }
+        }
+        return false
+    }
+
+    private static func appendAttributeSections(
+        bundleId: String,
+        windows: [any AXNode],
+        into out: inout String
+    ) {
+        for window in windows where windowNeedsAttributeDump(window) {
+            out += "\n== Root \(bundleId) attributes: window \"\(window.title)\" ==\n"
+            if let f = window.frame {
+                out += "frame: (\(f.origin.x), \(f.origin.y), \(f.width), \(f.height))\n"
+            } else {
+                out += "frame: none\n"
+            }
+            var count = 0
+            appendAttributeNode(window, depth: 0, maxDepth: attributeMaxDepth, count: &count, into: &out)
+            if count >= attributeNodeCap {
+                out += "[attribute node cap of \(attributeNodeCap) reached; truncated]\n"
+            }
+        }
+    }
+
+    /// Dump every attribute name and value of `el`, then recurse through its
+    /// AXChildren (to `maxDepth`) and, separately, through any non-AXChildren
+    /// element-array attribute (to a shallower depth 4), rendering those hidden
+    /// nodes the same way. The 300-node cap bounds the whole walk.
+    private static func appendAttributeNode(
+        _ el: any AXNode,
+        depth: Int,
+        maxDepth: Int,
+        count: inout Int,
+        into out: inout String
+    ) {
+        guard depth <= maxDepth, count < attributeNodeCap else { return }
+        count += 1
+        let indent = String(repeating: "  ", count: depth)
+        out += "\(indent)node role=\(el.role)\n"
+        for name in el.attributeNames.sorted() {
+            let rendered = el.describeAttribute(name).map { " = \($0)" } ?? ""
+            out += "\(indent)  \(name)\(rendered)\n"
+        }
+        for child in el.children {
+            appendAttributeNode(child, depth: depth + 1, maxDepth: maxDepth, count: &count, into: &out)
+        }
+        for name in nonChildElementArrays {
+            let nodes = el.elementArray(name)
+            guard !nodes.isEmpty else { continue }
+            out += "\(indent)  via \(name) (\(nodes.count)):\n"
+            let limit = min(maxDepth, depth + attributeArrayDepth)
+            for n in nodes {
+                appendAttributeNode(n, depth: depth + 1, maxDepth: limit, count: &count, into: &out)
+            }
+        }
+    }
+
+    // MARK: - Chromium accessibility probe
+
+    /// Whether any node in the subtree carries non-empty value text. The 46.9
+    /// caption window has only Close and More-options buttons (description but
+    /// no value), so this is false there, which is the signal to probe.
+    static func hasTextBearingDescendant(_ el: any AXNode, depth: Int = 0) -> Bool {
+        if depth > 8 { return false }
+        if !el.valueText.isEmpty { return true }
+        for child in el.children {
+            if hasTextBearingDescendant(child, depth: depth + 1) { return true }
+        }
+        return false
+    }
+
+    /// Run the one-shot Chromium accessibility probe for this root and record
+    /// the outcome. Fires at most once per pid per run (tracked in `state`): on
+    /// the first dump where the caption window exists with no text-bearing
+    /// descendant it performs the single AX write via `probe` and records the
+    /// AXError code and the caption window's child count. On later dumps it only
+    /// reports whether the child count has since grown.
+    private static func appendChromiumProbe(
+        bundleId: String,
+        root: any AXNode,
+        probe: (pid_t) -> Int32,
+        state: ChromiumProbeState,
+        into out: inout String
+    ) {
+        guard let caption = WebexMeetingSource.findCaptionWindow(root), let pid = root.pid else { return }
+        out += "\n== Root \(bundleId) Chromium accessibility probe ==\n"
+        let kids = caption.children.count
+        if let prior = state.childCountAtProbe[pid] {
+            let code = state.probeResult[pid].map { "\($0)" } ?? "n/a"
+            out += "already probed (AXManualAccessibility result \(code)); "
+            out += "caption window children at probe: \(prior), now: \(kids)"
+            out += kids > prior ? " (accessibility revealed more children)\n" : "\n"
+            return
+        }
+        if hasTextBearingDescendant(caption) {
+            out += "caption window has a text-bearing descendant; not probed\n"
+            return
+        }
+        let code = probe(pid)
+        state.probeResult[pid] = code
+        state.childCountAtProbe[pid] = kids
+        out += "caption window present, no text-bearing descendant; "
+        out += "set AXManualAccessibility -> AXError \(code); caption window children: \(kids)\n"
     }
 }

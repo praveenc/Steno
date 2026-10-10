@@ -542,6 +542,110 @@ struct WebexReaderFixtureTests {
     }
 }
 
+// MARK: - WebEx attribute diagnostic
+
+@Suite("WebEx attribute diagnostic")
+struct WebexAttributeDiagnosticTests {
+    /// The 46.9 caption window: title "Window", empty role, only two buttons,
+    /// one mentioning closed captions. This is what `windowNeedsAttributeDump`
+    /// and `findCaptionWindow` key on.
+    private func captionWindow(children: [FakeAXNode]) -> FakeAXNode {
+        FakeAXNode(title: "Window", children: children)
+    }
+
+    private var captionButtons: [FakeAXNode] {
+        [
+            FakeAXNode(role: "AXButton", desc: "Close"),
+            FakeAXNode(role: "AXButton", desc: "More options for closed captions"),
+        ]
+    }
+
+    @Test("Hidden AXChildrenInNavigationOrder text appears in the attribute section")
+    func attributeSectionShowsHiddenText() {
+        // The caption window's AXChildren are the two chrome buttons, but its
+        // real text hangs off AXChildrenInNavigationOrder, which the tree dump
+        // never walks. The attribute section must surface it.
+        let hiddenText = FakeAXNode(
+            role: "AXStaticText",
+            attrs: ["AXValue": "\"Ruchi Agrawal: live caption text\""]
+        )
+        let window = FakeAXNode(
+            title: "Window",
+            frame: CGRect(x: 10, y: 20, width: 300, height: 80),
+            arrays: ["AXChildrenInNavigationOrder": [hiddenText]],
+            children: captionButtons
+        )
+        let root = FakeAXNode(role: "AXApplication", children: [window])
+        let text = WebexCaptureDiagnostics.render(
+            roots: [("Cisco-Systems.Spark", root)],
+            probe: { _ in 0 },
+            probeState: .init()
+        )
+        #expect(text.contains("attributes: window \"Window\""))
+        #expect(text.contains("frame: (10.0, 20.0, 300.0, 80.0)"))
+        #expect(text.contains("via AXChildrenInNavigationOrder (1):"))
+        #expect(text.contains("Ruchi Agrawal: live caption text"))
+    }
+
+    @Test("A normal meeting window with no captions button gets no attribute section")
+    func noAttributeSectionForOrdinaryWindow() {
+        let main = FakeAXNode(role: "AXWindow", title: "AWS: FS - Bedrock sync", children: [
+            FakeAXNode(role: "AXStaticText", title: "Call duration", value: "05:00"),
+            FakeAXNode(role: "AXButton", title: "Leave meeting"),
+        ])
+        let root = FakeAXNode(role: "AXApplication", children: [main])
+        let text = WebexCaptureDiagnostics.render(
+            roots: [("Cisco-Systems.Spark", root)],
+            probe: { _ in 0 },
+            probeState: .init()
+        )
+        #expect(!text.contains("attributes: window"))
+        #expect(!WebexCaptureDiagnostics.windowNeedsAttributeDump(main))
+    }
+
+    @Test("The Chromium probe fires at most once per pid and prints its result code")
+    func probeOncePerPid() {
+        // A caption window with no text-bearing descendant and a pid is the
+        // probe trigger. Across repeated dumps the AX write must happen once;
+        // later dumps only report the before/after child count.
+        let window = captionWindow(children: captionButtons)
+        let root = FakeAXNode(role: "AXApplication", pid: 4242, children: [window])
+        let state = WebexCaptureDiagnostics.ChromiumProbeState()
+        var calls: [pid_t] = []
+        let probe: (pid_t) -> Int32 = { pid in calls.append(pid); return -25204 }
+
+        let first = WebexCaptureDiagnostics.render(
+            roots: [("Cisco-Systems.Spark", root)], probe: probe, probeState: state)
+        #expect(calls == [4242])
+        #expect(first.contains("set AXManualAccessibility -> AXError -25204"))
+
+        let second = WebexCaptureDiagnostics.render(
+            roots: [("Cisco-Systems.Spark", root)], probe: probe, probeState: state)
+        #expect(calls == [4242])   // not called again
+        #expect(second.contains("already probed (AXManualAccessibility result -25204)"))
+    }
+
+    @Test("A caption window that already bears text is not probed")
+    func noProbeWhenTextPresent() {
+        // The window still qualifies as a caption window (button-only children),
+        // but one button carries value text, so hasTextBearingDescendant is true
+        // and the probe must be skipped.
+        let window = captionWindow(children: [
+            FakeAXNode(role: "AXButton", desc: "Close"),
+            FakeAXNode(role: "AXButton", desc: "More options for closed captions", value: "Alice: hi"),
+        ])
+        let root = FakeAXNode(role: "AXApplication", pid: 7, children: [window])
+        var called = false
+        let text = WebexCaptureDiagnostics.render(
+            roots: [("Cisco-Systems.Spark", root)],
+            probe: { _ in called = true; return 0 },
+            probeState: .init()
+        )
+        #expect(!called)
+        #expect(text.contains("has a text-bearing descendant; not probed"))
+    }
+}
+
 // MARK: - Slack
 
 @Suite("Slack reader (fixture)")

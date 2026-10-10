@@ -16,6 +16,12 @@ struct FakeAXNode: AXNode {
     var kids: [FakeAXNode]
     var isEnabled: Bool
     var frame: CGRect?
+    var axPid: pid_t?
+    // Diagnostic-only: arbitrary attribute values (rendered strings) and
+    // element-array attributes (for example AXChildrenInNavigationOrder) the
+    // attribute dump enumerates. The caption readers never touch these.
+    var attrs: [String: String]
+    var arrays: [String: [FakeAXNode]]
 
     init(
         role: String = "",
@@ -24,16 +30,24 @@ struct FakeAXNode: AXNode {
         value: String = "",
         enabled: Bool = true,
         frame: CGRect? = nil,
+        pid: pid_t? = nil,
+        attrs: [String: String] = [:],
+        arrays: [String: [FakeAXNode]] = [:],
         children: [FakeAXNode] = []
     ) {
         self.frame = frame
+        self.axPid = pid
         self.role = role
         self.desc = desc
         self.title = title
         self.valueText = value
         self.isEnabled = enabled
+        self.attrs = attrs
+        self.arrays = arrays
         self.kids = children
     }
+
+    var pid: pid_t? { axPid }
 
     func attribute(_ name: String) -> String? {
         switch name {
@@ -46,6 +60,16 @@ struct FakeAXNode: AXNode {
     }
 
     var children: [any AXNode] { kids }
+
+    var attributeNames: [String] { Array(attrs.keys) + Array(arrays.keys) }
+
+    func describeAttribute(_ name: String) -> String? {
+        if let s = attrs[name] { return s }
+        if let a = arrays[name] { return "[\(a.count) elements]" }
+        return nil
+    }
+
+    func elementArray(_ name: String) -> [any AXNode] { arrays[name] ?? [] }
 
     // An app root exposes its top-level windows through `windows`; model that by
     // treating an explicitly tagged root's children as windows. For simplicity a

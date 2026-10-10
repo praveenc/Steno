@@ -278,10 +278,33 @@ struct WebexMeetingSource: MeetingSource {
         return []
     }
 
+    /// A WebEx chat subtree, which the overlay reader must never read as a
+    /// caption. In the 2026-10-09 WebEx 46.9 tree the chat lives under an
+    /// AXScrollArea described "thread conversation history, list"; each message
+    /// is an AXCell whose desc ends with the action-button hint and whose body
+    /// is an AXScrollArea > AXTextArea. The real float caption element is role
+    /// "" or AXStaticText and is never an AXTextArea, so excluding these shapes
+    /// cannot drop a genuine caption. The AXTextArea values are not printed in
+    /// the dump, so the message body shape is unknown; all three guards are
+    /// applied so a body of "text" or "Sender: text" is excluded either way.
+    static let chatHistoryMarker = "conversation history"
+    static let chatCellActionHint = "Press Enter key to navigate to the action buttons"
+
+    static func isChatSubtree(_ el: any AXNode) -> Bool {
+        switch el.role {
+        case "AXTextArea": return true
+        case "AXScrollArea": return el.desc.lowercased().contains(chatHistoryMarker)
+        case "AXCell": return el.desc.hasSuffix(chatCellActionHint)
+        default: return false
+        }
+    }
+
     /// The float caption element has role "" or AXStaticText, never an
-    /// interactive/structural control. Match by value SHAPE only.
+    /// interactive/structural control. Match by value SHAPE only, and never
+    /// descend into a chat subtree.
     static func findOverlayCaptionText(_ el: any AXNode, depth: Int = 0) -> (any AXNode)? {
         if depth > 14 { return nil }
+        if isChatSubtree(el) { return nil }
         let role = el.role
         if role != "AXCell", role != "AXRow", role != "AXButton",
            role != "AXMenuButton", role != "AXPopUpButton", role != "AXCheckBox",

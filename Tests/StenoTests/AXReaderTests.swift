@@ -531,6 +531,14 @@ struct WebexReaderFixtureTests {
         // not the empty AXUnknown window.
         #expect(WebexMeetingSource.findCaptionWindow(
             FakeAXNode(role: "AXApplication", children: [main, unknown])) == nil)
+        // The older floating overlay carries its caption text as an AX element,
+        // so it is the overlay reader's, not this layout.
+        let olderFloat = FakeAXNode(title: "Window", children: [
+            FakeAXNode(role: "AXButton", desc: "More options for closed captions"),
+            FakeAXNode(value: "Alice Smith: Hello everyone"),
+        ])
+        #expect(WebexMeetingSource.findCaptionWindow(
+            FakeAXNode(role: "AXApplication", children: [main, olderFloat])) == nil)
     }
 }
 

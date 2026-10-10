@@ -109,18 +109,17 @@ struct WebexMeetingSource: MeetingSource {
     /// WebEx 46.9's closed-captions panel: a separate small window (title
     /// "Window", empty role) whose only AX children are its Close and "More
     /// options for closed captions" buttons; the caption text is painted with
-    /// no AX element (2026-10-09 dump). The meeting window also holds a
-    /// closed-captions button, so it is excluded by its call timer and its size.
+    /// no AX element (2026-10-09 dump). Requiring button-only children keeps
+    /// out the meeting window and the older floating overlay, whose caption
+    /// text is an AX element the overlay reader can read.
     static let captionWindowMaxChildren = 4
 
     static func findCaptionWindow(_ root: any AXNode) -> (any AXNode)? {
         root.windows.first { window in
             let kids = window.children
-            return kids.count <= captionWindowMaxChildren
-                && !kids.contains(where: isDurationTimer)
-                && kids.contains {
-                    $0.role == "AXButton" && ($0.title + " " + $0.desc).lowercased().contains("closed caption")
-                }
+            return !kids.isEmpty && kids.count <= captionWindowMaxChildren
+                && kids.allSatisfy { $0.role == "AXButton" }
+                && kids.contains { ($0.title + " " + $0.desc).lowercased().contains("closed caption") }
         }
     }
 

@@ -41,11 +41,14 @@ protocol AXNode {
     /// ScreenCaptureKit share), or nil when the node reports no position and
     /// size. Locates WebEx's caption window, whose text has no AX element.
     var frame: CGRect? { get }
+    /// The owning process, for capture APIs keyed by pid; nil in test fakes.
+    var pid: pid_t? { get }
 }
 
 extension AXNode {
     var isEnabled: Bool { true }
     var frame: CGRect? { nil }
+    var pid: pid_t? { nil }
 }
 
 /// Production `AXNode` backed by a live `AXUIElement`. Each member is exactly the
@@ -89,7 +92,6 @@ struct AXElementNode: AXNode {
         return CGRect(origin: origin, size: size)
     }
 
-    /// The owning process, for capture APIs keyed by pid.
     var pid: pid_t? {
         var p: pid_t = 0
         return AXUIElementGetPid(element, &p) == .success ? p : nil

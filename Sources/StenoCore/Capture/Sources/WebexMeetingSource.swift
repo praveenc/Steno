@@ -150,12 +150,23 @@ struct WebexMeetingSource: MeetingSource {
         !readPanelCaptions(root).isEmpty || !readHubCellCaptions(root).isEmpty
     }
 
+    /// Reads captions off the 46.9 caption window's pixels. A static seam so
+    /// tests swap in a recorder and never reach the screen; production uses
+    /// `WebexCaptionOCR.liveRead`. Main-actor only, like every reader here.
+    nonisolated(unsafe) static var captionWindowOCR: (any AXNode) -> [CapturedLine] = WebexCaptionOCR.liveRead
+
+    /// Panel, then hub cells, then overlay, then OCR LAST, and OCR only when
+    /// the button-only 46.9 caption window exists: an AX-exposing WebEx build
+    /// never screenshots.
     static func readAllCaptions(_ root: any AXNode) -> [CapturedLine] {
         let panel = readPanelCaptions(root)
         if !panel.isEmpty { return panel }
         let hub = readHubCellCaptions(root)
         if !hub.isEmpty { return hub }
-        return readOverlayCaptions(root)
+        let overlay = readOverlayCaptions(root)
+        if !overlay.isEmpty { return overlay }
+        guard let captionWindow = findCaptionWindow(root) else { return [] }
+        return captionWindowOCR(captionWindow)
     }
 
     /// Locate the "Captions" AXGroup (parent of the per-line groups).

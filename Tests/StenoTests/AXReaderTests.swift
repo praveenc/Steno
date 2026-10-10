@@ -509,6 +509,29 @@ struct WebexReaderFixtureTests {
         ])
         #expect(WebexMeetingSource.hasStructuredCaptions(withHub))
     }
+
+    /// The 2026-10-09 WebEx 46.9 tree: the captions panel is its own small
+    /// window whose only children are two buttons, beside the meeting window,
+    /// which also holds a closed-captions button but carries the call timer.
+    @Test("Finds the 46.9 caption window and not the meeting window")
+    func captionWindow() throws {
+        let panel = FakeAXNode(title: "Window", children: [
+            FakeAXNode(role: "AXButton", desc: "Close"),
+            FakeAXNode(role: "AXButton", desc: "More options for closed captions"),
+        ])
+        let unknown = FakeAXNode(role: "AXUnknown", title: "Window")
+        let main = FakeAXNode(role: "AXWindow", title: "AWS: FS - Bedrock sync ", children: [
+            FakeAXNode(role: "AXStaticText", title: "Call duration", value: "33:28"),
+            FakeAXNode(role: "AXButton", title: "Closed captions more options"),
+        ])
+        let root = FakeAXNode(role: "AXApplication", children: [main, unknown, panel])
+        let found = try #require(WebexMeetingSource.findCaptionWindow(root))
+        #expect(found.children.count == 2)
+        // Without the panel window nothing qualifies: not the meeting window,
+        // not the empty AXUnknown window.
+        #expect(WebexMeetingSource.findCaptionWindow(
+            FakeAXNode(role: "AXApplication", children: [main, unknown])) == nil)
+    }
 }
 
 // MARK: - Slack

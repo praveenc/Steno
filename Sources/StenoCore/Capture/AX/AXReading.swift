@@ -37,10 +37,15 @@ protocol AXNode {
     /// only by diagnostics: a disabled menu item (WebEx's Start or stop closed
     /// captions outside a call) is evidence, not a capture signal.
     var isEnabled: Bool { get }
+    /// On-screen frame in global top-left coordinates (the space AX and
+    /// ScreenCaptureKit share), or nil when the node reports no position and
+    /// size. Locates WebEx's caption window, whose text has no AX element.
+    var frame: CGRect? { get }
 }
 
 extension AXNode {
     var isEnabled: Bool { true }
+    var frame: CGRect? { nil }
 }
 
 /// Production `AXNode` backed by a live `AXUIElement`. Each member is exactly the
@@ -73,6 +78,21 @@ struct AXElementNode: AXNode {
 
     var isEnabled: Bool {
         (rawValue(kAXEnabledAttribute) as? Bool) ?? true
+    }
+
+    var frame: CGRect? {
+        guard let p = rawValue(kAXPositionAttribute), let s = rawValue(kAXSizeAttribute),
+              CFGetTypeID(p) == AXValueGetTypeID(), CFGetTypeID(s) == AXValueGetTypeID() else { return nil }
+        var origin = CGPoint.zero, size = CGSize.zero
+        guard AXValueGetValue(p as! AXValue, .cgPoint, &origin),
+              AXValueGetValue(s as! AXValue, .cgSize, &size) else { return nil }
+        return CGRect(origin: origin, size: size)
+    }
+
+    /// The owning process, for capture APIs keyed by pid.
+    var pid: pid_t? {
+        var p: pid_t = 0
+        return AXUIElementGetPid(element, &p) == .success ? p : nil
     }
 }
 

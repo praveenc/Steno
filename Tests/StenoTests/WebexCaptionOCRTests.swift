@@ -4,9 +4,8 @@ import Testing
 
 /// The AX-free half of the WebEx OCR caption reader (line grouping) and its
 /// wiring as the LAST reader in `readAllCaptions`. No screen, no Vision, no AX
-/// is reached from here: the live OCR closure is swapped for a recording fake
-/// and restored by every test.
-@Suite("WebEx caption OCR", .serialized)
+/// is reached from here: every read passes a recording OCR closure.
+@Suite("WebEx caption OCR")
 struct WebexCaptionOCRTests {
 
     // MARK: Grouping
@@ -43,15 +42,12 @@ struct WebexCaptionOCRTests {
 
     // MARK: Ordering in readAllCaptions
 
-    /// Swap the OCR seam for a recorder, run `body`, and restore the live
-    /// closure. Returns how many times the seam was called.
-    private func withRecordingOCR(returning lines: [CapturedLine], _ body: () -> Void) -> Int {
-        let saved = WebexMeetingSource.captionWindowOCR
-        defer { WebexMeetingSource.captionWindowOCR = saved }
-        nonisolated(unsafe) var calls = 0
-        WebexMeetingSource.captionWindowOCR = { _ in calls += 1; return lines }
-        body()
-        return calls
+    /// Read `root` with a recording OCR in place of the live one. Returns the
+    /// captions and how many times the OCR was asked.
+    private func read(_ root: FakeAXNode, ocrReturning lines: [CapturedLine]) -> ([CapturedLine], Int) {
+        var calls = 0
+        let out = WebexMeetingSource.readAllCaptions(root, ocr: { _ in calls += 1; return lines })
+        return (out, calls)
     }
 
     private let captionWindow = FakeAXNode(title: "Window", frame: CGRect(x: 10, y: 20, width: 600, height: 120), children: [
@@ -72,27 +68,24 @@ struct WebexCaptionOCRTests {
             ]),
         ])
         let root = FakeAXNode(role: "AXApplication", children: [meetingWindow, panel, captionWindow])
-        let calls = withRecordingOCR(returning: ocrLines) {
-            #expect(WebexMeetingSource.readAllCaptions(root) == [CapturedLine(speaker: "Bob Jones", text: "from the panel")])
-        }
+        let (out, calls) = read(root, ocrReturning: ocrLines)
+        #expect(out == [CapturedLine(speaker: "Bob Jones", text: "from the panel")])
         #expect(calls == 0)
     }
 
     @Test("With only the 46.9 caption window, the OCR seam's lines are returned")
     func ocrLast() {
         let root = FakeAXNode(role: "AXApplication", children: [meetingWindow, captionWindow])
-        let calls = withRecordingOCR(returning: ocrLines) {
-            #expect(WebexMeetingSource.readAllCaptions(root) == ocrLines)
-        }
+        let (out, calls) = read(root, ocrReturning: ocrLines)
+        #expect(out == ocrLines)
         #expect(calls == 1)
     }
 
     @Test("Without a caption window the OCR seam is never called")
     func noCaptionWindow() {
         let root = FakeAXNode(role: "AXApplication", children: [meetingWindow])
-        let calls = withRecordingOCR(returning: ocrLines) {
-            #expect(WebexMeetingSource.readAllCaptions(root).isEmpty)
-        }
+        let (out, calls) = read(root, ocrReturning: ocrLines)
+        #expect(out.isEmpty)
         #expect(calls == 0)
     }
 

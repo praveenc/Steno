@@ -29,5 +29,5 @@
 - [x] 5.1 `Scripts/swift.sh build` warning-free; `Scripts/swift.sh test` green three times (445 tests); `summarization.jsonl` line count and the live WebEx dump unchanged across test runs
 - [x] 5.2 No U+2014 or U+2013 in any touched file
 - [x] 5.3 Update `STATUS.md`
-- [ ] 5.4 Validate strictly; merge fast-forward to `main`; archive on `main`; commit the archive
+- [x] 5.4 Validate strictly; merge fast-forward to `main`; archive on `main`; commit the archive
 - [ ] 5.5 Bundle, reinstall, launch; user re-grants Accessibility, grants Screen Recording, and attends a WebEx with captions on; read the new dump's attribute, probe, and OCR sections and the transcript

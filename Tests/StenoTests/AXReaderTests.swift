@@ -693,6 +693,22 @@ struct WebexAttributeDiagnosticTests {
         #expect(text.contains("Ruchi Agrawal: live caption text"))
     }
 
+    @Test("The dump records the last OCR outcome only when a caption window exists")
+    func ocrOutcomeSection() {
+        let window = captionWindow(children: captionButtons)
+        let withPanel = WebexCaptureDiagnostics.render(
+            roots: [("Cisco-Systems.Spark", FakeAXNode(role: "AXApplication", children: [window]))],
+            probe: { _ in 0 }, probeState: .init(), ocrOutcome: "Screen Recording not granted")
+        #expect(withPanel.contains("caption OCR ==\nlast outcome: Screen Recording not granted"))
+        let main = FakeAXNode(role: "AXWindow", title: "AWS: FS - Bedrock sync", children: [
+            FakeAXNode(role: "AXButton", title: "Leave meeting"),
+        ])
+        let without = WebexCaptureDiagnostics.render(
+            roots: [("Cisco-Systems.Spark", FakeAXNode(role: "AXApplication", children: [main]))],
+            probe: { _ in 0 }, probeState: .init(), ocrOutcome: "x")
+        #expect(!without.contains("caption OCR"))
+    }
+
     @Test("A normal meeting window with no captions button gets no attribute section")
     func noAttributeSectionForOrdinaryWindow() {
         let main = FakeAXNode(role: "AXWindow", title: "AWS: FS - Bedrock sync", children: [

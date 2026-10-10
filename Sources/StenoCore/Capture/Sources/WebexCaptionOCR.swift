@@ -95,8 +95,15 @@ enum WebexCaptionOCR {
         var lastStart = Date.distantPast
         var completedAt = Date.distantPast
         var lines: [CapturedLine] = []
+        var lastOutcome = "not run"
     }
     private static let state = Mutex(State())
+
+    /// What the last OCR attempt did, for the WebEx diagnostic dump: the live
+    /// stages (permission, window match, capture, recognition) cannot be
+    /// exercised in tests, so the first real meeting has to say which one failed.
+    static var lastOutcome: String { state.withLock { $0.lastOutcome } }
+    private static func record(_ outcome: String) { state.withLock { $0.lastOutcome = outcome } }
 
     /// Ask for Screen Recording ONCE per process if not already granted. The
     /// prompt is the user-visible capability gate; a second request would only
@@ -112,10 +119,16 @@ enum WebexCaptionOCR {
 
     /// One synchronous poll: return the latest finished OCR result for the
     /// caption window and, when nothing is in flight and the interval has
-    /// passed, start the next capture. The default `captionWindowOCR` seam.
+    /// passed, start the next capture. The default `readAllCaptions` OCR.
     static func liveRead(_ window: any AXNode) -> [CapturedLine] {
-        guard let pid = window.pid, let frame = window.frame,
-              ensureScreenCaptureAccess() else { return [] }
+        guard let pid = window.pid, let frame = window.frame else {
+            record("caption window reports no pid or frame")
+            return []
+        }
+        guard ensureScreenCaptureAccess() else {
+            record("Screen Recording not granted")
+            return []
+        }
         let now = Date()
         let (start, lines) = state.withLock { s -> (Bool, [CapturedLine]) in
             let start = !s.inFlight && now.timeIntervalSince(s.lastStart) >= minPollInterval
@@ -141,10 +154,15 @@ enum WebexCaptionOCR {
     /// by title: WebEx titles it "Window", and the AX frame is the one fact the
     /// Accessibility grant alone can read.
     static func capture(pid: pid_t, frame: CGRect) async -> [CapturedLine] {
-        guard let content = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true),
-              let window = content.windows.first(where: {
-                  $0.owningApplication?.processID == pid && framesMatch($0.frame, frame)
-              }) else { return [] }
+        guard let content = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true) else {
+            record("no shareable content")
+            return []
+        }
+        let owned = content.windows.filter { $0.owningApplication?.processID == pid }
+        guard let window = owned.first(where: { framesMatch($0.frame, frame) }) else {
+            record("no window of pid \(pid) matched AX frame \(frame); pid windows: \(owned.map(\.frame))")
+            return []
+        }
         let filter = SCContentFilter(desktopIndependentWindow: window)
         let config = SCStreamConfiguration()
         // Capture at native pixel density: OCR on a downsampled strip loses
@@ -154,8 +172,15 @@ enum WebexCaptionOCR {
         config.height = Int(window.frame.height * scale)
         config.showsCursor = false
         guard let image = try? await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
-        else { return [] }
-        return captions(fromLines: recognizeLines(in: image))
+        else {
+            record("window capture failed")
+            return []
+        }
+        let lines = recognizeLines(in: image)
+        let out = captions(fromLines: lines)
+        record("captured \(image.width)x\(image.height), \(lines.count) text lines, \(out.count) captions; "
+            + "lines: \(lines.prefix(6).map { String($0.prefix(80)) })")
+        return out
     }
 
     static func framesMatch(_ a: CGRect, _ b: CGRect) -> Bool {

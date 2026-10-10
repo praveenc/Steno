@@ -113,7 +113,8 @@ enum WebexCaptureDiagnostics {
         roots: [(bundleId: String, node: any AXNode)],
         chosenWindowTitle: String? = nil,
         probe: (pid_t) -> Int32 = enableChromiumAccessibility,
-        probeState: ChromiumProbeState = sharedProbeState
+        probeState: ChromiumProbeState = sharedProbeState,
+        ocrOutcome: String = WebexCaptionOCR.lastOutcome
     ) -> String {
         let stamp = ISO8601DateFormatter().string(from: Date())
         var out = "Steno WebEx capture diagnostic\n"
@@ -140,6 +141,9 @@ enum WebexCaptureDiagnostics {
             if count >= maxNodes { out += "[node cap of \(maxNodes) reached; tree truncated]\n" }
             appendAttributeSections(bundleId: bundleId, windows: windows, into: &out)
             appendChromiumProbe(bundleId: bundleId, root: node, probe: probe, state: probeState, into: &out)
+            if WebexMeetingSource.findCaptionWindow(node) != nil {
+                out += "\n== Root \(bundleId) caption OCR ==\nlast outcome: \(ocrOutcome)\n"
+            }
         }
         return out
     }

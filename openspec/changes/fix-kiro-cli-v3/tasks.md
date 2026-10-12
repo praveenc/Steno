@@ -11,4 +11,4 @@
 - [x] 2.1 Live, v3, the user's full PATH: the 42 KB transcript (230 s) and the 381 KB transcript (344 s) summarize; with `--agent` removed the same run exits 4
 - [x] 2.2 Live, v3, the minimal PATH a Finder-launched app gets: summarizes (179 s), the agent file stays tool-less, and no `.bak` is left
 - [x] 2.3 `Scripts/swift.sh build` warning-free; `Scripts/swift.sh test` green three times; `summarization.jsonl` unchanged by the suite
-- [ ] 2.4 Install the bundle and summarize the two 2026-10-12 Zoom meetings from the app
+- [x] 2.4 Install the bundle and summarize the 2026-10-12 Zoom meetings from the app (three `done` entries, 155 s, 215 s, 167 s)

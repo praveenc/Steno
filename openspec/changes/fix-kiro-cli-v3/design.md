@@ -5,7 +5,8 @@ kiro-cli 2.29.1 with `chat.agentEngine = v3` fails that command with exit 4 and 
 Measured on 2026-10-12 from `~/.steno/.kiro-cwd`: no `--agent` exits 4 under v3; `--agent kiro_default` exits 4; a user agent exits 0 but some user agents carry tools and MCP servers; a workspace agent with no tools exits 0 under both v3 and v2.
 
 On this machine kiro-cli is an AIM sandbox shim (`aim sandbox --client kiro-cli`), which injects its `creds-agent` MCP server into every agent file it loads, including Steno's, and restores it after the run.
-That was observed with the full user PATH; with the minimal PATH a Finder-launched Steno inherits, `aim` is not on PATH, the shim runs kiro-cli directly, and the file stays tool-less.
+That was observed with the full user PATH; with a minimal PATH, `aim` is not on PATH, the shim runs kiro-cli directly, and the file stays tool-less.
+The installed app launched on 2026-10-12 inherited the full user PATH, so its runs went through the sandbox and the file carried `creds-agent` after each one; the three summaries that day still succeeded.
 
 ## Goals / Non-Goals
 
@@ -27,4 +28,4 @@ That was observed with the full user PATH; with the minimal PATH a Finder-launch
 ## Risks / Trade-offs
 
 - [kiro-cli changes its agent-file schema again] -> The live test (`STENO_LIVE_KIRO_TRANSCRIPT=<path> Scripts/swift.sh test --filter KiroCLIProviderLiveTests`) detects it in minutes.
-- [AIM's sandbox injects `creds-agent` into the agent when `aim` is on Steno's PATH] -> Steno rewrites the file before each run, `--trust-tools=` trusts nothing, and the prompt asks for no tool use; the injected server is AIM's own, not something Steno grants.
+- [AIM's sandbox injects `creds-agent` into the agent and its `allowedTools` when `aim` is on Steno's PATH, which happens in practice] -> Steno rewrites the file before each run and passes `--trust-tools=`, and the prompt needs no tools, but within that run the injected AIM credentials server is available to the model. Bypassing the shim (running the kiro-cli binary inside `Kiro CLI.app` directly) would avoid it, but it also skips AIM's sandbox, which the toolbox install routes kiro-cli through on purpose; that is a decision for the user, not this fix.

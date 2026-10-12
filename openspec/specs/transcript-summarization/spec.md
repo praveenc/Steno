@@ -216,6 +216,7 @@ Loading summarization settings SHALL repair an older on-disk configuration that 
 
 ### Requirement: Local kiro-cli summarization provider
 Steno SHALL provide a summarization provider that runs the local kiro-cli command-line tool in non-interactive mode with the shared summarization prompt, strips terminal control sequences from its output, extracts the JSON object, and decodes it into the meeting summary model.
+The provider SHALL run kiro-cli with a Steno-owned agent that declares no tools, no auto-approved tools, no permission rules, and no MCP servers, written into Steno's kiro-cli working directory before each run whenever its content differs, and SHALL NOT rely on kiro-cli's default agent, so summaries work under both the v2 and v3 kiro-cli agent engines.
 The provider SHALL resolve the kiro-cli binary from PATH and fall back to the standard toolbox location, SHALL report a not-configured error when the binary is absent, and SHALL report a no-access error that mentions kiro-cli login when kiro-cli exits nonzero.
 Kiro CLI summary generation SHALL use a bounded 20-minute timeout, independently of the shorter shared timeout used by credential helpers, so observed valid long-running summaries can complete without allowing a hung process to run indefinitely.
 A timeout error SHALL identify the elapsed timeout and suggest retrying, and SHALL NOT imply that the user must log in.
@@ -244,6 +245,14 @@ No token or credential SHALL be included in any error message.
 #### Scenario: Terminal control sequences are stripped before decoding
 - **WHEN** kiro-cli output wraps the JSON in ANSI escape sequences and carriage returns
 - **THEN** the provider removes those sequences and still decodes the summary JSON
+
+#### Scenario: kiro-cli runs with Steno's tool-less agent
+- **WHEN** the provider runs kiro-cli
+- **THEN** it passes `--agent` naming Steno's agent, and that agent's file in the working directory declares no tools, no auto-approved tools, no permission rules, and no MCP servers
+
+#### Scenario: An edited agent file is restored
+- **WHEN** the agent file in the working directory differs from Steno's definition
+- **THEN** Steno rewrites it before running kiro-cli
 
 ### Requirement: Summarization attempt logging
 Steno SHALL append one record per summarization attempt to a durable log at every

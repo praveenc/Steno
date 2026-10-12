@@ -53,7 +53,7 @@ For an active meeting, Steno SHALL derive a stable meeting identifier and a huma
 - **THEN** the same session continues and its transcript is recorded under that subject
 
 ### Requirement: Live transcript capture
-While a meeting is active and Accessibility permission is granted, Steno SHALL read the meeting's live caption or transcript text from the Accessibility tree on a debounced interval and SHALL append only newly appeared text to the current session, without duplicating text already captured. Meeting-information rows the application shows in the same window (for example "Access Code: ...", "Host: ...", "Meeting number: ...") SHALL NOT be read as caption text. Messages in the meeting's chat panel SHALL NOT be read as caption text. When a WebEx meeting shows its captions in a window that exposes no caption text through Accessibility, Steno SHALL read the captions from that window's on-screen text, only after every Accessibility caption reader has found nothing, only from that window, and only with the macOS Screen Recording permission, which Steno SHALL request at most once per launch. Without that permission Steno SHALL capture nothing from that window and SHALL otherwise behave as if the fallback did not exist.
+While a meeting is active and Accessibility permission is granted, Steno SHALL read the meeting's live caption or transcript text from the Accessibility tree on a debounced interval and SHALL append only newly appeared text to the current session, without duplicating text already captured. Meeting-information rows the application shows in the same window (for example "Access Code: ...", "Host: ...", "Meeting number: ...") SHALL NOT be read as caption text.
 
 #### Scenario: New caption line appears
 - **WHEN** a new line of caption text appears in the meeting application
@@ -66,18 +66,6 @@ While a meeting is active and Accessibility permission is granted, Steno SHALL r
 #### Scenario: A meeting-information row is not a caption
 - **WHEN** the meeting window shows a row such as "Access Code: 24820641177" and no caption text
 - **THEN** Steno captures no line from that row
-
-#### Scenario: A chat message is not a caption
-- **WHEN** the WebEx meeting window shows a chat message, whether its text reads "pulled into another call" or "Peter M. O’Donnell (AWS): gtg ttys", and no caption text
-- **THEN** Steno captures no line from the chat panel
-
-#### Scenario: WebEx captions with no Accessibility text are read from the screen
-- **WHEN** WebEx shows captions in a caption window whose only Accessibility children are its buttons, no Accessibility caption reader finds text, and Screen Recording is granted
-- **THEN** Steno recognizes the window's "Name: text" lines and appends them to the session, collapsing a line that grows across reads into one line
-
-#### Scenario: The screen-text fallback without Screen Recording
-- **WHEN** the same caption window is present and Screen Recording is not granted
-- **THEN** Steno asks for the permission at most once per launch and captures nothing from that window
 
 ### Requirement: Capture session lifecycle
 Steno SHALL begin a capture session when a meeting becomes active and SHALL end it when the meeting ends, the meeting application exits, or a new meeting is detected. A leave-then-rejoin of the same meeting within a configurable grace window SHALL continue the same session rather than starting a new one.
@@ -259,14 +247,6 @@ captured at runtime.
   overlay)
 - **THEN** it returns the same ordered speaker and text lines for that layout, preferring
   the panel, then hub cells, then the overlay
-
-#### Scenario: The WebEx 46.9 caption window is recognized and read last
-- **WHEN** a reader is given a WebEx node tree with a window whose children are only
-  buttons, one of them naming closed captions, and no other caption layout has text
-- **THEN** it identifies that window as the caption window, never the meeting window or a
-  floating overlay that carries caption text, and asks the screen-text reader for its
-  lines only after the panel, hub-cell, and overlay readers return nothing; with no such
-  window it never asks
 
 #### Scenario: WebEx call duration is read as the elapsed-since-join timer
 - **WHEN** a reader is given a WebEx meeting window containing a static text labeled

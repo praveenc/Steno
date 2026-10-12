@@ -106,23 +106,6 @@ struct WebexMeetingSource: MeetingSource {
         return false
     }
 
-    /// WebEx 46.9's closed-captions panel: a separate small window (title
-    /// "Window", empty role) whose only AX children are its Close and "More
-    /// options for closed captions" buttons; the caption text is painted with
-    /// no AX element (2026-10-09 dump). Requiring button-only children keeps
-    /// out the meeting window and the older floating overlay, whose caption
-    /// text is an AX element the overlay reader can read.
-    static let captionWindowMaxChildren = 4
-
-    static func findCaptionWindow(_ root: any AXNode) -> (any AXNode)? {
-        root.windows.first { window in
-            let kids = window.children
-            return !kids.isEmpty && kids.count <= captionWindowMaxChildren
-                && kids.allSatisfy { $0.role == "AXButton" }
-                && kids.contains { ($0.title + " " + $0.desc).lowercased().contains("closed caption") }
-        }
-    }
-
     // MARK: - Elapsed timer
 
     /// Elapsed-since-join seconds from the meeting window's `Call duration`
@@ -150,22 +133,12 @@ struct WebexMeetingSource: MeetingSource {
         !readPanelCaptions(root).isEmpty || !readHubCellCaptions(root).isEmpty
     }
 
-    /// Panel, then hub cells, then overlay, then OCR LAST, and OCR only when
-    /// the button-only 46.9 caption window exists: an AX-exposing WebEx build
-    /// never screenshots. `ocr` reads the caption window's pixels; tests pass
-    /// a recorder so they never reach the screen.
-    static func readAllCaptions(
-        _ root: any AXNode,
-        ocr: (any AXNode) -> [CapturedLine] = WebexCaptionOCR.liveRead
-    ) -> [CapturedLine] {
+    static func readAllCaptions(_ root: any AXNode) -> [CapturedLine] {
         let panel = readPanelCaptions(root)
         if !panel.isEmpty { return panel }
         let hub = readHubCellCaptions(root)
         if !hub.isEmpty { return hub }
-        let overlay = readOverlayCaptions(root)
-        if !overlay.isEmpty { return overlay }
-        guard let captionWindow = findCaptionWindow(root) else { return [] }
-        return ocr(captionWindow)
+        return readOverlayCaptions(root)
     }
 
     /// Locate the "Captions" AXGroup (parent of the per-line groups).
@@ -288,33 +261,10 @@ struct WebexMeetingSource: MeetingSource {
         return []
     }
 
-    /// A WebEx chat subtree, which the overlay reader must never read as a
-    /// caption. In the 2026-10-09 WebEx 46.9 tree the chat lives under an
-    /// AXScrollArea described "thread conversation history, list"; each message
-    /// is an AXCell whose desc ends with the action-button hint and whose body
-    /// is an AXScrollArea > AXTextArea. The real float caption element is role
-    /// "" or AXStaticText and is never an AXTextArea, so excluding these shapes
-    /// cannot drop a genuine caption. The AXTextArea values are not printed in
-    /// the dump, so the message body shape is unknown; all three guards are
-    /// applied so a body of "text" or "Sender: text" is excluded either way.
-    static let chatHistoryMarker = "conversation history"
-    static let chatCellActionHint = "Press Enter key to navigate to the action buttons"
-
-    static func isChatSubtree(_ el: any AXNode) -> Bool {
-        switch el.role {
-        case "AXTextArea": return true
-        case "AXScrollArea": return el.desc.lowercased().contains(chatHistoryMarker)
-        case "AXCell": return el.desc.hasSuffix(chatCellActionHint)
-        default: return false
-        }
-    }
-
     /// The float caption element has role "" or AXStaticText, never an
-    /// interactive/structural control. Match by value SHAPE only, and never
-    /// descend into a chat subtree.
+    /// interactive/structural control. Match by value SHAPE only.
     static func findOverlayCaptionText(_ el: any AXNode, depth: Int = 0) -> (any AXNode)? {
         if depth > 14 { return nil }
-        if isChatSubtree(el) { return nil }
         let role = el.role
         if role != "AXCell", role != "AXRow", role != "AXButton",
            role != "AXMenuButton", role != "AXPopUpButton", role != "AXCheckBox",

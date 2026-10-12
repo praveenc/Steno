@@ -28,19 +28,6 @@ protocol AXNode {
     var valueText: String { get }
     /// An arbitrary string-typed attribute read by name, or nil.
     func attribute(_ name: String) -> String?
-    /// Every AX attribute name the node exposes (empty when none/unavailable).
-    /// Used only by diagnostics to enumerate the hidden Chromium attributes the
-    /// caption readers never touch.
-    var attributeNames: [String] { get }
-    /// The value of `name` rendered compactly for the diagnostic dump, or nil
-    /// when the attribute is absent. Strings are prefix-capped, points/sizes/
-    /// rects spelled out, arrays summarized by count and element-ness.
-    func describeAttribute(_ name: String) -> String?
-    /// The nodes held by an element-array (or single-element) attribute such as
-    /// AXChildrenInNavigationOrder or AXTitleUIElement, empty when the attribute
-    /// is not element-bearing. Lets the diagnostic walk the tree Chromium hides
-    /// outside AXChildren.
-    func elementArray(_ name: String) -> [any AXNode]
     /// Direct children.
     var children: [any AXNode] { get }
     /// Top-level windows, for an application root node.
@@ -50,21 +37,10 @@ protocol AXNode {
     /// only by diagnostics: a disabled menu item (WebEx's Start or stop closed
     /// captions outside a call) is evidence, not a capture signal.
     var isEnabled: Bool { get }
-    /// On-screen frame in global top-left coordinates (the space AX and
-    /// ScreenCaptureKit share), or nil when the node reports no position and
-    /// size. Locates WebEx's caption window, whose text has no AX element.
-    var frame: CGRect? { get }
-    /// The owning process, for capture APIs keyed by pid; nil in test fakes.
-    var pid: pid_t? { get }
 }
 
 extension AXNode {
     var isEnabled: Bool { true }
-    var frame: CGRect? { nil }
-    var pid: pid_t? { nil }
-    var attributeNames: [String] { [] }
-    func describeAttribute(_ name: String) -> String? { nil }
-    func elementArray(_ name: String) -> [any AXNode] { [] }
 }
 
 /// Production `AXNode` backed by a live `AXUIElement`. Each member is exactly the
@@ -97,69 +73,6 @@ struct AXElementNode: AXNode {
 
     var isEnabled: Bool {
         (rawValue(kAXEnabledAttribute) as? Bool) ?? true
-    }
-
-    var frame: CGRect? {
-        guard let p = rawValue(kAXPositionAttribute), let s = rawValue(kAXSizeAttribute),
-              CFGetTypeID(p) == AXValueGetTypeID(), CFGetTypeID(s) == AXValueGetTypeID() else { return nil }
-        var origin = CGPoint.zero, size = CGSize.zero
-        guard AXValueGetValue(p as! AXValue, .cgPoint, &origin),
-              AXValueGetValue(s as! AXValue, .cgSize, &size) else { return nil }
-        return CGRect(origin: origin, size: size)
-    }
-
-    var pid: pid_t? {
-        var p: pid_t = 0
-        return AXUIElementGetPid(element, &p) == .success ? p : nil
-    }
-
-    var attributeNames: [String] {
-        var names: CFArray?
-        guard AXUIElementCopyAttributeNames(element, &names) == .success else { return [] }
-        return (names as? [String]) ?? []
-    }
-
-    func elementArray(_ name: String) -> [any AXNode] {
-        guard let v = rawValue(name) else { return [] }
-        let id = CFGetTypeID(v)
-        if id == CFArrayGetTypeID() {
-            return ((v as? [AXUIElement]) ?? []).map(AXElementNode.init)
-        }
-        if id == AXUIElementGetTypeID() {
-            return [AXElementNode(v as! AXUIElement)]
-        }
-        return []
-    }
-
-    func describeAttribute(_ name: String) -> String? {
-        guard let v = rawValue(name) else { return nil }
-        let id = CFGetTypeID(v)
-        if id == CFStringGetTypeID() { return "\"\((v as! String).prefix(200))\"" }
-        if id == CFBooleanGetTypeID() { return (v as! Bool) ? "true" : "false" }
-        if id == CFNumberGetTypeID() { return "\(v as! NSNumber)" }
-        if id == AXValueGetTypeID() {
-            let axv = v as! AXValue
-            switch AXValueGetType(axv) {
-            case .cgPoint:
-                var p = CGPoint.zero; AXValueGetValue(axv, .cgPoint, &p)
-                return "point(\(p.x), \(p.y))"
-            case .cgSize:
-                var s = CGSize.zero; AXValueGetValue(axv, .cgSize, &s)
-                return "size(\(s.width), \(s.height))"
-            case .cgRect:
-                var r = CGRect.zero; AXValueGetValue(axv, .cgRect, &r)
-                return "rect(\(r.origin.x), \(r.origin.y), \(r.width), \(r.height))"
-            default:
-                return "AXValue"
-            }
-        }
-        if id == CFArrayGetTypeID() {
-            let arr = (v as? [AnyObject]) ?? []
-            let allElements = !arr.isEmpty && arr.allSatisfy { CFGetTypeID($0) == AXUIElementGetTypeID() }
-            return "[\(arr.count) \(allElements ? "elements" : "items")]"
-        }
-        if id == AXUIElementGetTypeID() { return "<element>" }
-        return (CFCopyTypeIDDescription(id) as String?).map { "<\($0)>" } ?? "<unknown>"
     }
 }
 

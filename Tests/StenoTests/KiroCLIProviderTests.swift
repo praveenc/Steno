@@ -52,8 +52,11 @@ struct KiroCLIProviderTests {
         #expect(!box.arguments.contains("-a"))
         #expect(box.arguments.contains("--model"))
         #expect(box.arguments.contains("claude-sonnet-4.6"))
-        // No agent or MCP flags, because Steno has no MCP surface.
-        #expect(!box.arguments.contains("--agent"))
+        // Steno's own tool-less agent, never kiro-cli's default: under the v3
+        // agent engine (kiro-cli 2.29) the default agent fails to resolve and
+        // every summary exited 4. No MCP flag, because Steno has no MCP surface.
+        let agent = try #require(box.arguments.firstIndex(of: "--agent"))
+        #expect(box.arguments[agent + 1] == KiroCLIProvider.agentName)
         #expect(!box.arguments.contains("--require-mcp-startup"))
         // The prompt is the last argument and carries the transcript.
         #expect(box.arguments.last?.contains("MARKER-TRANSCRIPT-XYZ") == true)
@@ -191,6 +194,31 @@ struct KiroCLIProviderTests {
         #expect(isDir.boolValue)
     }
 
+    @Test("the working directory holds Steno's tool-less kiro-cli agent")
+    func workingDirectoryHoldsToolLessAgent() throws {
+        let base = FileManager.default.temporaryDirectory
+            .appendingPathComponent("steno-kiro-agent-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: base) }
+
+        let dir = KiroCLIProvider.workingDirectory(baseDirectory: base)
+        let file = dir.appendingPathComponent(".kiro/agents/\(KiroCLIProvider.agentName).json")
+        let json = try #require(
+            try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
+        #expect(json["name"] as? String == KiroCLIProvider.agentName)
+        // No tools at all, so the model can never touch the file system.
+        #expect((json["tools"] as? [Any])?.isEmpty == true)
+        #expect((json["allowedTools"] as? [Any])?.isEmpty == true)
+        #expect(json["mcpServers"] == nil)
+        #expect(((json["permissions"] as? [String: Any])?["rules"] as? [Any])?.isEmpty == true)
+
+        // A stale or edited file is rewritten on the next run.
+        try Data("{}".utf8).write(to: file)
+        _ = KiroCLIProvider.workingDirectory(baseDirectory: base)
+        let again = try #require(
+            try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
+        #expect(again["name"] as? String == KiroCLIProvider.agentName)
+    }
+
     @Test("the kiro-cli key reference resolves to a non-empty sentinel")
     func keyReferenceResolvesToSentinel() {
         let resolver = KeyResolver(environment: [:], secrets: FakeSecrets())
@@ -268,5 +296,24 @@ struct KiroCLIProviderSelectionTests {
             Issue.record("expected an awsProfile key reference, got \(model.settings.keyReference)")
         }
         #expect(model.settings.endpointBaseURL == SummarizationSettings.defaults.endpointBaseURL)
+    }
+}
+
+/// Opt-in end-to-end check against the real kiro-cli on this machine: set
+/// STENO_LIVE_KIRO_TRANSCRIPT to a transcript path to run it. Off by default so
+/// the suite never spends a model call or depends on a login. It writes nothing:
+/// the summary is decoded and checked in memory.
+@Suite("Kiro CLI provider (live)")
+struct KiroCLIProviderLiveTests {
+    @Test("summarizes a real transcript through the installed kiro-cli",
+          .enabled(if: ProcessInfo.processInfo.environment["STENO_LIVE_KIRO_TRANSCRIPT"] != nil))
+    func liveSummary() async throws {
+        let path = try #require(ProcessInfo.processInfo.environment["STENO_LIVE_KIRO_TRANSCRIPT"])
+        let transcript = try String(contentsOfFile: path, encoding: .utf8)
+        let model = ProcessInfo.processInfo.environment["STENO_LIVE_KIRO_MODEL"] ?? KiroCLIProvider.defaultModel
+        let summary = try await KiroCLIProvider(model: model).summarize(SummarizationRequest(
+            transcript: transcript, title: "Live check", platform: "Zoom", date: Date()))
+        #expect(!summary.title.isEmpty)
+        #expect(!summary.body.isEmpty || !summary.overview.isEmpty)
     }
 }

@@ -5,7 +5,7 @@ import Foundation
 /// Authentication is owned entirely by kiro-cli's own login (a Builder ID or an
 /// internal sign-in), so Steno stores no secret for this provider. Steno builds
 /// the same summarization prompt the HTTP providers use, runs
-/// `kiro-cli chat --no-interactive --model <alias> --trust-tools= "<prompt>"`,
+/// `kiro-cli chat --no-interactive --agent steno-summarizer --model <alias> --trust-tools= "<prompt>"`,
 /// strips the terminal control sequences kiro-cli prints, and decodes the
 /// resulting Markdown note into the shared `MeetingSummary`.
 ///
@@ -19,8 +19,13 @@ import Foundation
 /// (see `workingDirectory`) so kiro-cli discovers no project-level `.kiro` config
 /// and any stray write stays inside `~/.steno`, never a protected user folder.
 ///
-/// Unlike NoteBuddy, Steno passes no `--agent` or `--require-mcp-startup`: it has
-/// no MCP surface, so the default agent handles a plain summarization prompt.
+/// Steno names its own agent rather than relying on kiro-cli's default. Under the
+/// v3 agent engine (kiro-cli 2.29, `chat.agentEngine = v3`) the default agent
+/// fails to resolve in a non-interactive run ("agent \"default\" not found") and
+/// kiro-cli exits 4, so every summary failed. The agent is a workspace agent with
+/// no tools and no MCP servers, written into `workingDirectory` before each run;
+/// both the v2 and v3 engines load it. Steno passes no `--require-mcp-startup`
+/// because it has no MCP surface.
 struct KiroCLIProvider: SummarizationProvider {
     let binaryPath: String
     let model: String
@@ -43,6 +48,26 @@ struct KiroCLIProvider: SummarizationProvider {
     /// untouched old default up to `defaultModel`, so upgrading the app upgrades
     /// an unchanged model choice. A model the user picked is never touched.
     static let previousDefaultModel = "claude-sonnet-4.6"
+
+    /// The workspace agent Steno runs kiro-cli with. See `agentDefinition`.
+    static let agentName = "steno-summarizer"
+
+    /// A tool-less agent: no tools, nothing auto-approved, no permission rules,
+    /// no MCP servers, so the model answers from the inlined transcript and can
+    /// touch nothing. Written in the universal format kiro-cli's auto-upgrade
+    /// produces (it adds the empty `permissions`), so kiro-cli leaves it alone
+    /// instead of rewriting it and dropping a `.bak` beside it on every run.
+    static let agentDefinition = """
+        {
+          "name": "\(agentName)",
+          "description": "Steno meeting summarizer: answers from the prompt only, with no tools",
+          "tools": [],
+          "allowedTools": [],
+          "permissions": {
+            "rules": []
+          }
+        }
+        """
 
     init(
         model: String,
@@ -70,6 +95,7 @@ struct KiroCLIProvider: SummarizationProvider {
         let arguments = [
             "chat",
             "--no-interactive",
+            "--agent", KiroCLIProvider.agentName,
             "--model", model,
             "--trust-tools="
         ] + extraArguments + [prompt]
@@ -128,15 +154,23 @@ struct KiroCLIProvider: SummarizationProvider {
     /// folder inside `~/.steno` keeps that discovery deterministic (no stray tools
     /// or MCP servers pulled in from wherever the app launched) and keeps any
     /// unexpected write inside Steno's own unprotected directory rather than a
-    /// TCC-protected user folder such as Downloads. Falls back to the system
+    /// TCC-protected user folder such as Downloads. It also holds Steno's
+    /// workspace agent (`.kiro/agents/steno-summarizer.json`), rewritten on every
+    /// run so a stale or edited copy cannot grant tools. Falls back to the system
     /// temporary directory if the folder cannot be created.
     static func workingDirectory(
         baseDirectory: URL = StenoPaths.baseDirectory(),
         fileManager: FileManager = .default
     ) -> URL {
         let dir = baseDirectory.appendingPathComponent(".kiro-cwd", isDirectory: true)
+        let agents = dir.appendingPathComponent(".kiro/agents", isDirectory: true)
         do {
-            try fileManager.createDirectory(at: dir, withIntermediateDirectories: true)
+            try fileManager.createDirectory(at: agents, withIntermediateDirectories: true)
+            let file = agents.appendingPathComponent("\(agentName).json")
+            let wanted = Data(agentDefinition.utf8)
+            if fileManager.contents(atPath: file.path) != wanted {
+                try wanted.write(to: file, options: .atomic)
+            }
             return dir
         } catch {
             return fileManager.temporaryDirectory

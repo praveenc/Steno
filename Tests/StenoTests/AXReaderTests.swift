@@ -587,6 +587,143 @@ struct WebexReaderFixtureTests {
         ])
         #expect(WebexMeetingSource.hasStructuredCaptions(withHub))
     }
+
+    /// The 2026-10-09 WebEx 46.9 tree: the captions panel is its own small
+    /// window whose only children are two buttons, beside the meeting window,
+    /// which also holds a closed-captions button but carries the call timer.
+    @Test("Finds the 46.9 caption window and not the meeting window")
+    func captionWindow() throws {
+        let panel = FakeAXNode(title: "Window", children: [
+            FakeAXNode(role: "AXButton", desc: "Close"),
+            FakeAXNode(role: "AXButton", desc: "More options for closed captions"),
+        ])
+        let unknown = FakeAXNode(role: "AXUnknown", title: "Window")
+        let main = FakeAXNode(role: "AXWindow", title: "AWS: FS - Bedrock sync ", children: [
+            FakeAXNode(role: "AXStaticText", title: "Call duration", value: "33:28"),
+            FakeAXNode(role: "AXButton", title: "Closed captions more options"),
+        ])
+        let root = FakeAXNode(role: "AXApplication", children: [main, unknown, panel])
+        let found = try #require(WebexMeetingSource.findCaptionWindow(root))
+        #expect(found.children.count == 2)
+        // Without the panel window nothing qualifies: not the meeting window,
+        // not the empty AXUnknown window.
+        #expect(WebexMeetingSource.findCaptionWindow(
+            FakeAXNode(role: "AXApplication", children: [main, unknown])) == nil)
+        // The older floating overlay carries its caption text as an AX element,
+        // so it is the overlay reader's, not this layout.
+        let olderFloat = FakeAXNode(title: "Window", children: [
+            FakeAXNode(role: "AXButton", desc: "More options for closed captions"),
+            FakeAXNode(value: "Alice Smith: Hello everyone"),
+        ])
+        #expect(WebexMeetingSource.findCaptionWindow(
+            FakeAXNode(role: "AXApplication", children: [main, olderFloat])) == nil)
+    }
+}
+
+// MARK: - WebEx chat exclusion
+
+@Suite("WebEx chat is never captured as captions")
+struct WebexChatExclusionTests {
+    static let actionHint = "Press Enter key to navigate to the action buttons"
+
+    /// One chat row shaped like the 2026-10-09 WebEx 46.9 dump: an AXCell whose
+    /// desc is "<text>, <sender>, <time>, <action hint>" with child static texts
+    /// for sender and time and an AXScrollArea > AXTextArea holding the body.
+    /// `bodyValue` is the AXTextArea value, unknown in the dump; tested both as
+    /// the bare message and as "Sender: message".
+    private func chatRow(text: String, sender: String, time: String, bodyValue: String) -> FakeAXNode {
+        FakeAXNode(role: "AXCell", desc: "\(text), \(sender), \(time), \(Self.actionHint)", children: [
+            FakeAXNode(role: "AXButton"),
+            FakeAXNode(role: "AXStaticText", value: sender),
+            FakeAXNode(role: "AXStaticText", value: time),
+            FakeAXNode(role: "AXScrollArea", children: [
+                FakeAXNode(role: "AXTextArea", value: bodyValue),
+            ]),
+        ])
+    }
+
+    /// The chat panel subtree: the "thread conversation history, list" scroll
+    /// area over a table of chat rows, exactly the 2026-10-09 shape. The two
+    /// real transcript lines are included, one with the curly apostrophe.
+    private func chatPanel() -> FakeAXNode {
+        FakeAXNode(role: "AXScrollArea", desc: "thread conversation history, list", children: [
+            FakeAXNode(role: "AXScrollArea", children: [
+                FakeAXNode(role: "AXTable", children: [
+                    FakeAXNode(role: "AXRow", children: [chatRow(
+                        text: "pulled into another call", sender: "Ruchi Agrawal",
+                        time: "1:22 PM", bodyValue: "pulled into another call")]),
+                    FakeAXNode(role: "AXRow", children: [chatRow(
+                        text: "gtg ttys", sender: "Peter M. O\u{2019}Donnell (AWS)",
+                        time: "1:31 PM", bodyValue: "Peter M. O\u{2019}Donnell (AWS): gtg ttys")]),
+                ]),
+            ]),
+        ])
+    }
+
+    private func meetingWindow(_ extra: [FakeAXNode]) -> FakeAXNode {
+        FakeAXNode(role: "AXApplication", children: [
+            FakeAXNode(role: "AXWindow", title: "AWS: FS - Bedrock sync ", children: [
+                FakeAXNode(role: "AXStaticText", title: "Call duration", value: "33:28"),
+                FakeAXNode(role: "AXButton", title: "Leave meeting"),
+            ] + extra),
+        ])
+    }
+
+    @Test("Chat messages are not read as captions")
+    func chatNotCaptured() {
+        let root = meetingWindow([chatPanel()])
+        #expect(WebexMeetingSource.readAllCaptions(root).isEmpty)
+        #expect(!WebexMeetingSource.hasStructuredCaptions(root))
+    }
+
+    // The three guards overlap in the realistic tree, so each is also tested in
+    // isolation: a chat shape only the one guard under test can reject. Fault
+    // injection removes that guard and the matching isolated test fails.
+
+    @Test("A bare AXTextArea body is excluded by the AXTextArea guard")
+    func textAreaGuard() {
+        // No conversation-history scroll area, no action-hint cell: only the
+        // AXTextArea role guard stands between this body and the overlay reader.
+        let root = meetingWindow([
+            FakeAXNode(role: "AXTextArea", value: "Ruchi Agrawal: pulled into another call"),
+        ])
+        #expect(WebexMeetingSource.readAllCaptions(root).isEmpty)
+    }
+
+    @Test("An action-hint AXCell is excluded by the cell guard")
+    func cellGuard() {
+        // The caption-shaped value lives in a plain AXStaticText under a cell
+        // whose desc ends with the action hint: only the AXCell guard rejects it.
+        let root = meetingWindow([
+            FakeAXNode(role: "AXCell", desc: "gtg ttys, Peter M. O\u{2019}Donnell (AWS), 1:31 PM, \(Self.actionHint)", children: [
+                FakeAXNode(role: "AXStaticText", value: "Peter M. O\u{2019}Donnell (AWS): gtg ttys"),
+            ]),
+        ])
+        #expect(WebexMeetingSource.readAllCaptions(root).isEmpty)
+    }
+
+    @Test("A conversation-history scroll area is excluded by the scroll-area guard")
+    func scrollAreaGuard() {
+        // A plain AXStaticText caption value directly under the history scroll
+        // area (no cell, no text area): only the scroll-area guard rejects it.
+        let root = meetingWindow([
+            FakeAXNode(role: "AXScrollArea", desc: "thread conversation history, list", children: [
+                FakeAXNode(role: "AXStaticText", value: "Ruchi Agrawal: pulled into another call"),
+            ]),
+        ])
+        #expect(WebexMeetingSource.readAllCaptions(root).isEmpty)
+    }
+
+    @Test("A real float caption beside the chat is still read")
+    func floatBesideChatStillRead() {
+        let root = meetingWindow([
+            chatPanel(),
+            FakeAXNode(role: "AXStaticText", value: "Alice Smith: Hello everyone"),
+        ])
+        #expect(WebexMeetingSource.readAllCaptions(root) == [
+            CapturedLine(speaker: "Alice Smith", text: "Hello everyone"),
+        ])
+    }
 }
 
 // MARK: - Slack

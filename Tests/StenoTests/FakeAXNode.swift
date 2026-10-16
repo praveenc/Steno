@@ -15,6 +15,7 @@ struct FakeAXNode: AXNode {
     var valueText: String
     var kids: [FakeAXNode]
     var isEnabled: Bool
+    var frame: CGRect?
 
     init(
         role: String = "",
@@ -22,8 +23,10 @@ struct FakeAXNode: AXNode {
         title: String = "",
         value: String = "",
         enabled: Bool = true,
+        frame: CGRect? = nil,
         children: [FakeAXNode] = []
     ) {
+        self.frame = frame
         self.role = role
         self.desc = desc
         self.title = title

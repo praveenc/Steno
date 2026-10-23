@@ -560,6 +560,9 @@ struct WebexReaderFixtureTests {
         }
         let off = WebexCaptureDiagnostics.render(roots: [("Cisco-Systems.Spark", root(enabled: false))])
         #expect(off.contains("title=\"Start or stop closed captions\" enabled=false"))
+        // The OCR outcome is always recorded, so a silent call says which stage failed.
+        #expect(WebexCaptureDiagnostics.render(roots: [], ocrOutcome: "Screen Recording not granted")
+            .contains("Last caption OCR: Screen Recording not granted"))
         #expect(!off.contains("title=\"Open Dialpad\" enabled=false"))
 
         let on = WebexCaptureDiagnostics.render(roots: [("Cisco-Systems.Spark", root(enabled: true))])

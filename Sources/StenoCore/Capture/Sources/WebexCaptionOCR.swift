@@ -4,18 +4,17 @@ import ScreenCaptureKit
 import Synchronization
 import Vision
 
-/// Last-resort caption reader for WebEx 46.9, whose closed-captions panel is a
-/// separate small window with no AX element for the caption text (2026-10-09
-/// dump: two buttons, nothing else). Adapted from NoteBuddy's
-/// `WebexCaptionOCR.swift` (MIT), which met the same silence on WebEx 46.8.
+/// Last-resort caption reader for WebEx 46.9, which paints captions into the
+/// bottom of the meeting window with no AX element for the text. Adapted from
+/// NoteBuddy's `WebexCaptionOCR.swift` (MIT), which met the same silence on
+/// WebEx 46.8 and read 863 captions from the 2026-10-23 call on 46.9.
 ///
-/// It is consulted only after the three AX readers (panel, hub cells, overlay)
-/// came back empty and `findCaptionWindow` found the button-only panel, so a
-/// WebEx build that exposes captions through AX never reaches it. It captures
-/// that one window's pixels with ScreenCaptureKit, runs Vision text recognition,
-/// and returns `Name: text` lines as plain `CapturedLine`s; the existing
-/// `TranscriptAccumulator` collapses the strip's word-by-word growth exactly as
-/// it does for the AX overlay.
+/// It is consulted only when the panel and hub-cell readers came back empty and
+/// `findCaptionWindow` found the button-only caption controls, so a WebEx build
+/// that exposes captions through AX never reaches it. It captures the meeting
+/// window with ScreenCaptureKit, crops the bottom strip, runs Vision text
+/// recognition, and returns `Name: text` lines as plain `CapturedLine`s; the
+/// existing `TranscriptAccumulator` collapses the strip's word-by-word growth.
 ///
 /// Failure direction: OCR can misread a word, AX silence loses the meeting. A
 /// wrong character is visible and correctable in the note; a 0-caption
@@ -52,9 +51,21 @@ enum WebexCaptionOCR {
     /// Characters a speaker name may contain. WebEx names include room
     /// endpoints like "SJC25-03.402", suffixed names like "Amit Arora (AWS)",
     /// and typographic apostrophes as in "Peter M. O\u{2019}Donnell (AWS)", so
-    /// digits, dots, hyphens, parentheses and the curly apostrophe are allowed.
+    /// digits, dots, hyphens, parentheses and the curly apostrophe are allowed,
+    /// plus the ellipsis WebEx uses to truncate long names.
     static let speakerAllowed = CharacterSet.alphanumerics
-        .union(CharacterSet(charactersIn: " .'()-@&_\u{2019}"))
+        .union(CharacterSet(charactersIn: " .'()-@&_\u{2019}\u{2026}"))
+
+    /// WebEx truncates long names in the strip ("Justin Thomas (...") and OCR
+    /// reads the ellipsis as two or three dots or U+2026 (all seen in
+    /// NoteBuddy's 2026-10-23 transcript). Dropping the truncation mark keeps
+    /// one speaker per person, so a growing caption still collapses into one
+    /// line instead of repeating under each spelling.
+    static func normalizeSpeaker(_ speaker: String) -> String {
+        var s = speaker
+        while let last = s.last, ".\u{2026}( ".contains(last) { s.removeLast() }
+        return s
+    }
 
     /// `Speaker: text` to (Speaker, text), or nil. The speaker is short (2 to
     /// 50 characters), starts alphanumerically, and is not a URL scheme, so
@@ -67,7 +78,8 @@ enum WebexCaptionOCR {
               let first = speaker.unicodeScalars.first, CharacterSet.alphanumerics.contains(first),
               !speaker.lowercased().hasPrefix("http"),
               speaker.unicodeScalars.allSatisfy({ speakerAllowed.contains($0) }) else { return nil }
-        return (speaker, text)
+        let name = normalizeSpeaker(speaker)
+        return name.count >= 2 ? (name, text) : nil
     }
 
     // MARK: - Capture half (never reached from tests)
@@ -84,6 +96,18 @@ enum WebexCaptionOCR {
     static let maxResultAge: TimeInterval = 5
     /// Tolerance when matching the AX window frame to an `SCWindow` frame.
     static let frameTolerance: CGFloat = 4
+    /// Fraction of the meeting window's height, from the bottom, that holds the
+    /// caption strip. NoteBuddy measured captions at 7 to 15 percent and the
+    /// toolbar at about 21 percent (46.8), and its 0.20 crop read the 2026-10-23
+    /// call on 46.9 in full.
+    static let stripHeightFraction: CGFloat = 0.20
+
+    /// The bottom strip of a window image. CGImage cropping is top-left origin.
+    static func captionStrip(of image: CGImage) -> CGImage? {
+        let height = Int(CGFloat(image.height) * stripHeightFraction)
+        guard height > 0 else { return nil }
+        return image.cropping(to: CGRect(x: 0, y: image.height - height, width: image.width, height: height))
+    }
 
     /// Latest OCR result and the capture-task bookkeeping, behind one lock.
     /// The reader is called synchronously on the main actor each poll while
@@ -118,11 +142,11 @@ enum WebexCaptionOCR {
     }
 
     /// One synchronous poll: return the latest finished OCR result for the
-    /// caption window and, when nothing is in flight and the interval has
+    /// meeting window and, when nothing is in flight and the interval has
     /// passed, start the next capture. The default `readAllCaptions` OCR.
     static func liveRead(_ window: any AXNode) -> [CapturedLine] {
         guard let pid = window.pid, let frame = window.frame else {
-            record("caption window reports no pid or frame")
+            record("meeting window reports no pid or frame")
             return []
         }
         guard ensureScreenCaptureAccess() else {
@@ -149,10 +173,11 @@ enum WebexCaptionOCR {
         return lines
     }
 
-    /// Capture ONLY the caption window (so overlapping windows are excluded)
-    /// and recognise its text. The window is located by pid and FRAME, never
-    /// by title: WebEx titles it "Window", and the AX frame is the one fact the
-    /// Accessibility grant alone can read.
+    /// Capture ONLY the meeting window (so overlapping windows are excluded),
+    /// crop its caption strip, and recognise the text. The window is located by
+    /// pid and FRAME, never by title: another app's window titles are withheld
+    /// until Screen Recording is granted, and the AX frame needs only the
+    /// Accessibility grant.
     static func capture(pid: pid_t, frame: CGRect) async -> [CapturedLine] {
         guard let content = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true) else {
             record("no shareable content")
@@ -171,15 +196,16 @@ enum WebexCaptionOCR {
         config.width = Int(window.frame.width * scale)
         config.height = Int(window.frame.height * scale)
         config.showsCursor = false
-        guard let image = try? await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
+        guard let image = try? await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config),
+              let strip = captionStrip(of: image)
         else {
             record("window capture failed")
             return []
         }
-        let lines = recognizeLines(in: image)
+        let lines = recognizeLines(in: strip)
         let out = captions(fromLines: lines)
-        record("captured \(image.width)x\(image.height), \(lines.count) text lines, \(out.count) captions; "
-            + "lines: \(lines.prefix(6).map { String($0.prefix(80)) })")
+        record("captured \(image.width)x\(image.height), strip \(strip.width)x\(strip.height), "
+            + "\(lines.count) text lines, \(out.count) captions; lines: \(lines.prefix(6).map { String($0.prefix(80)) })")
         return out
     }
 

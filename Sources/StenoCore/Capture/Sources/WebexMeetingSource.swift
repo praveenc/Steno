@@ -19,7 +19,7 @@ struct WebexMeetingSource: MeetingSource {
 
     func currentObservation() -> MeetingObservation? {
         guard let (root, window) = Self.findMeeting() else { return nil }
-        let lines = Self.readAllCaptions(root)
+        let lines = Self.readAllCaptions(root, meetingWindow: window)
         // A meeting window was found but neither structured caption layout (the
         // Captions panel group or the hub cells) was: the layout may differ from
         // the ones the readers know, or captions may be off in the meeting.
@@ -63,7 +63,10 @@ struct WebexMeetingSource: MeetingSource {
     /// floating one often has more children, so child count alone picked its
     /// chrome title.
     static func findMeetingWindow(_ root: any AXNode) -> (any AXNode)? {
-        let candidates = root.windows.filter { windowHasMeetingToolbar($0) }
+        // The 46.9 caption-controls window holds a closed-captions button too,
+        // but it is not the meeting: its title is the chrome "Window", and the
+        // caption text OCR needs is painted into the real meeting window.
+        let candidates = root.windows.filter { windowHasMeetingToolbar($0) && !isCaptionControlsWindow($0) }
         func hasSubject(_ w: any AXNode) -> Bool {
             TitleHygiene.isReal(TitleHygiene.clean(readTitle(w)))
         }
@@ -106,21 +109,24 @@ struct WebexMeetingSource: MeetingSource {
         return false
     }
 
-    /// WebEx 46.9's closed-captions panel: a separate small window (title
+    /// WebEx 46.9's closed-captions controls: a separate small window (title
     /// "Window", empty role) whose only AX children are its Close and "More
-    /// options for closed captions" buttons; the caption text is painted with
-    /// no AX element (2026-10-09 dump). Requiring button-only children keeps
-    /// out the meeting window and the older floating overlay, whose caption
-    /// text is an AX element the overlay reader can read.
+    /// options for closed captions" buttons, present while captions are on
+    /// (2026-10-09, 10-16, 10-23 dumps). The caption text itself is painted
+    /// into the meeting window with no AX element. Requiring button-only
+    /// children keeps out the meeting window and the older floating overlay,
+    /// whose caption text is an AX element the overlay reader can read.
     static let captionWindowMaxChildren = 4
 
     static func findCaptionWindow(_ root: any AXNode) -> (any AXNode)? {
-        root.windows.first { window in
-            let kids = window.children
-            return !kids.isEmpty && kids.count <= captionWindowMaxChildren
-                && kids.allSatisfy { $0.role == "AXButton" }
-                && kids.contains { ($0.title + " " + $0.desc).lowercased().contains("closed caption") }
-        }
+        root.windows.first(where: isCaptionControlsWindow)
+    }
+
+    static func isCaptionControlsWindow(_ window: any AXNode) -> Bool {
+        let kids = window.children
+        return !kids.isEmpty && kids.count <= captionWindowMaxChildren
+            && kids.allSatisfy { $0.role == "AXButton" }
+            && kids.contains { ($0.title + " " + $0.desc).lowercased().contains("closed caption") }
     }
 
     // MARK: - Elapsed timer
@@ -150,22 +156,31 @@ struct WebexMeetingSource: MeetingSource {
         !readPanelCaptions(root).isEmpty || !readHubCellCaptions(root).isEmpty
     }
 
-    /// Panel, then hub cells, then overlay, then OCR LAST, and OCR only when
-    /// the button-only 46.9 caption window exists: an AX-exposing WebEx build
-    /// never screenshots. `ocr` reads the caption window's pixels; tests pass
-    /// a recorder so they never reach the screen.
+    /// Panel, then hub cells, then either the overlay or, when the button-only
+    /// 46.9 caption window exists, OCR of the meeting window: an AX-exposing
+    /// WebEx build never screenshots.
+    ///
+    /// In 46.9 the caption text is painted into the bottom of the meeting
+    /// window; the button-only window is just its hover controls. Steno's
+    /// screenshots of that small window read nothing for a whole call on
+    /// 2026-10-23, while NoteBuddy's OCR of the meeting window's bottom strip
+    /// read 863 captions from the same call. With that layout an AX
+    /// "Name: text" value is never a caption (the only ones seen were info
+    /// rows, the chat panel, and a chat notification), so the overlay reader
+    /// is skipped. `ocr` reads a window's caption strip; tests pass a recorder
+    /// so they never reach the screen.
     static func readAllCaptions(
         _ root: any AXNode,
+        meetingWindow: (any AXNode)? = nil,
         ocr: (any AXNode) -> [CapturedLine] = WebexCaptionOCR.liveRead
     ) -> [CapturedLine] {
         let panel = readPanelCaptions(root)
         if !panel.isEmpty { return panel }
         let hub = readHubCellCaptions(root)
         if !hub.isEmpty { return hub }
-        let overlay = readOverlayCaptions(root)
-        if !overlay.isEmpty { return overlay }
-        guard let captionWindow = findCaptionWindow(root) else { return [] }
-        return ocr(captionWindow)
+        guard findCaptionWindow(root) != nil else { return readOverlayCaptions(root) }
+        guard let target = meetingWindow ?? findMeetingWindow(root) else { return [] }
+        return ocr(target)
     }
 
     /// Locate the "Captions" AXGroup (parent of the per-line groups).

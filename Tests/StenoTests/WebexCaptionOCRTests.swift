@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import Testing
 @testable import StenoCore
@@ -43,11 +44,14 @@ struct WebexCaptionOCRTests {
     // MARK: Ordering in readAllCaptions
 
     /// Read `root` with a recording OCR in place of the live one. Returns the
-    /// captions and how many times the OCR was asked.
-    private func read(_ root: FakeAXNode, ocrReturning lines: [CapturedLine]) -> ([CapturedLine], Int) {
+    /// captions, how many times the OCR was asked, and the window it was given.
+    private func read(_ root: FakeAXNode, ocrReturning lines: [CapturedLine]) -> ([CapturedLine], Int, String?) {
         var calls = 0
-        let out = WebexMeetingSource.readAllCaptions(root, ocr: { _ in calls += 1; return lines })
-        return (out, calls)
+        var target: String?
+        let out = WebexMeetingSource.readAllCaptions(root, ocr: { w in
+            calls += 1; target = w.title; return lines
+        })
+        return (out, calls, target)
     }
 
     private let captionWindow = FakeAXNode(title: "Window", frame: CGRect(x: 10, y: 20, width: 600, height: 120), children: [
@@ -68,36 +72,83 @@ struct WebexCaptionOCRTests {
             ]),
         ])
         let root = FakeAXNode(role: "AXApplication", children: [meetingWindow, panel, captionWindow])
-        let (out, calls) = read(root, ocrReturning: ocrLines)
+        let (out, calls, _) = read(root, ocrReturning: ocrLines)
         #expect(out == [CapturedLine(speaker: "Bob Jones", text: "from the panel")])
         #expect(calls == 0)
     }
 
-    @Test("A readable AX overlay wins and the OCR seam is never consulted")
-    func overlayBeforeOCR() {
+    @Test("OCR reads the meeting window, not the caption controls window")
+    func ocrReadsMeetingWindow() {
+        // 2026-10-23: screenshots of the button-only window read nothing all
+        // call; the captions are painted into the meeting window.
+        let root = FakeAXNode(role: "AXApplication", children: [captionWindow, meetingWindow])
+        let (out, calls, target) = read(root, ocrReturning: ocrLines)
+        #expect(out == ocrLines)
+        #expect(calls == 1)
+        #expect(target == "AWS: FS - Bedrock sync ")
+    }
+
+    @Test("With the 46.9 caption window, an AX Name: text value is not a caption")
+    func overlaySkippedWithCaptionWindow() {
+        // The only Steno lines on 2026-10-23 were a chat notification read by
+        // the overlay reader while captions ran in the meeting window.
+        let toast = FakeAXNode(role: "AXWindow", children: [
+            FakeAXNode(value: "Saurabh Trikande-AWS: Ben- Just so you can share broadly with the team."),
+        ])
+        let root = FakeAXNode(role: "AXApplication", children: [meetingWindow, toast, captionWindow])
+        let (out, calls, _) = read(root, ocrReturning: ocrLines)
+        #expect(out == ocrLines)
+        #expect(calls == 1)
+        let (silent, _, _) = read(root, ocrReturning: [])
+        #expect(silent.isEmpty)
+    }
+
+    @Test("Without the 46.9 caption window the overlay is read and OCR is never asked")
+    func noCaptionWindow() {
         let float = FakeAXNode(role: "AXWindow", children: [
             FakeAXNode(role: "AXStaticText", value: "Bob Jones: from the overlay"),
         ])
-        let root = FakeAXNode(role: "AXApplication", children: [meetingWindow, float, captionWindow])
-        let (out, calls) = read(root, ocrReturning: ocrLines)
+        let root = FakeAXNode(role: "AXApplication", children: [meetingWindow, float])
+        let (out, calls, _) = read(root, ocrReturning: ocrLines)
         #expect(out == [CapturedLine(speaker: "Bob Jones", text: "from the overlay")])
         #expect(calls == 0)
+        let (none, noCalls, _) = read(FakeAXNode(role: "AXApplication", children: [meetingWindow]), ocrReturning: ocrLines)
+        #expect(none.isEmpty)
+        #expect(noCalls == 0)
     }
 
-    @Test("With only the 46.9 caption window, the OCR seam's lines are returned")
-    func ocrLast() {
-        let root = FakeAXNode(role: "AXApplication", children: [meetingWindow, captionWindow])
-        let (out, calls) = read(root, ocrReturning: ocrLines)
-        #expect(out == ocrLines)
-        #expect(calls == 1)
+    // MARK: Caption strip and truncated names
+
+    @Test("The caption strip is the bottom fifth of the window image")
+    func stripIsBottom() throws {
+        // 4x10 image: white, with its bottom two rows black (CGContext is
+        // bottom-left origin, so rows 0 and 1 are the bottom of the image).
+        let ctx = try #require(CGContext(data: nil, width: 4, height: 10, bitsPerComponent: 8, bytesPerRow: 0,
+                                         space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue))
+        ctx.setFillColor(gray: 1, alpha: 1); ctx.fill(CGRect(x: 0, y: 0, width: 4, height: 10))
+        ctx.setFillColor(gray: 0, alpha: 1); ctx.fill(CGRect(x: 0, y: 0, width: 4, height: 2))
+        let image = try #require(ctx.makeImage())
+        let strip = try #require(WebexCaptionOCR.captionStrip(of: image))
+        #expect(strip.width == 4 && strip.height == 2)
+        let out = try #require(CGContext(data: nil, width: 4, height: 2, bitsPerComponent: 8, bytesPerRow: 4,
+                                         space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue))
+        out.draw(strip, in: CGRect(x: 0, y: 0, width: 4, height: 2))
+        let px = try #require(out.data).bindMemory(to: UInt8.self, capacity: 8)
+        #expect((0..<8).allSatisfy { px[$0] == 0 })
     }
 
-    @Test("Without a caption window the OCR seam is never called")
-    func noCaptionWindow() {
-        let root = FakeAXNode(role: "AXApplication", children: [meetingWindow])
-        let (out, calls) = read(root, ocrReturning: ocrLines)
-        #expect(out.isEmpty)
-        #expect(calls == 0)
+    @Test("Truncated speaker names collapse to one spelling")
+    func truncatedNames() throws {
+        // Spellings from NoteBuddy's 2026-10-23 transcript of the same call.
+        for raw in ["Justin Thomas (...", "Justin Thomas (..", "Justin Thomas (\u{2026}"] {
+            #expect(try #require(WebexCaptionOCR.splitSpeaker("\(raw): yes")).0 == "Justin Thomas", "\(raw)")
+        }
+        #expect(try #require(WebexCaptionOCR.splitSpeaker("cksri(AWS): ok")).0 == "cksri(AWS)")
+        #expect(try #require(WebexCaptionOCR.splitSpeaker("SJC25-03.402: ok")).0 == "SJC25-03.402")
+        var acc = TranscriptAccumulator()
+        acc.ingest(visible: WebexCaptionOCR.captions(fromLines: ["Justin Thomas (...: Yeah, and,"]))
+        acc.ingest(visible: WebexCaptionOCR.captions(fromLines: ["Justin Thomas (..: Yeah, and, it looks like"]))
+        #expect(acc.lines.map(\.text) == ["Yeah, and, it looks like"])
     }
 
     // MARK: Dedup through the accumulator

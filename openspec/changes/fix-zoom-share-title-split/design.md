@@ -7,9 +7,9 @@ Evidence, all from `~/.steno` on 2026-10-26 and 2026-10-27:
 - Zoom diagnostic dumps written at 17:02Z and 17:48Z, while captions were out of reach during the share.
   The meeting window carries a view-tab strip: `menu button desc="Change screen"`, `AXUnknown desc="Meeting"`, and `AXUnknown desc="Kyla Wisniewski's screen, selected"` (children: an `AXButton` with the same description and `menu button desc="options for Kyla Wisniewski's screen"`).
   In the 17:48Z dump the share sits in its own `Zoom Meeting` window whose first `AXUnknown` child is that tab.
-  The topic `FS SBR` is present only as a toolbar `AXButton` in these dumps.
+  In the meeting windows of these dumps the topic `FS SBR` appears only as a toolbar `AXButton`.
 - `ZoomMeetingSource.readTitle` returns the first `AXUnknown` child of a meeting window whose description is longer than three characters and not on `skipTitleMarkers`, so window order on a given poll decides whether it reads the tab label or the topic.
-- `TitleHygiene` lists `meeting, selected` (the same strip's other tab) as generic, but nothing covers `<name>'s screen`.
+- `TitleHygiene` lists `meeting` and `meeting, selected` (the strip's meeting tab) as generic, but nothing covers `<name>'s screen`.
 - The same label shape split 2026-10-26's `Fruitstand - Weekly All Team Call`, `FS Support Staff Meeting`, and `2027 ES Strategy`, and titled one 2026-09-17 transcript (`Chaitra Mathur's screen, selected`).
   Zoom also truncates long names in the label (`Rodolfo Rodriguez...'s screen, selected`).
 - Silence is not a factor: a meeting that is still observed never times out, whatever its caption rate.
@@ -43,13 +43,13 @@ Rejected: the label held for up to eight minutes at a time (09:02 to 09:10), so 
 
 ### Match the shape, both tab states
 
-The unselected form (`Kyla Wisniewski's screen`) is matched as well as the selected one: when the `Meeting` tab is selected the share tab loses `, selected`, and the window order that made the selected label first can make the unselected one first.
+The unselected form (`Kyla Wisniewski's screen`) is matched as well as the selected one, though no dump shows it yet: the strip's other tab reads `Meeting` while the share is selected, and `Meeting, selected` is already a known generic label, so the share tab most likely drops `, selected` when the meeting view is active.
 A suffix match on `'s screen` accepts any name, including Zoom's truncated ones.
 
 ## Risks / Trade-offs
 
 - [A real meeting titled `<something>'s screen`] would be recorded under the fallback until another real title appears. → No observed title has this shape; the personal-room titles that do contain an apostrophe (`Mohamed Omar's Zoom Meeting`) do not end in `'s screen`, and a test pins that.
-- [Back-to-back meetings where the second is joined mid-share] previously split on the label by accident; now the boundary waits for the second meeting's topic, a meeting-id change, or a connected-time reset. → The label never identified a meeting, so it is the wrong signal; on this account the reset signal is inert (below), which is the follow-up that closes this.
+- [Back-to-back meetings where the second is joined mid-share] previously split on the label by accident; now the boundary waits for the second meeting's topic, a meeting-id change, or a connected-time reset. → The label never identified a meeting, so it is the wrong signal; in the 2026-10-27 meeting the reset signal was inert (below), which is the follow-up that closes this.
 
 ## Migration Plan
 
@@ -58,6 +58,6 @@ Existing sidecars keep their stored titles; `MeetingContext` checks stored title
 
 ## Open Questions
 
-- This account shows `Time remaining, 50:27:26`, not the free plan's 40-minute countdown or `My connected time`, so `parseConnectedElapsed` returns `max(0, 2400 - 181646) = 0` on every poll and the connected-time reset can never fire.
-  Back-to-back untitled Zoom meetings on this account would merge.
+- The 2026-10-27 meeting showed `Time remaining, 50:27:26`, not the free plan's 40-minute countdown or `My connected time`, so `parseConnectedElapsed` returned `max(0, 2400 - 181646) = 0` on every poll and the connected-time reset could not fire.
+  Back-to-back untitled Zoom meetings that show such a countdown would merge; whether it is account-wide or per-meeting is not known (the 2026-10-22 `FS SBR` meetings did split on a timer reset).
   A countdown with an unknown cap needs its own rule (for example, a reset is the remaining time jumping up), so it is a separate change.

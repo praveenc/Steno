@@ -101,7 +101,8 @@ struct TitleHygieneTests {
     func zoomShareTabIsGeneric() {
         // Zoom labels the share view "<name>'s screen", plus ", selected" when
         // it is the active tab, and truncates long names. It names a view, not
-        // the meeting; each shape below appeared in a 2026-10 sidecar or dump.
+        // the meeting. The selected and truncated forms are from 2026-10
+        // sidecars; the unselected, curly, and cased forms are the same label.
         for label in [
             "Kyla Wisniewski's screen, selected",
             "Kyla Wisniewski's screen",
@@ -655,8 +656,8 @@ struct SessionCoordinatorTests {
     func zoomShareTabDoesNotSplit() {
         // The 2026-10-27 field failure: one FS SBR call became 24 transcripts.
         // While Kyla shared, the reader returned either the topic or Zoom's
-        // share-view tab, and each flip between them was a title switch. The
-        // account's countdown parses to 0 on every poll, so the replay carries
+        // share-view tab, and each flip between them was a title switch. That
+        // meeting's countdown parsed to 0 on every poll, so the replay carries
         // 0 and no timer reset can help or hurt.
         let topic = "FS SBR"
         let tab = "Kyla Wisniewski's screen, selected"

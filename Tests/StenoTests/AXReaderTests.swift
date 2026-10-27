@@ -51,6 +51,57 @@ struct ZoomReaderFixtureTests {
         #expect(lines == [CapturedLine(speaker: "Alice", text: "Present")])
     }
 
+    /// Zoom 7.2.2 (installed 2026-09-23) dropped the speaker image: each cell
+    /// holds two AXStaticText children, the speaker's name then the caption.
+    /// Shapes from a live read of the caption table on 2026-10-27.
+    private func captionTable722(_ cells: [[String]]) -> FakeAXNode {
+        FakeAXNode(
+            role: "AXTable",
+            desc: "Closed caption subtitles",
+            children: cells.map { texts in
+                FakeAXNode(role: "AXRow", children: [
+                    FakeAXNode(role: "AXCell", children: texts.map { FakeAXNode.staticText($0) })
+                ])
+            }
+        )
+    }
+
+    @Test("Reads the speaker from the first static text in a Zoom 7.2.2 cell")
+    func readsTextSpeaker() {
+        let root = FakeAXNode(children: [captionTable722([
+            ["Bharath Sridharan", "Can everyone see the doc?"],
+            ["Peter M. O'Donnell", "Yes, page two."],
+            ["SJC1-08.401", "We see it here too."],
+        ])])
+        #expect(ZoomMeetingSource.readCaptions(root) == [
+            CapturedLine(speaker: "Bharath Sridharan", text: "Can everyone see the doc?"),
+            CapturedLine(speaker: "Peter M. O'Donnell", text: "Yes, page two."),
+            CapturedLine(speaker: "SJC1-08.401", text: "We see it here too."),
+        ])
+    }
+
+    @Test("A Zoom caption cell with one static text has no speaker")
+    func singleTextHasNoSpeaker() {
+        let root = FakeAXNode(children: [captionTable722([["Just the caption"]])])
+        #expect(ZoomMeetingSource.readCaptions(root) == [CapturedLine(speaker: "", text: "Just the caption")])
+    }
+
+    @Test("A speaker image still wins over static text, as before 7.2.2")
+    func imageSpeakerWins() {
+        // The old reader took the image as the speaker and the last static
+        // text as the caption; a cell with an image keeps that reading.
+        let root = FakeAXNode(children: [
+            FakeAXNode(role: "AXTable", desc: "Closed caption subtitles", children: [
+                FakeAXNode(role: "AXRow", children: [
+                    FakeAXNode(role: "AXCell", children: [
+                        .image(speaker: "Alice"), .staticText("partial"), .staticText("Hello everyone"),
+                    ])
+                ])
+            ])
+        ])
+        #expect(ZoomMeetingSource.readCaptions(root) == [CapturedLine(speaker: "Alice", text: "Hello everyone")])
+    }
+
     @Test("Reports no captions when the table is absent")
     func noTable() {
         let root = FakeAXNode(children: [FakeAXNode(role: "AXGroup")])

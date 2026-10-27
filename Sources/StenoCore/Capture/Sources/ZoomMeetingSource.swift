@@ -181,15 +181,14 @@ struct ZoomMeetingSource: MeetingSource {
         var lines: [CapturedLine] = []
         for row in table.children {
             for cell in row.children {
-                var speaker = "", text = ""
-                for child in cell.children {
-                    switch child.role {
-                    case "AXImage": speaker = child.desc
-                    case "AXStaticText": text = child.valueText
-                    default: break
-                    }
-                }
-                if !text.isEmpty { lines.append(CapturedLine(speaker: speaker, text: text)) }
+                // Before Zoom 7.2.2 the speaker was an AXImage description;
+                // since, it is the cell's first AXStaticText. The caption is
+                // always the last static text.
+                let image = cell.children.first { $0.role == "AXImage" }
+                let texts = cell.children.filter { $0.role == "AXStaticText" }.map(\.valueText)
+                guard let text = texts.last, !text.isEmpty else { continue }
+                let speaker = image?.desc ?? (texts.count > 1 ? texts[0] : "")
+                lines.append(CapturedLine(speaker: speaker, text: text))
             }
         }
         return lines

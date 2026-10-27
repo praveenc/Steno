@@ -5,7 +5,12 @@ history see `CHANGELOG.md`.
 
 ## Active change
 
-None. Next: the WebEx 46.9 caption capture, redone from `stash/webex-caption-capture` as a narrower change.
+`fix-zoom-share-title-split`, on its branch, committed and tested; waiting on a Zoom call with a screen share before merge.
+On 2026-10-27 one `FS SBR` call became 24 transcripts and 24 notes, with a start and a save notification per piece.
+The Zoom title reader returned the share-view tab (`Kyla Wisniewski's screen, selected`) or the topic depending on window order, and every flip was a title switch; caption silence during document reads split nothing.
+`TitleHygiene` now cleans `<name>'s screen`, with or without `, selected`, to the fallback, so a share can neither title nor split a meeting.
+After the next Zoom call with a share, check `~/.steno/transcripts` for one file for the call, titled with the topic.
+`fix-webex-caption-capture` is still open on its own branch, waiting on a WebEx call.
 
 ## Recently shipped: kiro-cli v3
 
@@ -210,6 +215,7 @@ out of scope for Steno's local-only single-process model.
 
 ## Known follow-ups (not yet scheduled)
 
+- The 2026-10-27 Zoom meeting showed `Time remaining, 50:27:26`; `parseConnectedElapsed` assumes a 40-minute cap, so it returned 0 on every poll and the connected-time reset could not fire. Back-to-back untitled Zoom meetings showing such a countdown would merge.
 - `SummaryStore.index` still reads every note's frontmatter on each Notes refresh to match
   notes to transcripts. Caching that index is a larger change, deferred deliberately.
 - The AX tree walk still runs synchronously on the main actor each poll; moving it off the

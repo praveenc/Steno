@@ -215,7 +215,9 @@ out of scope for Steno's local-only single-process model.
 
 ## Known follow-ups (not yet scheduled)
 
-- The 2026-10-27 Zoom meeting showed `Time remaining, 50:27:26`; `parseConnectedElapsed` assumes a 40-minute cap, so it returned 0 on every poll and the connected-time reset could not fire. Back-to-back untitled Zoom meetings showing such a countdown would merge.
+- Zoom connected-time reset is inert on this paid account. Zoom shows `Time remaining, H:MM:SS` counting down to the meeting's own end (three reads of the 2026-10-27 morning call, 17:02Z, 17:48Z, 20:27Z, all add up to 2026-10-29 19:30Z; the afternoon call read `50:49`). `parseConnectedElapsed` assumes the free plan's 40-minute cap, so any value above 40:00 parses to 0 and no reset fires. A reset on this account is the remaining time jumping up, which needs its own rule and change. Today the title and meeting id still split back-to-back meetings when they differ.
+- The Notes list shows the in-progress recording as an untitled row with a Summarize button (top row of the 2026-10-27 screenshot); summarizing it mid-call writes a partial note. Hide or label the live transcript's row.
+- Repair of the 2026-10-26 and 2026-10-27 share splits is done: 37 transcripts merged into 4 and re-summarized; the originals and their 37 notes are in `~/.steno/split-repair-backup-2026-10-27/`.
 - `SummaryStore.index` still reads every note's frontmatter on each Notes refresh to match
   notes to transcripts. Caching that index is a larger change, deferred deliberately.
 - The AX tree walk still runs synchronously on the main actor each poll; moving it off the

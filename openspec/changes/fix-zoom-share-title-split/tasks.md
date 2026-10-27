@@ -16,4 +16,4 @@
 - [x] 3.1 `Scripts/swift.sh build` warning-free; `Scripts/swift.sh test` green three times; `~/.steno/logs/summarization.jsonl` line count unchanged
 - [x] 3.2 No U+2014 or U+2013 in any touched file
 - [x] 3.3 Commit by concern; validate strictly; update `STATUS.md`
-- [ ] 3.4 Bundle and reinstall from this branch; the user re-grants Accessibility; the next Zoom call with a screen share yields one transcript and one summary
+- [ ] 3.4 Bundle and reinstall (done 2026-10-27, from the local merge `tmp/zoom-webex-install`); the user re-grants Accessibility; the next Zoom call with a screen share yields one transcript and one summary

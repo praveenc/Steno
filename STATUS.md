@@ -12,6 +12,11 @@ The Zoom title reader returned the share-view tab (`Kyla Wisniewski's screen, se
 After the next Zoom call with a share, check `~/.steno/transcripts` for one file for the call, titled with the topic.
 `fix-webex-caption-capture` is still open on its own branch, waiting on a WebEx call.
 
+`fix-zoom-caption-speaker`, on its branch, committed and tested; waiting on the next Zoom call before merge.
+Zoom 7.2.2 (installed 2026-09-23) moved the caption speaker from an `AXImage` to the cell's first `AXStaticText`, so from 2026-09-25 on almost no Zoom line has a speaker.
+The reader now takes the first static text as the speaker when a cell has no image and more than one text; the last text stays the caption.
+After the next Zoom call, check the newest `Zoom_*.txt` for `Speaker: text` lines.
+
 ## Recently shipped: kiro-cli v3
 
 `fix-kiro-cli-v3` (archived): kiro-cli 2.29.1 under `chat.agentEngine = v3` cannot resolve its default agent in a non-interactive run and exits 4, so every summary failed from 2026-10-12 09:30.

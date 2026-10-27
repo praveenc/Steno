@@ -185,6 +185,33 @@ struct ZoomReaderFixtureTests {
         #expect(ZoomMeetingSource.readTitle(root) == "Weekly Planning Sync")
     }
 
+    @Test("During a screen share the reader finds the share tab, which is not a title")
+    func shareTabTitleIsGeneric() {
+        // The 2026-10-27 17:48Z dump: while Kyla shared, Zoom listed the share
+        // view as its own "Zoom Meeting" window, first, and its first AXUnknown
+        // is the view tab. The topic exists only as a toolbar button.
+        let root = FakeAXNode(children: [
+            FakeAXNode(role: "AXWindow", title: "Zoom Meeting", children: [
+                FakeAXNode(role: "AXButton", desc: "Button"),
+                FakeAXNode(role: "AXUnknown", desc: "Kyla Wisniewski's screen, selected", children: [
+                    FakeAXNode(role: "AXButton", desc: "Kyla Wisniewski's screen, selected"),
+                    FakeAXNode(role: "menu button", desc: "options for Kyla Wisniewski's screen"),
+                ]),
+                FakeAXNode(role: "AXButton", desc: "View"),
+                FakeAXNode(role: "AXUnknown", desc: "Share content"),
+                .staticText("Kyla Wisniewski has paused screen sharing"),
+            ]),
+            FakeAXNode(role: "AXWindow", title: "Zoom Meeting", children: [
+                .staticText("Captions are on"),
+                FakeAXNode(role: "AXButton", desc: "FS SBR"),
+                FakeAXNode(role: "AXButton", desc: "Time remaining, 49:41:30"),
+            ]),
+        ])
+        let raw = ZoomMeetingSource.readTitle(root)
+        #expect(raw == "Kyla Wisniewski's screen, selected")
+        #expect(TitleHygiene.clean(raw) == TitleHygiene.fallback)
+    }
+
     @Test("Parses the meeting id from a Meeting ID: value")
     func meetingId() {
         let root = FakeAXNode(children: [

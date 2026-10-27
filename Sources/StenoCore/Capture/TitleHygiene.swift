@@ -28,7 +28,19 @@ enum TitleHygiene {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty { return fallback }
         if junk.contains(trimmed.lowercased()) { return fallback }
+        if isScreenShareView(trimmed) { return fallback }
         return trimmed
+    }
+
+    /// Zoom's screen-share view tab, "<name>'s screen" plus ", selected" when
+    /// it is the active tab (the name may be truncated, "Rodolfo Rodriguez...").
+    /// It sits beside the meeting's own title in the tree and names a view, not
+    /// the meeting; read as a title, every flip between it and the topic split
+    /// one call (24 transcripts on 2026-10-27).
+    private static func isScreenShareView(_ title: String) -> Bool {
+        var label = title.lowercased().replacingOccurrences(of: "\u{2019}", with: "'")
+        if label.hasSuffix(", selected") { label.removeLast(", selected".count) }
+        return label.hasSuffix("'s screen")
     }
 
     /// Whether a cleaned title is a real meeting title rather than the fallback.

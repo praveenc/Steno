@@ -546,4 +546,52 @@ struct CaptureEngineTests {
         #expect(received.first == eng.lastSaved)
         #expect(received.first?.context.title == "Weekly sync")
     }
+
+    @Test("A Zoom screen share finalizes one transcript under the topic, with one notification each")
+    func zoomShareTabFinalizesOnce() throws {
+        let dir = tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        // The 2026-10-27 call: the title flipped between the topic and Zoom's
+        // share-view tab while captions kept arriving. Each flip used to
+        // finalize a transcript, post two notifications, and queue a summary.
+        let topic = "FS SBR"
+        let tab = "Kyla Wisniewski's screen, selected"
+        func zoom(_ title: String, _ text: String) -> MeetingObservation {
+            MeetingObservation(platform: .zoom, meetingId: "", rawTitle: title,
+                               transcriptText: text, connectedElapsed: 0)
+        }
+        let spy = SpyNotifier()
+        let source = FakeMeetingSource([
+            zoom(topic, "Ajay: first line"),
+            zoom(tab, "Ajay: first line\nKyla: second line"),
+            zoom(topic, "Kyla: second line\nAjay: third line"),
+            zoom(tab, "Ajay: third line\nKyla: fourth line"),
+        ])
+        let eng = CaptureEngine(
+            source: source,
+            store: TranscriptStore(directory: dir),
+            authorizer: AlwaysTrustedAuthorizer(),
+            notifier: spy,
+            graceWindow: 30,
+            calendar: .current
+        )
+        var saved: [SavedTranscript] = []
+        eng.onTranscriptSaved = { saved.append($0) }
+        let base = Date(timeIntervalSinceReferenceDate: 5_000_000)
+        for i in 0..<4 { eng.tick(now: base.addingTimeInterval(Double(i) * 2)) }
+        eng.tick(now: base.addingTimeInterval(100))   // past grace: finalize
+
+        #expect(spy.started == [topic])
+        #expect(spy.saved.count == 1)
+        #expect(saved.count == 1)
+        let only = try #require(saved.first)
+        #expect(only.context.title == topic)
+        let sidecar = try #require(TranscriptSidecar.load(forTranscript: only.url))
+        #expect(sidecar.title == topic)
+        let text = try String(contentsOf: only.url, encoding: .utf8)
+        #expect(text.contains("first line"))
+        #expect(text.contains("fourth line"))
+        let files = try FileManager.default.contentsOfDirectory(atPath: dir.path).filter { $0.hasSuffix(".txt") }
+        #expect(files.count == 1)
+    }
 }

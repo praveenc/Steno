@@ -96,6 +96,26 @@ struct TitleHygieneTests {
         #expect(TitleHygiene.stripBlockquoteMarker("# Plain") == "# Plain")
         #expect(TitleHygiene.stripBlockquoteMarker(">no space") == "no space")
     }
+
+    @Test("A Zoom screen-share view tab is generic, selected or not")
+    func zoomShareTabIsGeneric() {
+        // Zoom labels the share view "<name>'s screen", plus ", selected" when
+        // it is the active tab, and truncates long names. It names a view, not
+        // the meeting; each shape below appeared in a 2026-10 sidecar or dump.
+        for label in [
+            "Kyla Wisniewski's screen, selected",
+            "Kyla Wisniewski's screen",
+            "Rodolfo Rodriguez...'s screen, selected",
+            "Saba Nasserzadeh\u{2019}s screen, selected",
+            "  PATRICK STARK'S SCREEN, SELECTED ",
+        ] {
+            #expect(TitleHygiene.clean(label) == TitleHygiene.fallback, "\(label)")
+        }
+        // Real subjects with an apostrophe or the word "screen" stay real.
+        for title in ["Mohamed Omar's Zoom Meeting", "Screen review", "Kyla's screen designs"] {
+            #expect(TitleHygiene.clean(title) == title)
+        }
+    }
 }
 
 // MARK: - Filename
@@ -629,6 +649,58 @@ struct SessionCoordinatorTests {
         _ = coord.advance(obs(.webex, id: "", title: "Weekly sync"), now: t0)
         let outcome = coord.advance(obs(.webex, id: "", title: "Design review"), now: t0.addingTimeInterval(2))
         #expect({ if case .switched = outcome { return true } else { return false } }())
+    }
+
+    @Test("A Zoom screen share alternating the title with its view tab stays one session")
+    func zoomShareTabDoesNotSplit() {
+        // The 2026-10-27 field failure: one FS SBR call became 24 transcripts.
+        // While Kyla shared, the reader returned either the topic or Zoom's
+        // share-view tab, and each flip between them was a title switch. The
+        // account's countdown parses to 0 on every poll, so the replay carries
+        // 0 and no timer reset can help or hurt.
+        let topic = "FS SBR"
+        let tab = "Kyla Wisniewski's screen, selected"
+        let sequence = [topic, topic, tab, tab, topic, tab, topic, topic, tab]
+        var coord = SessionCoordinator(graceWindow: 30)
+        var outcomes: [SessionCoordinator.Outcome] = []
+        for (i, title) in sequence.enumerated() {
+            outcomes.append(coord.advance(
+                obs(id: "", title: title, connected: 0),
+                now: t0.addingTimeInterval(Double(i) * 2)
+            ))
+        }
+        guard case .started(let first) = outcomes[0] else {
+            Issue.record("expected the first poll to start a session, got \(outcomes[0])")
+            return
+        }
+        #expect(first.title == topic)
+        for (i, outcome) in outcomes.enumerated().dropFirst() {
+            guard case .continued(let session) = outcome else {
+                Issue.record("poll \(i) (\(sequence[i])) should continue, got \(outcome)")
+                continue
+            }
+            #expect(session.title == topic)
+        }
+    }
+
+    @Test("A Zoom capture that begins mid-share adopts the topic")
+    func zoomMidShareStartAdoptsTopic() {
+        var coord = SessionCoordinator(graceWindow: 30)
+        let started = coord.advance(
+            obs(id: "", title: "Kyla Wisniewski's screen, selected", connected: 0), now: t0)
+        guard case .started(let session) = started else {
+            Issue.record("expected a start, got \(started)")
+            return
+        }
+        #expect(session.title == TitleHygiene.fallback)
+
+        let next = coord.advance(obs(id: "", title: "FS SBR", connected: 0), now: t0.addingTimeInterval(2))
+        guard case .continued(let adopted) = next else {
+            Issue.record("expected the topic to be adopted in place, got \(next)")
+            return
+        }
+        #expect(adopted.title == "FS SBR")
+        #expect(adopted.startedAt == session.startedAt)
     }
 }
 

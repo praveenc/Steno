@@ -21,13 +21,8 @@ public final class AppModel {
     let onboarding: OnboardingModel
     let notes: NotesBrowserModel
 
-    /// The currently shown top-level surface. Lifted here from the shell so both
-    /// the sidebar and the Settings menu command (declared at the Scene level,
-    /// above the view tree) drive one source of truth.
-    public var surface: Surface = .notes
-
-    /// The capture state every status presentation reads: the Notes header, the
-    /// toolbar indicator, the menu bar panel, and the menu bar icon. Derived once
+    /// The capture state every status presentation reads: the toolbar status
+    /// capsule, its detail popover, the menu bar panel, and the menu bar icon. Derived once
     /// here, where the engine already lives, so no two visible presentations can
     /// disagree about the current state.
     ///

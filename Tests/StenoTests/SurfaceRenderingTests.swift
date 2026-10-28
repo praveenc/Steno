@@ -67,11 +67,16 @@ struct SurfaceRenderingTests {
 
     /// An app model pointed at temporary directories, with no keychain access and
     /// an empty environment, so rendering touches nothing real.
-    private func makeModel(transcripts: URL, summaries: URL) -> AppModel {
+    func makeModel(
+        transcripts: URL,
+        summaries: URL,
+        source: any MeetingSource = NullMeetingSource(),
+        authorizer: any AccessibilityAuthorizing = AlwaysTrustedAuthorizer()
+    ) -> AppModel {
         let engine = CaptureEngine(
-            source: NullMeetingSource(),
+            source: source,
             store: TranscriptStore(directory: transcripts),
-            authorizer: AlwaysTrustedAuthorizer()
+            authorizer: authorizer
         )
         let coordinator = SummarizationCoordinator(
             settingsProvider: { .defaults },
@@ -100,17 +105,13 @@ struct SurfaceRenderingTests {
         )
     }
 
-    @Test("The shell renders on both surfaces")
+    @Test("The shell and the Settings window render")
     func shellRenders() throws {
         let model = makeModel(transcripts: summTempDir(), summaries: summTempDir())
-
-        #expect(model.surface == .notes)
-        expectRenders(RootView(model: model), width: 1040, height: 760, "shell on Notes")
-
-        // The Settings branch replaces the sidebar and the detail view, so it is a
-        // separate body path from Notes.
-        model.surface = .settings
-        expectRenders(RootView(model: model), width: 1040, height: 760, "shell on Settings")
+        expectRenders(RootView(model: model), width: 1040, height: 760, "shell")
+        for tab in SettingsCategory.allCases {
+            expectRenders(SettingsWindow(model: model, tab: tab), width: 540, height: 480, "Settings \(tab) tab")
+        }
     }
 
     @Test("The shell renders with meetings listed, summarized and not")
@@ -164,12 +165,6 @@ struct SurfaceRenderingTests {
         expectRenders(MenuBarView(model: model), width: 260, height: 320, "menu bar panel")
     }
 
-    @Test("The Settings menu command renders")
-    func settingsCommandRenders() throws {
-        let model = makeModel(transcripts: summTempDir(), summaries: summTempDir())
-        expectRenders(SettingsCommandButton(model: model), width: 220, height: 44, "Settings command")
-    }
-
     @Test("The provider form renders under every selectable provider")
     func providerFormRendersEveryProvider() throws {
         // Each provider takes a different branch of the form (AWS profile field,
@@ -189,7 +184,7 @@ struct SurfaceRenderingTests {
                 SettingsView(
                     summarization: summarization,
                     capture: capture,
-                    category: .constant(.provider),
+                    category: .provider,
                     onRunSetupAgain: {}
                 ),
                 width: 760,

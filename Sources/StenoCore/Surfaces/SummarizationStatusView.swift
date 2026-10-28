@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Shows the summarization coordinator's current status in one place, shared by
-/// the Notes surface and the capture detail popover so the two never drift.
+/// Shows the summarization coordinator's current status in one place, used by
+/// the capture detail popover.
 ///
 /// During a run it shows an indeterminate progress bar: the provider call is a
 /// single request with no token streaming, so a real percentage is not

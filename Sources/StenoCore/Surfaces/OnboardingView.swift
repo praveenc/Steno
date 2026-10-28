@@ -42,6 +42,7 @@ struct OnboardingView: View {
             footer
         }
         .frame(width: 480, height: 470)
+        .noInitialTextFocus()
     }
 
     // MARK: - Header and footer
@@ -49,23 +50,13 @@ struct OnboardingView: View {
     private var header: some View {
         HStack(spacing: 12) {
             BrandMark()
-                .frame(width: 34, height: 34)
-            VStack(alignment: .leading, spacing: 3) {
+                .frame(width: 36, height: 36)
+            VStack(alignment: .leading, spacing: 6) {
                 Text(title)
-                    .font(.headline)
-                ProgressView(
-                    value: Double(onboarding.step.rawValue + 1),
-                    total: Double(OnboardingStep.allCases.count)
-                )
-                .progressViewStyle(.linear)
-                .frame(width: 150)
-                .accessibilityLabel("Setup progress")
-                .accessibilityValue("Step \(onboarding.step.rawValue + 1) of \(OnboardingStep.allCases.count)")
+                    .font(.title3.weight(.semibold))
+                StepDots(current: onboarding.step)
             }
             Spacer()
-            Text("\(onboarding.step.rawValue + 1) of \(OnboardingStep.allCases.count)")
-                .font(.caption.monospacedDigit())
-                .foregroundStyle(.secondary)
         }
         .padding(.horizontal, 24)
         .padding(.vertical, 16)
@@ -121,13 +112,25 @@ struct OnboardingView: View {
     }
 
     private var welcomeStep: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 18) {
             Text("Steno quietly captures your Zoom, WebEx, and Slack meetings and turns each transcript into a short summary.")
                 .fixedSize(horizontal: false, vertical: true)
-            Label("Watches for meetings on its own, with no manual start", systemImage: "dot.radiowaves.left.and.right")
-            Label("Summarizes each meeting when it ends, or on demand", systemImage: "text.append")
-            Label("Keeps transcripts and summaries on your Mac", systemImage: "lock.fill")
-            Text("This quick setup grants access and picks how summaries are made. It takes about a minute.")
+            FeatureRow(
+                systemImage: "dot.radiowaves.left.and.right",
+                title: "Watches on its own",
+                detail: "Capture starts when a meeting begins. There is nothing to press."
+            )
+            FeatureRow(
+                systemImage: "text.append",
+                title: "Summarizes each meeting",
+                detail: "When it ends, or on demand from the meeting list."
+            )
+            FeatureRow(
+                systemImage: "lock.fill",
+                title: "Keeps your files on your Mac",
+                detail: "Transcripts and summaries are saved as plain files."
+            )
+            Text("This setup grants access and picks how summaries are made. It takes about a minute.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -135,25 +138,30 @@ struct OnboardingView: View {
     }
 
     private var accessibilityStep: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 16) {
             Text("Steno reads meeting captions through the macOS Accessibility permission. It never types or clicks for you.")
                 .fixedSize(horizontal: false, vertical: true)
             if isGranted {
-                Label("Accessibility access granted", systemImage: "checkmark.circle.fill")
-                    .foregroundStyle(.green)
-                Text("Watching is ready. You can continue.")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
+                StatusCard(
+                    systemImage: "checkmark.circle.fill",
+                    tint: .green,
+                    title: "Accessibility access granted",
+                    detail: "Watching is ready. You can continue."
+                )
             } else {
-                Label("Accessibility access not granted yet", systemImage: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.orange)
-                HStack(spacing: 10) {
+                StatusCard(
+                    systemImage: "exclamationmark.triangle.fill",
+                    tint: .orange,
+                    title: "Accessibility access not granted yet",
+                    detail: "Steno starts watching the moment you grant access, with no relaunch."
+                )
+                HStack(spacing: 8) {
                     Button("Grant Access") { engine.requestPermission() }
                         .buttonStyle(.borderedProminent)
                     Button("Open System Settings") { engine.openSettings() }
                     Button("Recheck") { model.refreshAndResume() }
                 }
-                Text("You can continue without granting it now. Steno starts watching on its own the moment you grant access, with no relaunch.")
+                Text("You can continue without it and grant access later.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -162,17 +170,99 @@ struct OnboardingView: View {
     }
 
     private var doneStep: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Label("Setup complete", systemImage: "checkmark.seal.fill")
-                .font(.headline)
+        VStack(spacing: 14) {
+            Image(systemName: "checkmark.seal.fill")
+                .font(.system(size: 44))
                 .foregroundStyle(.green)
-            Text("Steno is watching for meetings. When one ends you will find its transcript and summary in the Notes tab.")
+                .accessibilityHidden(true)
+            Text("Setup complete")
+                .font(.title3.weight(.semibold))
+            Text("Steno is watching for meetings. When one ends, its transcript and summary appear in the meeting list.")
+                .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
-            Text("You can change any of this later in Settings, or reopen this setup from there.")
+            Text("You can change any of this in Settings, or run this setup again from there.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
         }
+        .frame(maxWidth: .infinity)
+        .padding(.top, 24)
+    }
+}
+
+/// The setup's position as a row of dots, the current step in the tint. Static
+/// (no animated widths) so a step change moves nothing but the dot's color.
+private struct StepDots: View {
+    let current: OnboardingStep
+
+    var body: some View {
+        HStack(spacing: 6) {
+            ForEach(OnboardingStep.allCases) { step in
+                Circle()
+                    .fill(step == current ? AnyShapeStyle(.tint) : AnyShapeStyle(.quaternary))
+                    .frame(width: 7, height: 7)
+            }
+        }
+        .accessibilityElement()
+        .accessibilityLabel("Setup progress")
+        .accessibilityValue("Step \(current.rawValue + 1) of \(OnboardingStep.allCases.count)")
+    }
+}
+
+/// A tinted symbol tile beside a title and a one-line detail.
+private struct FeatureRow: View {
+    let systemImage: String
+    let title: String
+    let detail: String
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: systemImage)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(.tint)
+                .frame(width: 32, height: 32)
+                .background(.tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.headline)
+                Text(detail)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// A state symbol with a title and detail on a lightly tinted card.
+private struct StatusCard: View {
+    let systemImage: String
+    let tint: Color
+    let title: String
+    let detail: String
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: systemImage)
+                .font(.title3)
+                .foregroundStyle(tint)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.headline)
+                Text(detail)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(12)
+        .background(tint.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -253,7 +343,7 @@ private struct SummariesStep: View {
     private var modeHint: String {
         switch summarization.mode {
         case .off: "Steno does not summarize meetings. Pick Manual or Automatic to create summaries."
-        case .manual: "Summarize on demand from the Notes tab."
+        case .manual: "Summarize a meeting on demand from the meeting list."
         case .automatic: "Every meeting is summarized automatically when it ends."
         }
     }
@@ -270,7 +360,7 @@ private struct VaultStep: View {
                 .fixedSize(horizontal: false, vertical: true)
             LabeledContent("Notes go to", value: summarization.notesDestinationDescription)
             HStack(spacing: 10) {
-                Button("Choose Vault...") { summarization.chooseNotesVault() }
+                Button("Choose Vault\u{2026}") { summarization.chooseNotesVault() }
                     .buttonStyle(.borderedProminent)
                 Button("Keep in Steno's folder") { summarization.setNotesVault(nil) }
                     .disabled(summarization.notesVaultPath == nil)

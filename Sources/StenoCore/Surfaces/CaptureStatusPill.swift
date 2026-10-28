@@ -35,6 +35,16 @@ enum CapturePillState: Equatable {
         }
     }
 
+    /// The capsule's text when no meeting is recording: the label, spelled out
+    /// where the bare label would be ambiguous in a toolbar.
+    var capsuleLabel: String {
+        switch self {
+        case .watching: "Watching for meetings"
+        case .needsPermission: "Accessibility needed"
+        default: label
+        }
+    }
+
     var dotColor: Color {
         switch self {
         case .needsPermission: .orange
@@ -60,7 +70,7 @@ enum CapturePillState: Equatable {
         }
     }
 
-    /// A short secondary line shown under the label in the Notes header.
+    /// A short secondary line shown under the label in the status card.
     var caption: String {
         switch self {
         case .needsPermission: "Grant access to start capturing"
@@ -76,13 +86,6 @@ enum CapturePillState: Equatable {
         case .notWatching: "pause.circle"
         case .watching: "dot.radiowaves.left.and.right"
         case .recording: "record.circle.fill"
-        }
-    }
-
-    var headerTintOpacity: Double {
-        switch self {
-        case .needsPermission, .recording: 0.06
-        case .notWatching, .watching: 0
         }
     }
 
@@ -106,31 +109,21 @@ enum CaptureTiming {
     }
 }
 
-/// The capture status presentations. The primary one lives in the Notes surface
-/// header (`NotesStatusHeader`), with a compact `CaptureToolbarIndicator` keeping
-/// it reachable from every other surface and the menu bar panel carrying it
-/// outside the window. All of them read one derived state (`AppModel.captureState`,
-/// a `CapturePillState`), render the same text stack (`CaptureStatusFace`), and
-/// open the same detail popover (`CaptureDetailPopover`), so they cannot drift.
+/// The capture status presentations: the toolbar capsule in the main window and
+/// the status card in the menu bar panel. Both read one derived state
+/// (`AppModel.captureState`, a `CapturePillState`) and open or embed the same
+/// detail (`CaptureDetailPopover`), so they cannot drift.
 ///
 /// The capture lifecycle triggers (start on launch, resume on activation) live
-/// in the always-mounted shell (`RootView`), not here, so they fire regardless
-/// of which surface, and therefore which status presentation, is mounted.
+/// in the always-mounted shell (`RootView`), not here.
 
-/// The status text stack shared by the Notes header and the menu bar panel: the
-/// meeting title over a live elapsed timer while recording, otherwise the state
-/// label over its short caption. Both presentations render the same two lines
-/// with the same fonts, so the layout lives here once rather than being
-/// maintained twice.
-///
-/// The leading glyph is not part of this view: the Notes header draws a large
-/// circled glyph with a pulse overlay, while the menu bar panel draws a plain
-/// inline symbol, so each supplies its own.
+/// The status text stack in the menu bar panel's status card: the meeting title
+/// over a live elapsed timer while recording, otherwise the state label over its
+/// short caption. The leading glyph (`StatusGlyph`) is supplied by the caller.
 struct CaptureStatusFace: View {
     let state: CapturePillState
     /// When true, the caption wraps to as many lines as it needs, for a narrow
-    /// container like the menu bar panel. When false, each line is clamped to one,
-    /// for the Notes header, which has the window's width and a fixed row height.
+    /// container like the menu bar panel. When false, each line is clamped to one.
     var allowsWrapping = false
 
     var body: some View {
@@ -159,91 +152,90 @@ struct CaptureStatusFace: View {
     }
 }
 
-/// The prominent capture status header at the top of the Notes surface. It shows
-/// the pulsing state and label while watching and the active meeting's title with
-/// a running timer while recording, and opens the shared detail popover on click.
-struct NotesStatusHeader: View {
+/// The capture status in the main window's toolbar: a live dot and "Watching for
+/// meetings", or while recording the meeting's title and a running timer. Click
+/// for the detail popover. Toolbar placement gives it the system glass capsule.
+struct CaptureStatusCapsule: View {
     let model: AppModel
     @State private var showDetail = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var state: CapturePillState { model.captureState }
 
     var body: some View {
         Button { showDetail.toggle() } label: {
-            HStack(spacing: 12) {
-                statusGlyph
-                CaptureStatusFace(state: state)
-                Spacer(minLength: 8)
-                Image(systemName: "chevron.down")
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(.tertiary)
+            HStack(spacing: 7) {
+                indicator
+                switch state {
+                case .recording(let title, let startedAt):
+                    Text(title)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .frame(maxWidth: 220, alignment: .leading)
+                        .fixedSize(horizontal: true, vertical: false)
+                    TimelineView(.periodic(from: startedAt, by: 1)) { context in
+                        Text(CaptureTiming.elapsed(from: startedAt, to: context.date))
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
+                    }
+                default:
+                    Text(state.capsuleLabel)
+                        .lineLimit(1)
+                }
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 10)
+            .font(.callout)
+            .padding(.horizontal, 4)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .background(state.dotColor.opacity(state.headerTintOpacity))
         .accessibilityLabel(state.helpText)
         .help(state.helpText)
-        .popover(isPresented: $showDetail, arrowEdge: .top) {
+        .popover(isPresented: $showDetail, arrowEdge: .bottom) {
             CaptureDetailPopover(model: model)
         }
     }
 
-    /// A round state glyph with a small live pulse for watching and recording.
-    private var statusGlyph: some View {
+    /// A live dot while watching, a pulsing record symbol while recording, and a
+    /// symbol for each resting state, so no state depends on color alone.
+    @ViewBuilder
+    private var indicator: some View {
+        switch state {
+        case .watching:
+            PulsingDot(color: state.dotColor, pulsing: true)
+        case .recording:
+            Image(systemName: "record.circle.fill")
+                .foregroundStyle(.red)
+                .symbolEffect(.pulse, isActive: !reduceMotion)
+        case .needsPermission:
+            Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundStyle(.orange)
+        case .notWatching:
+            Image(systemName: "pause.circle")
+                .foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// The state's symbol in a softly tinted circle, with a live pulse while
+/// watching or recording. Used by the menu bar panel and the detail popover.
+struct StatusGlyph: View {
+    let state: CapturePillState
+    var size: CGFloat = 32
+
+    var body: some View {
         ZStack {
             Circle()
-                .fill(state.dotColor.opacity(0.13))
-                .frame(width: 32, height: 32)
+                .fill(state.dotColor.opacity(0.14))
             Image(systemName: state.systemImage)
-                .font(.system(size: 14, weight: .semibold))
+                .font(.system(size: size * 0.44, weight: .semibold))
                 .foregroundStyle(state.dotColor)
         }
+        .frame(width: size, height: size)
         .overlay(alignment: .bottomTrailing) {
             if state.pulses {
                 PulsingDot(color: state.dotColor, pulsing: true)
             }
         }
         .accessibilityHidden(true)
-    }
-}
-
-/// A compact capture status for the window toolbar, so the status stays reachable
-/// from surfaces other than Notes. It shows the pulsing dot and, while recording,
-/// the elapsed timer, and opens the shared detail popover on click.
-struct CaptureToolbarIndicator: View {
-    let model: AppModel
-    @State private var showDetail = false
-
-    private var state: CapturePillState { model.captureState }
-
-    var body: some View {
-        Button { showDetail.toggle() } label: {
-            HStack(spacing: 6) {
-                Image(systemName: state.systemImage)
-                    .foregroundStyle(state.dotColor)
-                if case .recording(_, let startedAt) = state {
-                    TimelineView(.periodic(from: startedAt, by: 1)) { context in
-                        Text(CaptureTiming.elapsed(from: startedAt, to: context.date))
-                            .font(.caption.monospacedDigit())
-                            .foregroundStyle(.secondary)
-                    }
-                } else {
-                    Text(state.label)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(state.helpText)
-        .help(state.helpText)
-        .popover(isPresented: $showDetail, arrowEdge: .bottom) {
-            CaptureDetailPopover(model: model)
-        }
     }
 }
 
@@ -284,13 +276,18 @@ struct PulsingDot: View {
 /// The capture detail shown when a status presentation is clicked. It carries the
 /// live session detail, the last saved transcript actions, the summarization
 /// status, and, when permission is missing, the Accessibility grant controls.
-private struct CaptureDetailPopover: View {
+struct CaptureDetailPopover: View {
     let model: AppModel
 
     private var engine: CaptureEngine { model.engine }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 10) {
+                StatusGlyph(state: model.captureState)
+                CaptureStatusFace(state: model.captureState, allowsWrapping: true)
+            }
+
             switch engine.phase {
             case .needsPermission: permission
             case .capturing: capturing
@@ -304,21 +301,20 @@ private struct CaptureDetailPopover: View {
             }
 
             if let error = engine.lastError {
-                Text(error)
-                    .font(.footnote)
+                Label(error, systemImage: "exclamationmark.triangle")
+                    .font(.subheadline)
                     .foregroundStyle(.red)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .padding(16)
-        .frame(width: 340, alignment: .leading)
+        .frame(width: 320, alignment: .leading)
     }
 
     // MARK: - Needs permission
 
     private var permission: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Label("Accessibility access needed", systemImage: "lock.shield")
-                .font(.headline)
             Text("""
             Steno reads meeting captions through macOS Accessibility. Grant \
             access, then watching resumes on its own.
@@ -326,12 +322,13 @@ private struct CaptureDetailPopover: View {
             .font(.callout)
             .foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
                 Button("Grant Access") { engine.requestPermission() }
                     .buttonStyle(.borderedProminent)
                 Button("Open Settings") { engine.openSettings() }
                 Button("Recheck") { model.refreshAndResume() }
             }
+            .controlSize(.small)
         }
     }
 
@@ -339,17 +336,8 @@ private struct CaptureDetailPopover: View {
 
     private var idle: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if engine.isPolling {
-                Label("Watching for a meeting", systemImage: "dot.radiowaves.left.and.right")
-                    .font(.headline)
-                Text("Steno starts capturing when a Zoom, WebEx, or Slack meeting begins.")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            } else {
-                Label("Not watching", systemImage: "pause.circle")
-                    .font(.headline)
-                Text("Turn on Start watching on launch in Settings to capture meetings automatically.")
+            if !engine.isPolling {
+                Text("Turn on \u{201C}Start watching when Steno opens\u{201D} in Settings to capture meetings automatically.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -362,30 +350,22 @@ private struct CaptureDetailPopover: View {
     // MARK: - Capturing
 
     private var capturing: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Label("Recording", systemImage: "record.circle")
-                .font(.headline)
-                .foregroundStyle(.red)
-            if let session = engine.activeSession {
-                Text(session.title)
-                    .font(.callout.weight(.medium))
-                HStack(spacing: 8) {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 6) {
+                if let session = engine.activeSession {
                     Text(session.platform.displayName)
-                    TimelineView(.periodic(from: session.startedAt, by: 1)) { context in
-                        Text(CaptureTiming.elapsed(from: session.startedAt, to: context.date))
-                            .monospacedDigit()
-                    }
+                    Text("\u{00B7}")
                 }
-                .font(.callout)
-                .foregroundStyle(.secondary)
+                Text(engine.capturedLineCount == 1 ? "1 line captured" : "\(engine.capturedLineCount) lines captured")
+                    .monospacedDigit()
             }
-            Text("\(engine.capturedLineCount) lines captured")
-                .font(.callout)
-                .foregroundStyle(.secondary)
-            Button("Stop") { engine.finishCurrentSession() }
-                .buttonStyle(.bordered)
-            Button("Show in Finder") { revealTranscriptsFolder() }
-                .buttonStyle(.link)
+            .font(.callout)
+            .foregroundStyle(.secondary)
+            HStack(spacing: 8) {
+                Button("Stop Recording", systemImage: "stop.fill") { engine.finishCurrentSession() }
+                Button("Show in Finder") { revealTranscriptsFolder() }
+            }
+            .controlSize(.small)
         }
     }
 

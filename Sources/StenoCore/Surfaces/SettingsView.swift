@@ -11,7 +11,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .general: "General"
-        case .provider: "AI Provider"
+        case .provider: "Summaries"
         case .advanced: "Advanced"
         }
     }
@@ -23,25 +23,57 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
         case .advanced: "wrench.and.screwdriver"
         }
     }
+}
 
-    var description: String {
-        switch self {
-        case .general: "Choose how Steno captures meetings and stores your notes."
-        case .provider: "Configure the provider and model used to create meeting summaries."
-        case .advanced: "Inspect logs or run the guided setup again."
+/// The Settings window (Command-comma): one tab per category, each a grouped
+/// form sized to its content.
+public struct SettingsWindow: View {
+    let model: AppModel
+    @State private var tab: SettingsCategory
+    @Environment(\.openWindow) private var openWindow
+
+    public init(model: AppModel) {
+        self.init(model: model, tab: .general)
+    }
+
+    init(model: AppModel, tab: SettingsCategory) {
+        self.model = model
+        _tab = State(initialValue: tab)
+    }
+
+    public var body: some View {
+        TabView(selection: $tab) {
+            ForEach(SettingsCategory.allCases) { category in
+                SettingsView(
+                    summarization: model.summarization,
+                    capture: model.capture,
+                    category: category,
+                    onRunSetupAgain: runSetupAgain
+                )
+                .tabItem { Label(category.title, systemImage: category.systemImage) }
+                .tag(category)
+            }
         }
+        .frame(width: 540)
+    }
+
+    /// The guided setup is a sheet on the main window, so bring that window
+    /// forward (reopening it if it was closed) for the sheet to be seen.
+    private func runSetupAgain() {
+        model.runSetupAgain()
+        WindowActivation.openMainWindow(using: openWindow)
     }
 }
 
-/// Settings surface. Configures capture and summarization: the summarization
+/// One Settings tab. Configures capture and summarization: the summarization
 /// mode, the provider, and the provider key (stored in the Keychain), plus a
-/// read-only view of the active provider, and a control to reopen the guided
+/// read-only view of the active endpoint, and a control to reopen the guided
 /// setup. Summarization state is shared with the setup flow through the injected
 /// `SummarizationSettingsModel`, so there is one source of truth.
 struct SettingsView: View {
     @Bindable var summarization: SummarizationSettingsModel
     @Bindable var capture: CaptureSettingsModel
-    @Binding var category: SettingsCategory
+    let category: SettingsCategory
     let onRunSetupAgain: () -> Void
     @State private var keyInput: String = ""
     @State private var profileDraft: String = ""
@@ -50,188 +82,161 @@ struct SettingsView: View {
     @State private var modelIsCustom = false
 
     var body: some View {
-        settingsPage(
-            title: category.title,
-            description: category.description
-        ) {
-            categoryContent
+        Group {
+            switch category {
+            case .general: generalForm
+            case .provider: providerForm
+            case .advanced: advancedForm
+            }
         }
-        .navigationTitle(Surface.settings.title)
+        .formStyle(.grouped)
+        .scrollDisabled(true)
+        .fixedSize(horizontal: false, vertical: true)
+        .noInitialTextFocus()
         .onAppear { seedProviderDrafts() }
         .onChange(of: summarization.selectedProvider) { seedProviderDrafts() }
         .task(id: summarization.selectedProvider) { await loadModelOptions() }
     }
 
-    @ViewBuilder
-    private var categoryContent: some View {
-        switch category {
-        case .general: generalForm
-        case .provider: providerForm
-        case .advanced: advancedForm
-        }
-    }
-
-    private func settingsPage<Content: View>(
-        title: String,
-        description: String,
-        @ViewBuilder content: () -> Content
-    ) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(title)
-                    .font(.title2.weight(.semibold))
-                Text(description)
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-            }
-            .padding(.horizontal, 24)
-            .padding(.top, 20)
-            .padding(.bottom, 14)
-
-            Divider()
-
-            content()
-                .frame(maxWidth: 680, maxHeight: .infinity)
-                .frame(maxWidth: .infinity)
-        }
-    }
-
     @ViewBuilder private var generalForm: some View {
         Form {
-            Section("Capture") {
-                Toggle("Start watching on launch", isOn: $capture.startWatchingOnLaunch)
-                Text("Steno begins watching for meetings as soon as it opens, so an active meeting is not missed.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                Stepper(
-                    value: $capture.graceWindowSeconds,
-                    in: CaptureSettings.minGraceSeconds...CaptureSettings.maxGraceSeconds,
-                    step: CaptureSettings.graceStepSeconds
-                ) {
-                    LabeledContent("Wait after a meeting ends", value: "\(capture.graceWindowSeconds)s")
-                }
-                Text("How long Steno keeps a session open after captions stop, so a quick reconnect stays in one transcript.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            }
-
-            Section("Summarization") {
-                Picker("Summaries", selection: $summarization.mode) {
-                    ForEach(SummarizationSettingsModel.SummarizationMode.allCases) { mode in
-                        Text(mode.displayName).tag(mode)
+            Section {
+                Toggle("Start watching when Steno opens", isOn: $capture.startWatchingOnLaunch)
+                LabeledContent("Keep a meeting open after captions stop") {
+                    Stepper(
+                        value: $capture.graceWindowSeconds,
+                        in: CaptureSettings.minGraceSeconds...CaptureSettings.maxGraceSeconds,
+                        step: CaptureSettings.graceStepSeconds
+                    ) {
+                        Text("\(capture.graceWindowSeconds) seconds")
+                            .monospacedDigit()
                     }
                 }
-                .pickerStyle(.segmented)
-                Text(summaryModeHint)
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+            } header: {
+                Text("Capture")
+            } footer: {
+                Text("Watching from launch means an active meeting is never missed. The wait keeps a quick reconnect in one transcript.")
             }
 
-            Section("Notes storage") {
-                LabeledContent("Notes go to", value: summarization.notesDestinationDescription)
-                HStack {
-                    Button("Choose Vault...") { summarization.chooseNotesVault() }
-                        .buttonStyle(.bordered)
-                    Button("Use Steno's folder") { summarization.setNotesVault(nil) }
-                        .buttonStyle(.borderless)
-                        .disabled(summarization.notesVaultPath == nil)
+            Section {
+                LabeledContent("Save notes to") {
+                    Menu {
+                        Button("Steno\u{2019}s Folder") { summarization.setNotesVault(nil) }
+                            .disabled(summarization.notesVaultPath == nil)
+                        Divider()
+                        Button("Choose Vault\u{2026}") { summarization.chooseNotesVault() }
+                    } label: {
+                        Label(vaultName, systemImage: "folder")
+                    }
+                    .fixedSize()
+                    .help(summarization.notesDestinationDescription)
                 }
-                Text("Keep notes in Steno's folder, or point Steno at an Obsidian vault. Inside a vault, notes go in a Steno subfolder as YYYY-MM-DD Title.md with frontmatter.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                LabeledContent("Open notes with", value: summarization.notesEditorDescription)
-                HStack {
-                    Button("Choose App...") { chooseEditor() }
-                        .buttonStyle(.bordered)
-                    Button("Use system default") { summarization.setNotesEditorApp(nil) }
-                        .buttonStyle(.borderless)
-                        .disabled(summarization.notesEditorAppPath == nil)
+                LabeledContent("Open notes with") {
+                    Menu {
+                        Button("System Default") { summarization.setNotesEditorApp(nil) }
+                            .disabled(summarization.notesEditorAppPath == nil)
+                        Divider()
+                        Button("Choose App\u{2026}") { chooseEditor() }
+                    } label: {
+                        Text(summarization.notesEditorDescription)
+                    }
+                    .fixedSize()
                 }
-                Text("Choose the app that opens when you click Summary, or use the system default handler for the note file type.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+            } header: {
+                Text("Notes")
+            } footer: {
+                Text("Point Steno at an Obsidian vault to keep notes beside your writing. Inside a vault, notes go in a Steno subfolder as YYYY-MM-DD Title.md with frontmatter.")
             }
         }
-        .formStyle(.grouped)
+    }
+
+    /// The chosen vault's folder name (the full path is in the tooltip), or
+    /// Steno's own folder.
+    private var vaultName: String {
+        guard let path = summarization.notesVaultPath, !path.isEmpty else { return "Steno\u{2019}s Folder" }
+        return URL(fileURLWithPath: path).lastPathComponent
     }
 
     @ViewBuilder private var providerForm: some View {
         Form {
-            Section("Provider") {
-                Picker("Backend", selection: summarization.providerBinding) {
+            Section {
+                Picker("Summarize meetings", selection: $summarization.mode) {
+                    ForEach(SummarizationSettingsModel.SummarizationMode.allCases) { mode in
+                        Text(mode.displayName).tag(mode)
+                    }
+                }
+                .pickerStyle(.radioGroup)
+            } footer: {
+                Text(summaryModeHint)
+            }
+
+            Section {
+                Picker("Provider", selection: summarization.providerBinding) {
                     ForEach(ProviderFamily.selectable, id: \.self) { family in
                         Text(family.displayName).tag(family)
                     }
                 }
-                Text(providerHint)
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            }
-
-            Section("Provider configuration") {
                 if summarization.selectedProvider == .bedrockRuntimeSigV4 {
-                    TextField("AWS profile", text: $profileDraft)
-                        .font(.system(.body, design: .monospaced))
-                        .onSubmit { commitProfile() }
-                    Text("The AWS profile used to sign Bedrock requests. Leave blank to use your default or environment AWS profile. Press Return to apply.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                    LabeledContent("AWS profile") {
+                        TextField("AWS profile", text: $profileDraft, prompt: Text("default"))
+                            .labelsHidden()
+                            .multilineTextAlignment(.trailing)
+                            .font(.system(.body, design: .monospaced))
+                            .onSubmit { commitProfile() }
+                    }
                 }
                 Picker("Model", selection: modelSelectionBinding) {
                     ForEach(modelOptions) { option in
                         Text(option.label).tag(option.id)
                     }
-                    Text("Custom...").tag(ModelPickerState.customTag)
+                    Divider()
+                    Text("Custom\u{2026}").tag(ModelPickerState.customTag)
                 }
                 if showsCustomModelField {
-                    TextField("Model id", text: $modelDraft)
-                        .font(.system(.body, design: .monospaced))
-                        .onSubmit { commitModel() }
-                    Text("A model identifier or alias that is not in the list. Press Return to apply. A blank value keeps the current model.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                } else {
-                    Text("The model this provider uses. Pick Custom to enter an identifier that is not listed.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                    LabeledContent("Model ID") {
+                        TextField("Model ID", text: $modelDraft)
+                            .labelsHidden()
+                            .multilineTextAlignment(.trailing)
+                            .font(.system(.body, design: .monospaced))
+                            .onSubmit { commitModel() }
+                    }
                 }
+            } header: {
+                Text("Provider")
+            } footer: {
+                Text(providerFooter)
             }
 
-            Section("Provider Key") {
+            Section {
                 KeySourceRow(keySource: summarization.keySource)
                 if summarization.selectedProvider.usesProviderKey {
-                    SecureField("Paste a provider key", text: $keyInput)
+                    SecureField("API key", text: $keyInput, prompt: Text("Paste a key"))
                     HStack {
+                        KeyErrorRow(message: summarization.lastKeyError)
+                        Spacer()
+                        Button("Remove Key", role: .destructive) { summarization.removeKey() }
+                            .disabled(summarization.keySource != .keychain)
                         Button("Save Key") {
                             summarization.saveKey(keyInput)
                             keyInput = ""
                         }
                         .buttonStyle(.borderedProminent)
                         .disabled(trimmedKeyInput.isEmpty)
-                        Button("Remove Key", role: .destructive) { summarization.removeKey() }
-                            .disabled(summarization.keySource != .keychain)
                     }
-                    KeyErrorRow(message: summarization.lastKeyError)
-                    Text("The key is stored in your macOS Keychain, never in a settings file.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                } else {
-                    Text(noKeyHint)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
                 }
+            } header: {
+                Text("Credentials")
+            } footer: {
+                Text(summarization.selectedProvider.usesProviderKey
+                     ? "The key is stored in your macOS Keychain, never in a settings file."
+                     : noKeyHint)
             }
 
-            Section("Active Provider") {
-                LabeledContent("Provider", value: summarization.providerDisplayName)
-                LabeledContent("Family", value: summarization.settings.providerFamily.displayName)
-                if summarization.selectedProvider == .kiroCLI {
-                    LabeledContent("Endpoint") {
+            Section("Details") {
+                LabeledContent("Endpoint") {
+                    if summarization.selectedProvider == .kiroCLI {
                         Text("Local kiro-cli tool")
-                            .font(.system(.body, design: .monospaced))
-                    }
-                } else {
-                    LabeledContent("Endpoint") {
+                    } else {
                         Text(summarization.settings.endpointBaseURL.absoluteString)
                             .font(.system(.body, design: .monospaced))
                             .lineLimit(1)
@@ -242,26 +247,30 @@ struct SettingsView: View {
                 LabeledContent("Reasoning", value: summarization.settings.reasoningEffort.displayName)
             }
         }
-        .formStyle(.grouped)
     }
 
     @ViewBuilder private var advancedForm: some View {
         Form {
-            Section("Logs") {
-                Button("Reveal summarization logs") { revealLogs() }
-                Text("Steno records one line per summarization attempt (success, skip, or failure) to a log file, so you can see why a meeting was or was not summarized.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+            Section {
+                LabeledContent("Summarization log") {
+                    Button("Show in Finder") { revealLogs() }
+                }
+            } header: {
+                Text("Troubleshooting")
+            } footer: {
+                Text("One line per summarization attempt (success, skip, or failure), so you can see why a meeting was or was not summarized.")
             }
 
-            Section("Setup") {
-                Button("Run setup again") { onRunSetupAgain() }
-                Text("Reopen the guided setup to re-check Accessibility access or change your provider. Your existing settings are kept.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+            Section {
+                LabeledContent("Guided setup") {
+                    Button("Run Setup Again\u{2026}") { onRunSetupAgain() }
+                }
+            } header: {
+                Text("Setup")
+            } footer: {
+                Text("Re-checks Accessibility access and walks through summaries again. Your settings are kept.")
             }
         }
-        .formStyle(.grouped)
     }
 
     private var trimmedKeyInput: String {
@@ -344,17 +353,28 @@ struct SettingsView: View {
         }
     }
 
-    /// Binds the picker to the model's two-option provider selection. Setting a
-    /// value switches the whole provider configuration and persists it.
     private var summaryModeHint: String {
         switch summarization.mode {
         case .off:
             return "Steno does not summarize meetings. Choose Manual or Automatic to create summaries."
         case .manual:
-            return "Summarize on demand from the Notes tab. Meetings are not summarized automatically."
+            return "Summarize a meeting on demand from the meeting list."
         case .automatic:
-            return "Every meeting is summarized automatically when it ends. You can also summarize from the Notes tab."
+            return "Every meeting is summarized when it ends. You can also summarize any meeting from the list."
         }
+    }
+
+    /// The provider's footer: what the provider uses, then how the text fields
+    /// apply, since they commit on Return rather than on every keystroke.
+    private var providerFooter: String {
+        var lines = [providerHint]
+        if summarization.selectedProvider == .bedrockRuntimeSigV4 {
+            lines.append("Leave the profile blank to use your default or environment profile.")
+        }
+        if summarization.selectedProvider == .bedrockRuntimeSigV4 || showsCustomModelField {
+            lines.append("Press Return to apply a typed value.")
+        }
+        return lines.joined(separator: " ")
     }
 
     private var providerHint: String {

@@ -1,12 +1,11 @@
 import SwiftUI
 import StenoCore
 
-/// Steno launches as a single-process macOS app with one main window.
-/// All UI lives in StenoCore so it can be tested without this entry point.
+/// Steno launches as a single-process macOS app with one main window, a
+/// Settings window, and a menu bar item. All UI lives in StenoCore so it can be
+/// tested without this entry point.
 ///
-/// The app owns the long-lived `AppModel` so the Settings menu command (declared
-/// here at the Scene level) and the shell share one instance and one surface
-/// selection.
+/// The app owns the long-lived `AppModel` so every scene shares one instance.
 @main
 struct StenoApp: App {
     @State private var model = AppModel()
@@ -15,13 +14,18 @@ struct StenoApp: App {
         Window("Steno", id: StenoWindow.main) {
             RootView(model: model)
                 .tint(.stenoBrand)
-                .frame(minWidth: 880, minHeight: 620)
+                .frame(minWidth: 760, minHeight: 520)
         }
-        .defaultSize(width: 1040, height: 760)
+        .defaultSize(width: 1000, height: 720)
         .commands {
-            CommandGroup(replacing: .appSettings) {
-                SettingsCommandButton(model: model)
-            }
+            SidebarCommands()
+        }
+
+        // The standard Settings window: the app menu's Settings item and
+        // Command-comma open it, with or without the main window on screen.
+        Settings {
+            SettingsWindow(model: model)
+                .tint(.stenoBrand)
         }
 
         // An always-present menu bar item: the icon reflects the capture state
@@ -29,6 +33,7 @@ struct StenoApp: App {
         // the dock icon and main window, not a replacement.
         MenuBarExtra("Steno", systemImage: model.menuBarSymbol) {
             MenuBarView(model: model)
+                .tint(.stenoBrand)
         }
         .menuBarExtraStyle(.window)
     }

@@ -4,9 +4,14 @@ import Testing
 
 @Suite("App shell")
 struct AppShellTests {
-    @Test("Exactly two surfaces, in the defined order")
-    func surfaceSet() {
-        #expect(Surface.allCases == [.notes, .settings])
+    @Test("The Library sidebar lists every meeting first, then this week and this month")
+    func librarySet() {
+        #expect(NoteTimeWindow.libraryOrder == [.all, .thisWeek, .thisMonth])
+        #expect(Set(NoteTimeWindow.libraryOrder) == Set(NoteTimeWindow.allCases))
+        for window in NoteTimeWindow.libraryOrder {
+            #expect(!window.libraryTitle.isEmpty)
+            #expect(!window.systemImage.isEmpty)
+        }
     }
 
     @Test("Settings categories have stable order, labels, and symbols")
@@ -15,14 +20,6 @@ struct AppShellTests {
         for category in SettingsCategory.allCases {
             #expect(!category.title.isEmpty)
             #expect(!category.systemImage.isEmpty)
-            #expect(!category.description.isEmpty)
-        }
-    }
-
-    @Test("Every surface exposes a non-empty title")
-    func titlesNonEmpty() {
-        for surface in Surface.allCases {
-            #expect(!surface.title.isEmpty)
         }
     }
 }
@@ -112,14 +109,5 @@ struct AppModelWiringTests {
     func sharesCoordinator() {
         let model = AppModel()
         #expect(model.notes.coordinator === model.summarizer)
-    }
-
-    @Test("Surface selection defaults to Notes and the Settings command selects Settings")
-    func surfaceSelection() {
-        let model = AppModel()
-        #expect(model.surface == .notes)
-        // The Command+, menu item's effect is a plain assignment on the shared model.
-        model.surface = .settings
-        #expect(model.surface == .settings)
     }
 }

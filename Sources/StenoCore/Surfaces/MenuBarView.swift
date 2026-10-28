@@ -3,17 +3,17 @@ import AppKit
 
 /// The menu bar popover: an always-present, at-a-glance capture status plus the
 /// handful of actions that make sense away from the main window. It reuses the
-/// shared `AppModel` and the same derived `CapturePillState` the Notes header and
-/// the toolbar indicator use, so the menu bar is another presentation, not a
-/// parallel implementation.
+/// shared `AppModel` and the same derived `CapturePillState` the toolbar capsule
+/// uses, so the menu bar is another presentation, not a parallel implementation.
 ///
-/// Like the other status presentations, it offers no manual capture start; the
-/// engine watches on its own. Opening the main window or Settings brings the
-/// window to the front through a small AppKit activation helper, because a second
-/// scene has no first-class SwiftUI way to focus the `WindowGroup`.
+/// It offers no manual capture start; the engine watches on its own. Stop
+/// Recording appears only while a meeting is being recorded. Opening the main
+/// window or Settings activates the app first, because the panel can be used
+/// while another app is in front or with no Steno window open.
 public struct MenuBarView: View {
     let model: AppModel
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.openSettings) private var openSettings
 
     public init(model: AppModel) {
         self.model = model
@@ -24,29 +24,28 @@ public struct MenuBarView: View {
     private var state: CapturePillState { model.captureState }
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 10) {
             header
             Divider()
             actions
         }
-        .padding(14)
-        .frame(width: 260)
+        .padding(12)
+        .frame(width: 280)
     }
 
     // MARK: - Header
 
+    /// One status card: the state symbol, then the meeting title over its timer
+    /// while recording, or the state over a short caption. The menu bar icon
+    /// already identifies the app, so the card carries no brand mark.
     private var header: some View {
         HStack(spacing: 10) {
-            BrandMark()
-                .frame(width: 30, height: 30)
-            HStack(spacing: 8) {
-                Image(systemName: state.systemImage)
-                    .foregroundStyle(state.dotColor)
-                CaptureStatusFace(state: state, allowsWrapping: true)
-            }
+            StatusGlyph(state: state)
+            CaptureStatusFace(state: state, allowsWrapping: true)
             Spacer(minLength: 0)
         }
-        .frame(minHeight: 34)
+        .padding(.horizontal, 4)
+        .padding(.top, 2)
     }
 
     // MARK: - Actions
@@ -54,8 +53,13 @@ public struct MenuBarView: View {
     private var actions: some View {
         VStack(alignment: .leading, spacing: 2) {
             if engine.phase == .needsPermission {
-                MenuBarButton("Grant Accessibility Access", systemImage: "lock.shield") {
+                MenuBarButton("Grant Accessibility Access\u{2026}", systemImage: "lock.shield") {
                     engine.openSettings()
+                }
+            }
+            if case .recording = state {
+                MenuBarButton("Stop Recording", systemImage: "stop.circle") {
+                    engine.finishCurrentSession()
                 }
             }
             MenuBarButton("Open Steno", systemImage: "macwindow") {
@@ -70,8 +74,8 @@ public struct MenuBarView: View {
             }
             Divider().padding(.vertical, 4)
             MenuBarButton("Settings\u{2026}", systemImage: "gearshape") {
-                model.surface = .settings
-                openMainWindow()
+                NSApplication.shared.activate()
+                openSettings()
             }
             MenuBarButton("Quit Steno", systemImage: "power") {
                 NSApplication.shared.terminate(nil)
@@ -87,30 +91,6 @@ public struct MenuBarView: View {
         let dir = engine.transcriptsDirectory
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         NSWorkspace.shared.activateFileViewerSelecting([dir])
-    }
-}
-
-/// The application menu's Settings item.
-///
-/// A `View` rather than a bare `Button` in the app's `commands` block, because
-/// `@Environment` is unavailable in an `App` struct and this needs `openWindow`:
-/// the menu bar item keeps Steno running after the main window is closed, so the
-/// command must be able to bring a window back rather than only selecting a
-/// surface in a window that is not on screen.
-public struct SettingsCommandButton: View {
-    let model: AppModel
-    @Environment(\.openWindow) private var openWindow
-
-    public init(model: AppModel) {
-        self.model = model
-    }
-
-    public var body: some View {
-        Button("Settings\u{2026}") {
-            model.surface = .settings
-            WindowActivation.openMainWindow(using: openWindow)
-        }
-        .keyboardShortcut(",", modifiers: .command)
     }
 }
 
@@ -145,7 +125,7 @@ private struct MenuBarButton: View {
             .contentShape(Rectangle())
             .background(
                 RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .fill(hovering || focused ? Color.accentColor.opacity(0.14) : .clear)
+                    .fill(hovering || focused ? AnyShapeStyle(.tint.opacity(0.14)) : AnyShapeStyle(.clear))
             )
         }
         .buttonStyle(.plain)
@@ -159,10 +139,10 @@ private struct MenuBarButton: View {
 /// reopens or focuses the window; `NSApplication.activate()` then brings the app
 /// to the front over other apps.
 ///
-/// Both the menu bar popover and the Settings menu command need this exact pair,
-/// and both can be invoked with no window on screen (the menu bar item keeps the
-/// app alive after the window is closed), so the sequence lives here once rather
-/// than in each call site. An AppKit-only bring-to-front cannot substitute: it
+/// The menu bar popover and the Settings window's Run Setup Again both need this
+/// exact pair, and both can be invoked with no main window on screen (the menu
+/// bar item keeps the app alive after the window is closed), so the sequence
+/// lives here once rather than in each call site. An AppKit-only bring-to-front cannot substitute: it
 /// cannot recreate a window the user has closed.
 @MainActor
 enum WindowActivation {

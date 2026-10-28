@@ -65,7 +65,7 @@ enum NoteTimeWindow: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
-/// Backs the Notes surface. Lists recorded transcripts, derives a row from each
+/// Backs the meeting list. Lists recorded transcripts, derives a row from each
 /// file name, reports whether a summary exists, and can summarize or locate any
 /// of them. Summarization and summary status both go through one shared
 /// `SummarizationCoordinator`, so the browser and the pipeline never disagree

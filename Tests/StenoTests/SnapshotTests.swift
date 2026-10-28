@@ -1,0 +1,214 @@
+import AppKit
+import Foundation
+import SwiftUI
+import Testing
+@testable import StenoCore
+
+/// Writes a PNG of every surface, in light and dark, for visual review. Off by
+/// default; run it with a target folder:
+///
+///     STENO_SNAPSHOT_DIR=/tmp/steno-shots Scripts/swift.sh test --filter Snapshots
+///
+/// Each view is hosted in a real off-screen `NSWindow` and captured from the
+/// window server, so lists, forms, toolbars, and Liquid Glass draw as they do in
+/// the app (`ImageRenderer` and `cacheDisplay` drop the glass). A process may
+/// capture its own windows without Screen Recording permission. The test process
+/// is never the active app, so window chrome renders in its inactive state.
+@MainActor
+@Suite(
+    "Snapshots",
+    .serialized,
+    .enabled(if: ProcessInfo.processInfo.environment["STENO_SNAPSHOT_DIR"] != nil)
+)
+struct SnapshotTests {
+    private let dir = URL(fileURLWithPath: ProcessInfo.processInfo.environment["STENO_SNAPSHOT_DIR"] ?? "/tmp")
+
+    @Test("Notes")
+    func notes() async throws {
+        let model = try await populatedModel()
+        try snap("notes", width: 1040, height: 760) { RootView(model: model) }
+        try snap("notes-min", width: 760, height: 520) { RootView(model: model) }
+
+        let empty = makeModel()
+        empty.onboarding.isPresented = false
+        try snap("notes-empty", width: 1040, height: 760) { RootView(model: empty) }
+    }
+
+    @Test("Capture states")
+    func captureStates() async throws {
+        let observation = MeetingObservation(
+            platform: .zoom,
+            meetingId: "m-1",
+            rawTitle: "Q4 planning with platform leads",
+            captions: [CapturedLine(speaker: "Kyla", text: "Let's start with the roadmap.")]
+        )
+        let recording = try await populatedModel(source: FakeMeetingSource(Array(repeating: observation, count: 50)))
+        recording.engine.tick()
+        try snap("notes-recording", width: 1040, height: 760) { RootView(model: recording) }
+        try snap("menubar-recording", width: 260, height: 300, chrome: false) { MenuBarView(model: recording) }
+
+        let locked = makeModel(authorizer: AlwaysUntrustedAuthorizer())
+        locked.onboarding.isPresented = false
+        locked.engine.refreshPermission()
+        try snap("notes-permission", width: 1040, height: 760) { RootView(model: locked) }
+
+        let watching = try await populatedModel()
+        try snap("menubar-watching", width: 260, height: 300, chrome: false) { MenuBarView(model: watching) }
+        try snap("popover-watching", width: 340, height: 200, chrome: false) { CaptureDetailPopover(model: watching) }
+    }
+
+    @Test("Settings")
+    func settings() throws {
+        let model = makeModel()
+        for tab in SettingsCategory.allCases {
+            try snap("settings-\(tab.rawValue)", width: 540, height: nil) {
+                SettingsWindow(model: model, tab: tab)
+            }
+        }
+        model.summarization.selectProvider(.anthropicMessages)
+        try snap("settings-provider-anthropic", width: 540, height: nil) {
+            SettingsWindow(model: model, tab: .provider)
+        }
+    }
+
+    @Test("Onboarding")
+    func onboarding() throws {
+        let model = makeModel()
+        for step in OnboardingStep.allCases {
+            try snap("onboarding-\(step.rawValue)", width: 480, height: 470, chrome: false) {
+                OnboardingView(model: model)
+            }
+            if step != .done { model.onboarding.advance() }
+        }
+    }
+
+    // MARK: - Fixtures
+
+    private func makeModel(
+        source: any MeetingSource = NullMeetingSource(),
+        authorizer: any AccessibilityAuthorizing = AlwaysTrustedAuthorizer()
+    ) -> AppModel {
+        SurfaceRenderingTests().makeModel(
+            transcripts: summTempDir(),
+            summaries: summTempDir(),
+            source: source,
+            authorizer: authorizer
+        )
+    }
+
+    /// A model over a realistic archive: meetings this week, last week, and a
+    /// few weeks back, some summarized, one with a long title, one untitled.
+    private func populatedModel(source: any MeetingSource = NullMeetingSource()) async throws -> AppModel {
+        let transcripts = summTempDir()
+        let summaries = summTempDir()
+        let fm = FileManager.default
+        try fm.createDirectory(at: transcripts, withIntermediateDirectories: true)
+        try fm.createDirectory(at: summaries, withIntermediateDirectories: true)
+
+        let meetings: [(platform: String, title: String, daysAgo: Int, hour: Int, minutes: Int, summarized: Bool)] = [
+            ("Zoom", "Q4 roadmap review", 0, 10, 52, true),
+            ("Slack", "Design sync", 0, 8, 18, false),
+            ("Zoom", "1:1 with Kyla", 1, 15, 30, true),
+            ("WebEx", "Customer escalation: billing incident retrospective and follow-ups", 1, 11, 64, true),
+            ("Zoom", "Platform standup", 7, 9, 15, true),
+            ("Slack", "Hiring debrief", 8, 14, 41, true),
+            ("Zoom", "Vendor demo", 9, 16, 37, false),
+            ("Zoom", "", 22, 13, 22, false),
+            ("WebEx", "Quarterly business review", 24, 10, 88, true)
+        ]
+        let calendar = Calendar.current
+        let stamp = DateFormatter()
+        stamp.dateFormat = "yyyy-MM-dd_HH-mm-ss"
+        let day = DateFormatter()
+        day.dateFormat = "yyyy-MM-dd"
+        for (index, meeting) in meetings.enumerated() {
+            let base = calendar.date(byAdding: .day, value: -meeting.daysAgo, to: .now)!
+            let start = calendar.date(bySettingHour: meeting.hour, minute: 0, second: 0, of: base)!
+            // An untitled meeting keeps the capture's "unknown" id, as real ones do.
+            let id = meeting.title.isEmpty ? "unknown" : "m\(index)"
+            let name = "\(meeting.platform)_\(id)_\(stamp.string(from: start)).txt"
+            let url = transcripts.appendingPathComponent(name)
+            try "Speaker: line one\nSpeaker: line two\n".write(to: url, atomically: true, encoding: .utf8)
+            if !meeting.title.isEmpty {
+                try TranscriptSidecar(
+                    title: meeting.title,
+                    platform: meeting.platform,
+                    startedAt: start,
+                    duration: TimeInterval(meeting.minutes * 60)
+                ).write(forTranscript: url)
+            }
+            if meeting.summarized {
+                let note = """
+                ---
+                title: "\(meeting.title)"
+                date: "\(day.string(from: start))"
+                platform: "\(meeting.platform)"
+                source: "\(name)"
+                ---
+
+                # \(meeting.title)
+                """
+                try Data(note.utf8).write(to: summaries.appendingPathComponent("\(day.string(from: start)) \(meeting.title).md"))
+            }
+        }
+
+        let model = SurfaceRenderingTests().makeModel(transcripts: transcripts, summaries: summaries, source: source)
+        model.onboarding.isPresented = false
+        await model.notes.refresh()
+        return model
+    }
+
+    // MARK: - Capture
+
+    private func snap<V: View>(
+        _ name: String,
+        width: CGFloat,
+        height: CGFloat?,
+        chrome: Bool = true,
+        @ViewBuilder _ view: () -> V
+    ) throws {
+        _ = NSApplication.shared
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        for (suffix, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
+            // The appearance is set before the content exists, so AppKit controls
+            // never draw once in the other appearance and keep stale colors.
+            let window = NSWindow(
+                contentRect: .zero,
+                styleMask: chrome
+                    ? [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
+                    : [.borderless],
+                backing: .buffered,
+                defer: false
+            )
+            window.appearance = NSAppearance(named: appearance)
+            let controller = NSHostingController(rootView: view().tint(.stenoBrand))
+            controller.sceneBridgingOptions = .all
+            window.contentViewController = controller
+            window.backgroundColor = .windowBackgroundColor
+            window.isReleasedWhenClosed = false
+            // A nil height sizes the window to its content, like the Settings window.
+            let fitted = height ?? controller.view.fittingSize.height
+            window.setContentSize(NSSize(width: width, height: fitted))
+            window.setFrameOrigin(NSPoint(x: -20_000, y: -20_000))
+            window.orderFrontRegardless()
+            RunLoop.main.run(until: .now + 1.0)
+
+            let image = try #require(windowImage(window.windowNumber))
+            let png = try #require(NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]))
+            try png.write(to: dir.appendingPathComponent("\(name)-\(suffix).png"))
+            window.orderOut(nil)
+        }
+    }
+}
+
+/// `CGWindowListCreateImage` is marked unavailable in the macOS 15+ SDK but still
+/// ships, and unlike ScreenCaptureKit it needs no permission for the caller's own
+/// windows. Looked up at run time so the test target compiles against the SDK.
+private func windowImage(_ windowNumber: Int) -> CGImage? {
+    typealias CreateImage = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
+    // RTLD_DEFAULT is (void *)-2 on Darwin and is not imported into Swift.
+    guard let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage") else { return nil }
+    let create = unsafeBitCast(symbol, to: CreateImage.self)
+    // Including-window list option, bounds ignoring the shadow, best resolution.
+    return create(.null, 1 << 3, UInt32(windowNumber), 1 << 0 | 1 << 3)?.takeRetainedValue()
+}

@@ -1,346 +1,447 @@
 import SwiftUI
 import AppKit
 
-/// Notes surface. Lists recorded meetings, shows whether each has a summary, and
-/// lets the user summarize or open any of them. A slim browser over the
-/// transcript files and the Obsidian-style note files (dated Markdown with
-/// frontmatter), which live in Steno's folder or a chosen vault.
+/// The meeting list. Shows the recorded meetings in the selected library window,
+/// grouped by week, with each meeting's summary state and one action to open or
+/// create its summary. A slim browser over the transcript files and the
+/// Obsidian-style note files (dated Markdown with frontmatter), which live in
+/// Steno's folder or a chosen vault.
 struct NotesView: View {
     let app: AppModel
     let model: NotesBrowserModel
     let settings: SummarizationSettingsModel
+    let window: NoteTimeWindow
     @State private var searchText = ""
-    @State private var window: NoteTimeWindow = .all
+    @State private var selection: NoteEntry.ID?
+
+    private var actions: NoteActions { NoteActions(model: model, settings: settings) }
 
     var body: some View {
         // Evaluate the grouping once per body, against one reference instant, so
         // the section list, each meeting's section, and the count cannot disagree
         // when a render lands near a calendar week boundary.
         let sections = model.sections(matching: searchText, window: window, now: .now)
+        let shown = sections.reduce(0) { $0 + $1.entries.count }
         return Group {
             if model.entries.isEmpty {
                 emptyState
             } else {
                 content(sections: sections)
+                    .searchable(text: $searchText, placement: .toolbar, prompt: "Search meetings")
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .navigationTitle(Surface.notes.title)
+        .navigationTitle(window.libraryTitle)
+        .navigationSubtitle(model.entries.isEmpty ? "" : meetingCount(shown))
         .toolbar {
-            Button {
-                Task { await model.refresh() }
-            } label: {
-                Label("Refresh", systemImage: "arrow.clockwise")
+            ToolbarItem(placement: .principal) {
+                CaptureStatusCapsule(model: app)
+            }
+            ToolbarItem(placement: .primaryAction) {
+                Button {
+                    Task { await model.refresh() }
+                } label: {
+                    Label("Refresh", systemImage: "arrow.clockwise")
+                }
+                .keyboardShortcut("r", modifiers: .command)
+                .help("Reload the meeting list (Command-R)")
             }
         }
         .safeAreaInset(edge: .top, spacing: 0) {
-            VStack(spacing: 0) {
-                NotesStatusHeader(model: app)
-                if model.coordinator.status != .idle {
-                    Divider()
-                    SummarizationStatusView(status: model.coordinator.status) { url in
-                        openSummary(url)
-                    }
-                    .padding(.horizontal, 16)
-                    .frame(maxWidth: .infinity, minHeight: 38, alignment: .leading)
-                    .background(.bar)
-                }
-                Divider()
-            }
+            NotesBanners(app: app, status: model.coordinator.status)
         }
         .task { await model.refresh() }
     }
 
-    private func openSummary(_ url: URL) {
-        NoteOpener.openPromptingIfNeeded(
-            note: url,
-            editorAppPath: settings.notesEditorAppPath,
-            shouldPrompt: settings.shouldPromptForEditor,
-            persistApp: { settings.setNotesEditorApp($0) }
-        )
-    }
-
     private var emptyState: some View {
-        VStack(spacing: 14) {
-            BrandMark()
-                .frame(width: 64, height: 64)
-            Text("No meetings yet")
-                .font(.title2.weight(.semibold))
-            Text("""
-            Recorded meetings show up here. Join a Zoom, WebEx, or Slack \
-            meeting and Steno captures it automatically.
-            """)
-            .font(.callout)
-            .foregroundStyle(.secondary)
-            .multilineTextAlignment(.center)
-            .frame(maxWidth: 380)
+        ContentUnavailableView {
+            VStack(spacing: 12) {
+                BrandMark()
+                    .frame(width: 56, height: 56)
+                Text("No meetings yet")
+            }
+        } description: {
+            Text("Join a Zoom, WebEx, or Slack meeting with captions on. Steno captures it on its own and lists it here.")
         }
-        .padding(32)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    /// The grouped meeting list with search. Meetings are bucketed into weekly
-    /// sections, newest first. When a query hides every meeting, a
-    /// search-specific empty state replaces the list. The sections are passed in
-    /// rather than recomputed, so every part of one render sees the same grouping.
+    /// The weekly sections, or an empty state when the window or a search hides
+    /// every meeting. The sections are passed in rather than recomputed, so every
+    /// part of one render sees the same grouping.
+    @ViewBuilder
     private func content(sections: [NoteSection]) -> some View {
-        Group {
-            if sections.isEmpty {
-                noResults
-            } else {
-                List {
-                    ForEach(sections) { section in
-                        Section {
-                            ForEach(section.entries) { entry in
-                                NoteRowView(entry: entry, model: model, settings: settings)
-                                    .listRowSeparator(.hidden)
-                            }
-                        } header: {
-                            sectionHeader(section)
+        if sections.isEmpty {
+            noResults
+        } else {
+            List(selection: $selection) {
+                ForEach(sections) { section in
+                    Section {
+                        ForEach(Array(section.entries.enumerated()), id: \.element.id) { index, entry in
+                            NoteRow(
+                                entry: entry,
+                                actions: actions,
+                                isSummarizing: model.coordinator.status == .summarizing(entry.transcriptURL),
+                                showsDate: index == 0 || !Calendar.current.isDate(
+                                    section.entries[index - 1].date,
+                                    inSameDayAs: entry.date
+                                )
+                            )
+                            .listRowSeparator(.hidden)
                         }
+                    } header: {
+                        WeekHeader(section: section, count: meetingCount(section.entries.count))
                     }
                 }
-                .listStyle(.inset)
+            }
+            .listStyle(.inset)
+            .contextMenu(forSelectionType: NoteEntry.ID.self) { ids in
+                if let entry = entry(for: ids) { menu(for: entry) }
+            } primaryAction: { ids in
+                if let entry = entry(for: ids) { actions.primary(entry) }
             }
         }
-        .searchable(text: $searchText, prompt: "Search meetings")
-        .safeAreaInset(edge: .top) { topBar(sections: sections) }
     }
 
-    /// A distinct empty state: a search miss keeps the standard search state; a
-    /// window that hides everything explains itself and points at All.
+    /// A search miss keeps the standard search state; a window that hides
+    /// everything explains itself and points at All Meetings.
     @ViewBuilder
     private var noResults: some View {
         if !searchText.isEmpty {
             ContentUnavailableView.search(text: searchText)
         } else {
             ContentUnavailableView {
-                Label("No meetings in \(window.label)", systemImage: "calendar.badge.exclamationmark")
+                Label("Nothing \(window.libraryTitle.lowercased())", systemImage: window.systemImage)
             } description: {
-                Text("No meetings fall in \(window.label). Choose All to see every meeting.")
+                Text("No meetings were recorded \(window.libraryTitle.lowercased()). All Meetings lists every one.")
             }
         }
     }
 
-    /// A top bar with the count of shown meetings and the time-window picker.
-    private func topBar(sections: [NoteSection]) -> some View {
-        HStack(spacing: 12) {
-            Text(statLine(sections: sections))
-                .font(.callout)
-                .foregroundStyle(.secondary)
-            Spacer(minLength: 8)
-            Picker("Time window", selection: $window) {
-                ForEach(NoteTimeWindow.allCases) { option in
-                    Text(option.label).tag(option)
-                }
-            }
-            .pickerStyle(.segmented)
-            .fixedSize()
-            .labelsHidden()
+    @ViewBuilder
+    private func menu(for entry: NoteEntry) -> some View {
+        Button(entry.primaryActionLabel, systemImage: entry.hasSummary ? "doc.text" : "sparkles") {
+            actions.primary(entry)
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 7)
-        .background(.bar)
-    }
-
-    /// The count of meetings currently shown, after the window and search.
-    private func statLine(sections: [NoteSection]) -> String {
-        let count = sections.reduce(0) { $0 + $1.entries.count }
-        return meetingCount(count)
-    }
-
-    /// A week header: the relative label or date range on the left, the week
-    /// number (and, for recent weeks, the range) as secondary text on the right.
-    private func sectionHeader(_ section: NoteSection) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(section.title)
-                    .font(.headline)
-                Text(section.subtitle)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            Spacer(minLength: 8)
-            Text(meetingCount(section.entries.count))
-                .font(.caption.weight(.medium))
-                .foregroundStyle(.secondary)
+        if entry.hasSummary {
+            Button("Re-summarize", systemImage: "arrow.clockwise") { actions.summarize(entry) }
         }
-        .padding(.top, 6)
+        Divider()
+        Button("Reveal Transcript in Finder", systemImage: "folder") { actions.reveal(entry) }
     }
 
-    /// A short "N meetings" label for a section's meeting count.
+    /// The single meeting a context menu or primary action applies to. The list
+    /// is single-selection, so a set holds at most one id.
+    private func entry(for ids: Set<NoteEntry.ID>) -> NoteEntry? {
+        guard let id = ids.first else { return nil }
+        return model.entries.first { $0.id == id }
+    }
+
+    /// A short "N meetings" label.
     private func meetingCount(_ count: Int) -> String {
         count == 1 ? "1 meeting" : "\(count) meetings"
     }
 }
 
-/// One meeting row: title, platform and date, summary status, and actions.
-private struct NoteRowView: View {
-    let entry: NoteEntry
+/// What can be done with one meeting, shared by its row, the list's context
+/// menu, and its accessibility actions so they always do the same thing.
+@MainActor
+struct NoteActions {
     let model: NotesBrowserModel
     let settings: SummarizationSettingsModel
-    @State private var hovering = false
 
-    private var isSummarizing: Bool {
-        model.coordinator.status == .summarizing(entry.transcriptURL)
+    /// Open the summary when there is one, otherwise create it.
+    func primary(_ entry: NoteEntry) {
+        if entry.hasSummary, let note = model.noteURL(for: entry) {
+            NoteOpener.openPromptingIfNeeded(
+                note: note,
+                editorAppPath: settings.notesEditorAppPath,
+                shouldPrompt: settings.shouldPromptForEditor,
+                persistApp: { settings.setNotesEditorApp($0) }
+            )
+        } else {
+            summarize(entry)
+        }
     }
 
+    func summarize(_ entry: NoteEntry) {
+        Task { await model.summarize(entry) }
+    }
+
+    func reveal(_ entry: NoteEntry) {
+        if FileManager.default.fileExists(atPath: entry.transcriptURL.path) {
+            NSWorkspace.shared.activateFileViewerSelecting([entry.transcriptURL])
+        }
+    }
+}
+
+/// A week's header: the relative label or date range, its secondary detail on
+/// the same line, and the week's meeting count on the trailing edge.
+private struct WeekHeader: View {
+    let section: NoteSection
+    let count: String
+
     var body: some View {
-        HStack(alignment: .center, spacing: 12) {
-            summaryState
-            VStack(alignment: .leading, spacing: 4) {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(section.title)
+                .font(.headline)
+                .foregroundStyle(.primary)
+            Text(section.subtitle)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+            Spacer(minLength: 8)
+            Text(count)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+        }
+        .padding(.top, 10)
+        .padding(.bottom, 2)
+    }
+}
+
+/// One meeting: a date tile, the title over one metadata line, and a single
+/// trailing control. The control doubles as the summary state: a purple Summary
+/// pill when a note exists, a neutral Summarize button when not.
+private struct NoteRow: View {
+    let entry: NoteEntry
+    let actions: NoteActions
+    let isSummarizing: Bool
+    /// False for a meeting on the same day as the one above it, so a busy day
+    /// shows its date once. The tile's space is kept so titles stay aligned.
+    let showsDate: Bool
+
+    var body: some View {
+        HStack(spacing: 12) {
+            DateTile(date: entry.date)
+                .opacity(showsDate ? 1 : 0)
+            VStack(alignment: .leading, spacing: 3) {
                 Text(entry.title)
                     .font(.body.weight(.medium))
                     .lineLimit(1)
                     .truncationMode(.tail)
-                    .layoutPriority(1)
-                metadata
+                Text(metadata)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
             }
+            .layoutPriority(1)
             Spacer(minLength: 12)
-            actions
+            trailing
+                .fixedSize()
         }
-        .padding(.vertical, 8)
-        .padding(.horizontal, 6)
-        .background(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(hovering ? Color.primary.opacity(0.045) : .clear)
-        )
-        .contentShape(Rectangle())
-        .onHover { hovering = $0 }
-        .contextMenu { secondaryActionMenu }
+        .padding(.vertical, 4)
         // Combine the row into one accessibility element so the custom actions
         // below attach to a real element. Without this the container is not an
         // element, VoiceOver navigates the loose children instead, and the named
         // actions have nothing to hang off.
         .accessibilityElement(children: .combine)
-        .accessibilityAction(named: entry.primaryActionLabel) {
-            performPrimaryAction()
-        }
-        .accessibilityAction(named: "Reveal Transcript") { reveal(entry.transcriptURL) }
+        .accessibilityValue(entry.summaryStatusLabel)
+        .accessibilityAction(named: entry.primaryActionLabel) { actions.primary(entry) }
+        .accessibilityAction(named: "Reveal Transcript") { actions.reveal(entry) }
         .accessibilityAction(named: "Re-summarize") {
-            if entry.hasSummary { Task { await model.summarize(entry) } }
+            if entry.hasSummary { actions.summarize(entry) }
         }
     }
 
-    /// A compact date and time without the year (the section header already
-    /// carries the week and year): "Jul 23, 8:30 AM".
-    private var dateText: String {
-        entry.date.formatted(
-            .dateTime.month(.abbreviated).day().hour().minute()
-        )
-    }
-
-    /// Summary state uses a symbol and a label, so it never depends on color.
-    private var summaryState: some View {
-        Image(systemName: entry.hasSummary ? "doc.text.fill" : "doc.text")
-            .font(.system(size: 14, weight: .medium))
-            .foregroundStyle(entry.hasSummary ? Color.accentColor : Color.secondary)
-            .frame(width: 20)
-            .help(entry.summaryStatusLabel)
-            .accessibilityLabel(entry.summaryStatusLabel)
-    }
-
-    /// Metadata stays on one quiet line beneath the title.
-    private var metadata: some View {
-        HStack(spacing: 6) {
-            Text(entry.platform)
-                .font(.caption.weight(.medium))
-            Text("\u{2022}")
-            Text(dateText)
-            if let duration = entry.duration,
-               let label = NotesBrowserModel.durationLabel(duration) {
-                Text("\u{2022}")
-                Text(label)
-                    .monospacedDigit()
-            }
+    /// Platform, start time, and length on one quiet line. The date tile and the
+    /// week header already carry the day.
+    private var metadata: String {
+        var parts = [entry.platform, entry.date.formatted(date: .omitted, time: .shortened)]
+        if let duration = entry.duration, let label = NotesBrowserModel.durationLabel(duration) {
+            parts.append(label)
         }
-        .font(.caption)
-        .foregroundStyle(.secondary)
-        .lineLimit(1)
+        return parts.joined(separator: " \u{00B7} ")
     }
 
-    /// Keep one state-appropriate action visible. A native overflow menu keeps
-    /// secondary actions compact and fully available without hover.
     @ViewBuilder
-    private var actions: some View {
+    private var trailing: some View {
         if isSummarizing {
-            ProgressView()
-                .controlSize(.small)
-                .frame(width: 90)
-                .accessibilityLabel("Summarizing \(entry.title)")
-        } else {
-            HStack(spacing: 4) {
-                Menu {
-                    Button("Reveal Transcript", systemImage: "doc.text.magnifyingglass") {
-                        reveal(entry.transcriptURL)
-                    }
-                    if entry.hasSummary {
-                        Button("Re-summarize", systemImage: "arrow.clockwise") {
-                            Task { await model.summarize(entry) }
-                        }
-                    }
-                } label: {
-                    Label("More actions", systemImage: "ellipsis")
-                        .labelStyle(.iconOnly)
-                }
-                .menuStyle(.borderlessButton)
-                .menuIndicator(.hidden)
-                .help("More actions")
-
-                if entry.hasSummary {
-                    Button { performPrimaryAction() } label: {
-                        Label(entry.primaryActionLabel, systemImage: "arrow.up.forward.app")
-                    }
-                    .buttonStyle(.bordered)
-                } else {
-                    Button { performPrimaryAction() } label: {
-                        Label(entry.primaryActionLabel, systemImage: "sparkles")
-                    }
-                    .buttonStyle(.borderedProminent)
-                }
+            HStack(spacing: 6) {
+                ProgressView()
+                    .controlSize(.small)
+                Text("Summarizing\u{2026}")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
             }
+            .accessibilityLabel("Summarizing \(entry.title)")
+        } else if entry.hasSummary {
+            Button { actions.primary(entry) } label: {
+                Label("Summary", systemImage: "doc.text.fill")
+            }
+            .buttonStyle(SummaryPillStyle())
+            .help("Open the summary (Return)")
+        } else {
+            Button { actions.primary(entry) } label: {
+                Label("Summarize", systemImage: "sparkles")
+            }
+            .buttonStyle(.bordered)
             .controlSize(.small)
+            .help("Summarize this meeting (Return)")
         }
     }
+}
 
-    @ViewBuilder
-    private var secondaryActionMenu: some View {
-        Button("Reveal Transcript", systemImage: "doc.text.magnifyingglass") {
-            reveal(entry.transcriptURL)
+/// The meeting's day as a small calendar tile: the weekday over the day number.
+private struct DateTile: View {
+    let date: Date
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Text(date.formatted(.dateTime.weekday(.abbreviated)).uppercased())
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(.secondary)
+            Text(date.formatted(.dateTime.day()))
+                .font(.title3.weight(.medium))
+                .monospacedDigit()
         }
-        if entry.hasSummary {
-            Button("Re-summarize", systemImage: "arrow.clockwise") {
-                Task { await model.summarize(entry) }
+        .frame(width: 38, height: 38)
+        .background(.quaternary.opacity(0.7), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .accessibilityHidden(true)
+    }
+}
+
+/// A soft purple capsule for the summary-ready state. A custom style because a
+/// bordered button would read as one more gray button in the column; the tint
+/// marks the meetings that already have a note. Over a selected row (increased
+/// background prominence) it switches to the selection's text color so it never
+/// sits purple on purple.
+private struct SummaryPillStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        SummaryPill(configuration: configuration)
+    }
+
+    private struct SummaryPill: View {
+        let configuration: ButtonStyleConfiguration
+        @Environment(\.backgroundProminence) private var prominence
+        @State private var hovering = false
+
+        var body: some View {
+            let onSelection = prominence == .increased
+            let ink = onSelection ? AnyShapeStyle(Color(nsColor: .alternateSelectedControlTextColor)) : AnyShapeStyle(.tint)
+            configuration.label
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(ink)
+                .padding(.horizontal, 9)
+                .padding(.vertical, 3)
+                .background(ink.opacity(configuration.isPressed ? 0.26 : hovering ? 0.18 : 0.12), in: Capsule())
+                .contentShape(Capsule())
+                .onHover { hovering = $0 }
+        }
+    }
+}
+
+/// Banners above the list, shown only for states that need the user: missing
+/// Accessibility access, and a summary that failed or has no provider. Progress
+/// and success show on the meeting's row instead, so a finished run leaves no bar
+/// behind.
+private struct NotesBanners: View {
+    let app: AppModel
+    let status: SummarizationCoordinator.Status
+    /// The failure the user closed, so it stays closed until a different status.
+    @State private var dismissed: SummarizationCoordinator.Status?
+
+    var body: some View {
+        VStack(spacing: 8) {
+            if app.engine.phase == .needsPermission {
+                Banner(
+                    title: "Steno can\u{2019}t see your meetings",
+                    message: "Grant Accessibility access so Steno can read meeting captions. Watching starts on its own.",
+                    systemImage: "lock.shield.fill",
+                    tint: .orange
+                ) {
+                    Button("Grant Access") { app.engine.requestPermission() }
+                        .buttonStyle(.borderedProminent)
+                    Button("Open System Settings") { app.engine.openSettings() }
+                }
+            }
+            if status != dismissed {
+                switch status {
+                case .failed(let reason):
+                    Banner(
+                        title: "Summary failed",
+                        message: reason,
+                        systemImage: "exclamationmark.triangle.fill",
+                        tint: .orange
+                    ) {
+                        dismissButton
+                    }
+                case .notConfigured:
+                    Banner(
+                        title: "Summaries need a provider",
+                        message: "Add a provider key or sign in to a provider to create summaries.",
+                        systemImage: "key.fill",
+                        tint: .orange
+                    ) {
+                        SettingsLink { Text("Open Settings\u{2026}") }
+                        dismissButton
+                    }
+                default:
+                    EmptyView()
+                }
             }
         }
-        Button(
-            entry.primaryActionLabel,
-            systemImage: entry.hasSummary ? "arrow.up.forward.app" : "sparkles"
-        ) {
-            performPrimaryAction()
+        .padding(.horizontal, 16)
+        .padding(.top, hasBanner ? 8 : 0)
+        // A new run clears the dismissal, so a later failure (even with the
+        // same reason) shows again.
+        .onChange(of: status) { _, _ in dismissed = nil }
+    }
+
+    private var hasBanner: Bool {
+        if app.engine.phase == .needsPermission { return true }
+        guard status != dismissed else { return false }
+        switch status {
+        case .failed, .notConfigured: return true
+        default: return false
         }
     }
 
-    private func performPrimaryAction() {
-        if entry.hasSummary, let note = model.noteURL(for: entry) {
-            open(note)
-        } else {
-            Task { await model.summarize(entry) }
+    private var dismissButton: some View {
+        Button {
+            dismissed = status
+        } label: {
+            Label("Dismiss", systemImage: "xmark")
+                .labelStyle(.iconOnly)
         }
+        .buttonStyle(.borderless)
+        .help("Dismiss")
     }
+}
 
-    private func reveal(_ url: URL) {
-        if FileManager.default.fileExists(atPath: url.path) {
-            NSWorkspace.shared.activateFileViewerSelecting([url])
+/// A rounded, lightly tinted notice with a symbol, a title, a message, and its
+/// actions on the trailing edge.
+private struct Banner<Actions: View>: View {
+    let title: String
+    let message: String
+    let systemImage: String
+    let tint: Color
+    @ViewBuilder var actions: Actions
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: systemImage)
+                .font(.title3)
+                .foregroundStyle(tint)
+                .frame(width: 24)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.headline)
+                Text(message)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+            }
+            Spacer(minLength: 12)
+            actions
+                .controlSize(.small)
         }
-    }
-
-    private func open(_ url: URL) {
-        NoteOpener.openPromptingIfNeeded(
-            note: url,
-            editorAppPath: settings.notesEditorAppPath,
-            shouldPrompt: settings.shouldPromptForEditor,
-            persistApp: { settings.setNotesEditorApp($0) }
-        )
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .background(tint.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(tint.opacity(0.2))
+        }
+        .accessibilityElement(children: .contain)
     }
 }

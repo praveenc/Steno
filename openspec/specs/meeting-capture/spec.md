@@ -26,7 +26,7 @@ Steno SHALL detect an active meeting in Zoom, Cisco WebEx, or Slack by inspectin
 - **THEN** Steno reports that no meeting is active and does not create a session
 
 ### Requirement: Meeting identity and title
-For an active meeting, Steno SHALL derive a stable meeting identifier and a human-readable display title from the meeting application's Accessibility tree, preferring a meaningful subject over generic user-interface labels. A per-platform fallback label that names only the platform (for example a bare "Webex Meeting") SHALL be treated as a generic label, not a meaningful subject, and SHALL NOT be persisted as the display title. A window title that names the meeting application's own chrome rather than the meeting (for example WebEx's "Webex multitasking floating window", or a bare "Webex") SHALL likewise be treated as generic, so it can neither become the display title nor act as a session-split signal when the application moves the meeting between its windows. When the application exposes more than one in-meeting window, Steno SHALL prefer a window whose title is a meaningful subject. A session that began under the safe default title SHALL adopt the first meaningful subject the meeting later exposes, without being split.
+For an active meeting, Steno SHALL derive a stable meeting identifier and a human-readable display title from the meeting application's Accessibility tree, preferring a meaningful subject over generic user-interface labels. A per-platform fallback label that names only the platform (for example a bare "Webex Meeting") SHALL be treated as a generic label, not a meaningful subject, and SHALL NOT be persisted as the display title. A window title that names the meeting application's own chrome rather than the meeting (for example WebEx's "Webex multitasking floating window", or a bare "Webex") SHALL likewise be treated as generic, so it can neither become the display title nor act as a session-split signal when the application moves the meeting between its windows. A label that names a screen-share view rather than the meeting (for example Zoom's "Kyla Wisniewski's screen, selected" share tab, selected or not, including a name Zoom has truncated) SHALL likewise be treated as generic, so a screen share can neither title a meeting nor split it. When the application exposes more than one in-meeting window, Steno SHALL prefer a window whose title is a meaningful subject. A session that began under the safe default title SHALL adopt the first meaningful subject the meeting later exposes, without being split.
 
 #### Scenario: Meaningful title available
 - **WHEN** the meeting exposes a meaningful subject in its Accessibility tree
@@ -51,6 +51,18 @@ For an active meeting, Steno SHALL derive a stable meeting identifier and a huma
 #### Scenario: A fallback-titled session adopts the real title
 - **WHEN** a session began while only a generic title was available and the meeting later exposes a meaningful subject
 - **THEN** the same session continues and its transcript is recorded under that subject
+
+#### Scenario: A screen-share view label is generic
+- **WHEN** the only title a reader finds is a Zoom screen-share view label such as "Kyla Wisniewski's screen, selected" or "Rodolfo Rodriguez...'s screen"
+- **THEN** Steno uses the safe default title rather than persisting the label
+
+#### Scenario: A screen share does not split the meeting
+- **WHEN** a Zoom meeting's title alternates between its topic and a screen-share view label while the call continues
+- **THEN** Steno keeps one session and one transcript for the whole call, recorded under the topic
+
+#### Scenario: A capture that begins mid-share adopts the topic
+- **WHEN** a Zoom session begins while the only title is a screen-share view label and the meeting later shows its topic
+- **THEN** the same session continues and its transcript is recorded under the topic
 
 ### Requirement: Live transcript capture
 While a meeting is active and Accessibility permission is granted, Steno SHALL read the meeting's live caption or transcript text from the Accessibility tree on a debounced interval and SHALL append only newly appeared text to the current session, without duplicating text already captured. Meeting-information rows the application shows in the same window (for example "Access Code: ...", "Host: ...", "Meeting number: ...") SHALL NOT be read as caption text.

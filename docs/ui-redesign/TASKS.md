@@ -56,6 +56,13 @@
 - [x] Quick Look transcript (row button, Space, context menu)
 - [x] Stats strip (meetings, total time, average, no summary)
 
+## Second review round (2026-10-28)
+
+- [x] Remove Done; Library items and the gear return to the list
+- [x] AI Provider tab; summary mode in General
+- [x] Window-wide search (also fills the toolbar's trailing edge)
+- [x] Tinted stat tiles; No summary toggles a filter
+
 ## Wrap-up
 
 - [x] Update tests for the removed surface model

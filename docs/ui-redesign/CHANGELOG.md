@@ -3,6 +3,25 @@
 Changes on `feat/ui-redesign`, newest first. Screenshots of key states, before and
 after, are in `screenshots/`.
 
+## 2026-10-28 (second review round)
+
+### Changed
+
+- Settings sections are General, AI Provider, and Advanced. The summary mode
+  moved to General; AI Provider shows credentials as one row for providers that
+  sign in on their own, and an API Key section only for providers that take a key.
+- The Done button is gone. Any Library item or the gear returns to the list.
+- Search is in the toolbar on both pages; typing on Settings shows the matching
+  meetings.
+- The stats strip is pinned above the list, with a soft tint and a tinted symbol
+  per tile.
+
+### Added
+
+- The No summary tile is a toggle: it shows only meetings with no summary (with
+  the Library item and search), outlines itself, and the subtitle says so. An
+  empty result offers Show All Meetings.
+
 ## 2026-10-28 (review round)
 
 Owner feedback on the installed first pass.

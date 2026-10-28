@@ -45,8 +45,8 @@ watching, orange for attention, purple for summary-ready and the primary action.
 - Detail: the meeting list, grouped by week, searchable from the toolbar. The
   window title names the selected library item and the subtitle shows the count.
 - Settings page in the same window (sidebar gear, Command-comma), three
-  sections: General (capture, notes storage), Summaries (mode, provider, model,
-  credentials), Advanced (logs, setup).
+  sections: General (capture, summary mode, notes storage), AI Provider
+  (provider, model, credentials), Advanced (logs, setup).
 
 **Toolbar.** A capture status capsule in the center (watching, not watching,
 permission needed, or recording with the meeting title and a live timer; click for
@@ -67,7 +67,8 @@ summary. Progress shows on the row being summarized.
 | Action | Where | Shortcut |
 |---|---|---|
 | Settings | Sidebar gear, app menu, menu bar panel | Command-comma |
-| Back to the list from Settings | Done, sidebar gear, any library item | Escape |
+| Back to the list from Settings | Any Library item, sidebar gear, typing a search | |
+| Show only meetings with no summary | No summary tile (toggle) | |
 | Quick Look a transcript | Row button, context menu | Space |
 | Refresh list | Toolbar | Command-R |
 | Open summary or summarize | Row control, double-click, context menu | Return |
@@ -88,10 +89,14 @@ window background). The brand mark keeps the literal icon colors.
 - Settings stays in the main window (owner, 2026-10-28, after review of a first
   pass that used a separate Settings window: fewer clicks). It opens from a gear
   in a footer bar under the sidebar, Command-comma, or the menu bar panel, and
-  shows a section picker (General, Summaries, Advanced) over one grouped form.
-  Done or Escape returns to the list. This matches the `app-shell` spec's
-  in-window Settings requirement; the spec's "two-destination sidebar" wording
-  still needs a delta for the Library sidebar (see TASKS.md).
+  shows a section picker (General, AI Provider, Advanced) over one grouped form.
+  There is no Done button (owner): any Library item or the gear returns to the
+  list in one click. General holds capture, the summary mode, and notes; AI
+  Provider holds the provider, model, credentials, and endpoint details.
+- Search is window-wide: the field is in the toolbar on both pages, and typing
+  on Settings shows the matching meetings. It also keeps the toolbar's trailing
+  edge filled; with nothing there, macOS 26 draws an empty glass overflow
+  indicator.
 - One place in the window asks for Accessibility: the banner above the list.
   The status popover only explains. Grant Access prompts and, because macOS
   shows no prompt when a stale entry exists (an ad-hoc signed rebuild), also
@@ -99,8 +104,10 @@ window background). The brand mark keeps the literal icon colors.
 - Transcripts get a Quick Look preview (row button, Space, context menu) for a
   quick read without leaving Steno. Reveal in Finder stays in the context menu.
 - A stats strip (meetings, total time, average length, meetings with no
-  summary) heads the list for whatever the list shows. It is the list's first
-  row, so it scrolls away rather than adding a pinned bar.
+  summary) is pinned above the list for the selected Library item and search.
+  Each tile has a soft tint and a tinted symbol; numbers stay in text colors.
+  No summary is a toggle that narrows the list to those meetings and composes
+  with the Library item and search.
 - No in-app summary reader. Reading the note inside Steno (a detail column with
   the rendered Markdown) would be the next large UX gain, but it is a feature, not
   a visual change, and is left for a separate change.

@@ -5,7 +5,7 @@ history see `CHANGELOG.md`.
 
 ## Active change
 
-`feat/ui-redesign` (this branch): visual and interaction redesign of every surface (Library sidebar, Settings window, toolbar status capsule, new meeting rows). Plan, tasks, and changelog are in `docs/ui-redesign/`; the OpenSpec delta and the installed-app review are still open there.
+`feat/ui-redesign` (this branch): visual and interaction redesign of every surface (Library sidebar with a Settings gear, in-window Settings, toolbar status capsule, new meeting rows, Quick Look transcripts, stats strip). Plan, tasks, and changelog are in `docs/ui-redesign/`; the OpenSpec delta and the installed-app review are still open there.
 
 `fix-webex-caption-capture` is open on its own branch, not on `main`, waiting on the next WebEx call with captions on; that branch's `STATUS.md` and change artifacts say what to check.
 The installed app (built 2026-10-27, CDHash `2ce8a1f4`) is `main` plus that branch, so the check runs from it.

@@ -29,13 +29,13 @@
 - [x] Context menu with every action; overflow button removed
 - [x] Single-line week headers
 
-## Settings window
+## Settings
 
-- [x] `Settings` scene with General, Summaries, Advanced tabs
+- [x] General, Summaries, Advanced sections (first pass as a Settings window; moved back in-window in review)
 - [x] Help text in section footers; radio group for the summary mode
 - [x] Ellipsis on buttons that open a panel; trailing values aligned
 - [x] Menu bar and Run Setup Again open the right window
-- [x] Remove `Surface`, `AppModel.surface`, and `SettingsCommandButton`
+- [x] `Surface`, `AppModel.surface`, and `SettingsCommandButton` kept (restored in review)
 
 ## Onboarding
 
@@ -47,12 +47,21 @@
 - [x] One status card (state symbol, title, timer); brand mark removed from it
 - [x] Stop Recording while recording
 
+## Review round (owner feedback, 2026-10-28)
+
+- [x] Sidebar footer bar with a Settings gear
+- [x] Grant Access opens the Accessibility pane when the prompt cannot show
+- [x] One in-window place asks for access (banner); popover explains only
+- [x] Settings back in the main window; Done and Escape return to the list
+- [x] Quick Look transcript (row button, Space, context menu)
+- [x] Stats strip (meetings, total time, average, no summary)
+
 ## Wrap-up
 
 - [x] Update tests for the removed surface model
 - [x] `Scripts/swift.sh build` and `Scripts/swift.sh test` pass
 - [x] `after/` snapshot set reviewed in light and dark, including minimum size
-- [ ] OpenSpec delta for `app-shell` and `visual-design` (Settings window, Library sidebar)
+- [ ] OpenSpec delta for `app-shell` and `visual-design` (Library sidebar, footer gear, stats strip)
 - [ ] Installed-app review (owner). Not covered by snapshots: active-window
-      colors, the real Settings window chrome (toolbar tabs), the window title
-      ("All Meetings"), popovers, and that no field is focused when Settings opens
+      colors, popovers, Quick Look, Grant Access opening the Accessibility
+      pane, and that no field is focused when Settings opens

@@ -35,7 +35,7 @@ Found by snapshotting every surface in light and dark (`before/` set, see
 of meetings. Color appears only to carry state: red for recording, green for
 watching, orange for attention, purple for summary-ready and the primary action.
 
-**Archetype.** Menu bar extra, a sidebar window, and a standard Settings window.
+**Archetype.** Menu bar extra and a sidebar window with an in-window Settings page.
 
 **Information architecture.**
 
@@ -44,8 +44,9 @@ watching, orange for attention, purple for summary-ready and the primary action.
   control. The selection is restored on relaunch.
 - Detail: the meeting list, grouped by week, searchable from the toolbar. The
   window title names the selected library item and the subtitle shows the count.
-- Settings window (Command-comma), three tabs: General (capture, notes storage),
-  Summaries (mode, provider, model, credentials), Advanced (logs, setup).
+- Settings page in the same window (sidebar gear, Command-comma), three
+  sections: General (capture, notes storage), Summaries (mode, provider, model,
+  credentials), Advanced (logs, setup).
 
 **Toolbar.** A capture status capsule in the center (watching, not watching,
 permission needed, or recording with the meeting title and a live timer; click for
@@ -65,7 +66,9 @@ summary. Progress shows on the row being summarized.
 
 | Action | Where | Shortcut |
 |---|---|---|
-| Settings | App menu, menu bar panel | Command-comma |
+| Settings | Sidebar gear, app menu, menu bar panel | Command-comma |
+| Back to the list from Settings | Done, sidebar gear, any library item | Escape |
+| Quick Look a transcript | Row button, context menu | Space |
 | Refresh list | Toolbar | Command-R |
 | Open summary or summarize | Row control, double-click, context menu | Return |
 | Re-summarize, Reveal Transcript | Context menu | |
@@ -82,16 +85,28 @@ window background). The brand mark keeps the literal icon colors.
 
 ## Decisions
 
-- Settings moves to a native `Settings` scene (chosen by the owner on 2026-10-28).
-  This supersedes the `app-shell` spec requirements "Primary navigation surfaces"
-  and "Standard Settings keyboard shortcut" (in-window Settings). The OpenSpec
-  specs need a delta before this branch merges; see TASKS.md.
+- Settings stays in the main window (owner, 2026-10-28, after review of a first
+  pass that used a separate Settings window: fewer clicks). It opens from a gear
+  in a footer bar under the sidebar, Command-comma, or the menu bar panel, and
+  shows a section picker (General, Summaries, Advanced) over one grouped form.
+  Done or Escape returns to the list. This matches the `app-shell` spec's
+  in-window Settings requirement; the spec's "two-destination sidebar" wording
+  still needs a delta for the Library sidebar (see TASKS.md).
+- One place in the window asks for Accessibility: the banner above the list.
+  The status popover only explains. Grant Access prompts and, because macOS
+  shows no prompt when a stale entry exists (an ad-hoc signed rebuild), also
+  opens the Accessibility pane.
+- Transcripts get a Quick Look preview (row button, Space, context menu) for a
+  quick read without leaving Steno. Reveal in Finder stays in the context menu.
+- A stats strip (meetings, total time, average length, meetings with no
+  summary) heads the list for whatever the list shows. It is the list's first
+  row, so it scrolls away rather than adding a pinned bar.
 - No in-app summary reader. Reading the note inside Steno (a detail column with
   the rendered Markdown) would be the next large UX gain, but it is a feature, not
   a visual change, and is left for a separate change.
-- No per-row menu bar commands (Edit or a Meeting menu acting on the selection).
-  The context menu and Return cover them; add a `focusedSceneValue` command menu
-  if keyboard users ask.
+- No per-row menu bar commands (a Meeting menu acting on the selection). The
+  context menu, Return, and Space cover them; add a `focusedSceneValue` command
+  menu if keyboard users ask.
 
 ## Verification
 

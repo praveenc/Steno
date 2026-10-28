@@ -3,6 +3,36 @@
 Changes on `feat/ui-redesign`, newest first. Screenshots of key states, before and
 after, are in `screenshots/`.
 
+## 2026-10-28 (review round)
+
+Owner feedback on the installed first pass.
+
+### Changed
+
+- Settings is back inside the main window: a footer bar under the sidebar holds
+  a gear that opens it, Command-comma and the menu bar panel select it, and Done
+  or Escape returns to the list. A section picker switches General, Summaries,
+  and Advanced. The separate Settings window is gone, and `Surface`,
+  `AppModel.surface`, and `SettingsCommandButton` are back.
+- Accessibility is asked for in one place in the window, the banner, with one
+  Grant Access button. The status popover now only explains. Onboarding has the
+  same single button.
+- The banner and onboarding explain the stale-entry case: if Steno is already
+  on in the list but blocked, remove it with the minus button and add it again.
+
+### Added
+
+- Quick Look for transcripts: a transcript button at the trailing edge of each
+  row, Space on the selected row, and Quick Look Transcript in the context menu.
+- A stats strip at the top of the list: meetings, total time, average length,
+  and meetings with no summary, for the selected library item and search.
+
+### Fixed
+
+- Grant Access did nothing on a rebuilt (ad-hoc re-signed) install: macOS shows
+  no prompt while a stale Accessibility entry exists. It now also opens the
+  Accessibility pane. The menu bar panel's grant item does the same.
+
 ## 2026-10-28
 
 ### Changed

@@ -25,47 +25,48 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
     }
 }
 
-/// The Settings window (Command-comma): one tab per category, each a grouped
-/// form sized to its content.
-public struct SettingsWindow: View {
-    let model: AppModel
-    @State private var tab: SettingsCategory
-    @Environment(\.openWindow) private var openWindow
+/// The Settings page in the main window's detail pane: a section picker over
+/// one grouped form, kept to a readable width.
+struct SettingsPage: View {
+    @Bindable var model: AppModel
 
-    public init(model: AppModel) {
-        self.init(model: model, tab: .general)
-    }
+    var body: some View {
+        VStack(spacing: 0) {
+            Picker("Settings section", selection: $model.settingsCategory) {
+                ForEach(SettingsCategory.allCases) { category in
+                    Label(category.title, systemImage: category.systemImage).tag(category)
+                }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .fixedSize()
+            .padding(.top, 12)
+            .padding(.bottom, 4)
 
-    init(model: AppModel, tab: SettingsCategory) {
-        self.model = model
-        _tab = State(initialValue: tab)
-    }
-
-    public var body: some View {
-        TabView(selection: $tab) {
-            ForEach(SettingsCategory.allCases) { category in
-                SettingsView(
-                    summarization: model.summarization,
-                    capture: model.capture,
-                    category: category,
-                    onRunSetupAgain: runSetupAgain
-                )
-                .tabItem { Label(category.title, systemImage: category.systemImage) }
-                .tag(category)
+            SettingsView(
+                summarization: model.summarization,
+                capture: model.capture,
+                category: model.settingsCategory,
+                onRunSetupAgain: { model.runSetupAgain() }
+            )
+            .frame(maxWidth: 640)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .navigationTitle(Surface.settings.title)
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                CaptureStatusCapsule(model: model)
+            }
+            ToolbarItem(placement: .primaryAction) {
+                Button("Done") { model.surface = .notes }
+                    .keyboardShortcut(.cancelAction)
+                    .help("Back to the meeting list (Escape)")
             }
         }
-        .frame(width: 540)
-    }
-
-    /// The guided setup is a sheet on the main window, so bring that window
-    /// forward (reopening it if it was closed) for the sheet to be seen.
-    private func runSetupAgain() {
-        model.runSetupAgain()
-        WindowActivation.openMainWindow(using: openWindow)
     }
 }
 
-/// One Settings tab. Configures capture and summarization: the summarization
+/// One Settings section. Configures capture and summarization: the summarization
 /// mode, the provider, and the provider key (stored in the Keychain), plus a
 /// read-only view of the active endpoint, and a control to reopen the guided
 /// setup. Summarization state is shared with the setup flow through the injected
@@ -90,8 +91,6 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .scrollDisabled(true)
-        .fixedSize(horizontal: false, vertical: true)
         .noInitialTextFocus()
         .onAppear { seedProviderDrafts() }
         .onChange(of: summarization.selectedProvider) { seedProviderDrafts() }

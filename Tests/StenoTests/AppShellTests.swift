@@ -4,6 +4,14 @@ import Testing
 
 @Suite("App shell")
 struct AppShellTests {
+    @Test("Exactly two pages, in the defined order, each with a title")
+    func surfaceSet() {
+        #expect(Surface.allCases == [.notes, .settings])
+        for surface in Surface.allCases {
+            #expect(!surface.title.isEmpty)
+        }
+    }
+
     @Test("The Library sidebar lists every meeting first, then this week and this month")
     func librarySet() {
         #expect(NoteTimeWindow.libraryOrder == [.all, .thisWeek, .thisMonth])
@@ -109,5 +117,15 @@ struct AppModelWiringTests {
     func sharesCoordinator() {
         let model = AppModel()
         #expect(model.notes.coordinator === model.summarizer)
+    }
+
+    @Test("The window opens on Notes, and the Settings command selects Settings")
+    func surfaceSelection() {
+        let model = AppModel()
+        #expect(model.surface == .notes)
+        #expect(model.settingsCategory == .general)
+        // The Command+, menu item and the sidebar gear both assign the shared model.
+        model.surface = .settings
+        #expect(model.surface == .settings)
     }
 }

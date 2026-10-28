@@ -21,6 +21,14 @@ public final class AppModel {
     let onboarding: OnboardingModel
     let notes: NotesBrowserModel
 
+    /// The page the main window shows. Lifted here from the shell so the
+    /// sidebar's gear, the Settings menu command (declared at the Scene level,
+    /// above the view tree), and the menu bar panel drive one source of truth.
+    public var surface: Surface = .notes
+
+    /// The Settings section shown when `surface` is `.settings`.
+    var settingsCategory: SettingsCategory = .general
+
     /// The capture state every status presentation reads: the toolbar status
     /// capsule, its detail popover, the menu bar panel, and the menu bar icon. Derived once
     /// here, where the engine already lives, so no two visible presentations can

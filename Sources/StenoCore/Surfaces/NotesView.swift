@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import QuickLook
 
 /// The meeting list. Shows the recorded meetings in the selected library window,
 /// grouped by week, with each meeting's summary state and one action to open or
@@ -13,8 +14,12 @@ struct NotesView: View {
     let window: NoteTimeWindow
     @State private var searchText = ""
     @State private var selection: NoteEntry.ID?
+    /// The transcript shown in Quick Look, or nil when the panel is closed.
+    @State private var previewURL: URL?
 
-    private var actions: NoteActions { NoteActions(model: model, settings: settings) }
+    private var actions: NoteActions {
+        NoteActions(model: model, settings: settings, preview: { previewURL = $0.transcriptURL })
+    }
 
     var body: some View {
         // Evaluate the grouping once per body, against one reference instant, so
@@ -74,6 +79,11 @@ struct NotesView: View {
             noResults
         } else {
             List(selection: $selection) {
+                // The headline numbers for what the list shows (the library item
+                // and any search). A row, not a pinned bar, so it scrolls away.
+                StatsStrip(stats: NotesBrowserModel.stats(for: sections.flatMap(\.entries)))
+                    .listRowSeparator(.hidden)
+                    .selectionDisabled()
                 ForEach(sections) { section in
                     Section {
                         ForEach(Array(section.entries.enumerated()), id: \.element.id) { index, entry in
@@ -99,6 +109,13 @@ struct NotesView: View {
             } primaryAction: { ids in
                 if let entry = entry(for: ids) { actions.primary(entry) }
             }
+            // Space previews the selected meeting's transcript, as in Finder.
+            .onKeyPress(.space) {
+                guard let id = selection, let entry = entry(for: [id]) else { return .ignored }
+                actions.preview(entry)
+                return .handled
+            }
+            .quickLookPreview($previewURL)
         }
     }
 
@@ -126,6 +143,7 @@ struct NotesView: View {
             Button("Re-summarize", systemImage: "arrow.clockwise") { actions.summarize(entry) }
         }
         Divider()
+        Button("Quick Look Transcript", systemImage: "eye") { actions.preview(entry) }
         Button("Reveal Transcript in Finder", systemImage: "folder") { actions.reveal(entry) }
     }
 
@@ -148,6 +166,9 @@ struct NotesView: View {
 struct NoteActions {
     let model: NotesBrowserModel
     let settings: SummarizationSettingsModel
+    /// Shows the meeting's transcript in Quick Look. The list owns the preview
+    /// state, so it supplies this.
+    let preview: (NoteEntry) -> Void
 
     /// Open the summary when there is one, otherwise create it.
     func primary(_ entry: NoteEntry) {
@@ -171,6 +192,50 @@ struct NoteActions {
         if FileManager.default.fileExists(atPath: entry.transcriptURL.path) {
             NSWorkspace.shared.activateFileViewerSelecting([entry.transcriptURL])
         }
+    }
+}
+
+/// A compact row of headline numbers: meetings, total and average time, and
+/// how many still need a summary. Plain text colors only; the numbers carry it.
+private struct StatsStrip: View {
+    let stats: NoteStats
+
+    var body: some View {
+        HStack(spacing: 0) {
+            metric("Meetings", systemImage: "person.2", value: "\(stats.count)")
+            Divider().padding(.vertical, 8)
+            metric("Total time", systemImage: "clock", value: duration(stats.totalDuration))
+            Divider().padding(.vertical, 8)
+            metric("Average", systemImage: "timer", value: stats.averageDuration.map(duration) ?? "None")
+            Divider().padding(.vertical, 8)
+            metric("No summary", systemImage: "sparkles", value: "\(stats.unsummarized)")
+        }
+        .frame(height: 54)
+        .background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .padding(.top, 6)
+        .padding(.bottom, 2)
+    }
+
+    private func metric(_ label: String, systemImage: String, value: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Label(label, systemImage: systemImage)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+            Text(value)
+                .font(.title3.weight(.semibold))
+                .monospacedDigit()
+                .lineLimit(1)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 14)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(label)
+        .accessibilityValue(value)
+    }
+
+    private func duration(_ interval: TimeInterval) -> String {
+        NotesBrowserModel.durationLabel(interval) ?? "0m"
     }
 }
 
@@ -225,8 +290,21 @@ private struct NoteRow: View {
             }
             .layoutPriority(1)
             Spacer(minLength: 12)
-            trailing
-                .fixedSize()
+            // The fixed-width transcript button sits last, so it forms one
+            // aligned column whatever the width of the summary control.
+            HStack(spacing: 6) {
+                trailing
+                Button { actions.preview(entry) } label: {
+                    Label("Transcript", systemImage: "doc.text.magnifyingglass")
+                        .labelStyle(.iconOnly)
+                        .frame(width: 24, height: 22)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
+                .foregroundStyle(.secondary)
+                .help("Quick Look the transcript (Space)")
+            }
+            .fixedSize()
         }
         .padding(.vertical, 4)
         // Combine the row into one accessibility element so the custom actions
@@ -236,6 +314,7 @@ private struct NoteRow: View {
         .accessibilityElement(children: .combine)
         .accessibilityValue(entry.summaryStatusLabel)
         .accessibilityAction(named: entry.primaryActionLabel) { actions.primary(entry) }
+        .accessibilityAction(named: "Quick Look Transcript") { actions.preview(entry) }
         .accessibilityAction(named: "Reveal Transcript") { actions.reveal(entry) }
         .accessibilityAction(named: "Re-summarize") {
             if entry.hasSummary { actions.summarize(entry) }
@@ -344,13 +423,12 @@ private struct NotesBanners: View {
             if app.engine.phase == .needsPermission {
                 Banner(
                     title: "Steno can\u{2019}t see your meetings",
-                    message: "Grant Accessibility access so Steno can read meeting captions. Watching starts on its own.",
+                    message: "Turn on Steno in Accessibility settings. If it is already on, a rebuilt app needs a fresh grant: remove Steno with the minus button, then add it again.",
                     systemImage: "lock.shield.fill",
                     tint: .orange
                 ) {
-                    Button("Grant Access") { app.engine.requestPermission() }
+                    Button("Grant Access\u{2026}") { app.engine.requestPermission() }
                         .buttonStyle(.borderedProminent)
-                    Button("Open System Settings") { app.engine.openSettings() }
                 }
             }
             if status != dismissed {

@@ -8,12 +8,12 @@ import AppKit
 ///
 /// It offers no manual capture start; the engine watches on its own. Stop
 /// Recording appears only while a meeting is being recorded. Opening the main
-/// window or Settings activates the app first, because the panel can be used
-/// while another app is in front or with no Steno window open.
+/// window or Settings (a page in that window) brings the window to the front
+/// through a small AppKit activation helper, because the panel can be used while
+/// another app is in front or with no Steno window open.
 public struct MenuBarView: View {
     let model: AppModel
     @Environment(\.openWindow) private var openWindow
-    @Environment(\.openSettings) private var openSettings
 
     public init(model: AppModel) {
         self.model = model
@@ -54,7 +54,8 @@ public struct MenuBarView: View {
         VStack(alignment: .leading, spacing: 2) {
             if engine.phase == .needsPermission {
                 MenuBarButton("Grant Accessibility Access\u{2026}", systemImage: "lock.shield") {
-                    engine.openSettings()
+                    NSApplication.shared.activate()
+                    engine.requestPermission()
                 }
             }
             if case .recording = state {
@@ -74,8 +75,8 @@ public struct MenuBarView: View {
             }
             Divider().padding(.vertical, 4)
             MenuBarButton("Settings\u{2026}", systemImage: "gearshape") {
-                NSApplication.shared.activate()
-                openSettings()
+                model.surface = .settings
+                openMainWindow()
             }
             MenuBarButton("Quit Steno", systemImage: "power") {
                 NSApplication.shared.terminate(nil)
@@ -91,6 +92,30 @@ public struct MenuBarView: View {
         let dir = engine.transcriptsDirectory
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         NSWorkspace.shared.activateFileViewerSelecting([dir])
+    }
+}
+
+/// The application menu's Settings item (Command-comma).
+///
+/// A `View` rather than a bare `Button` in the app's `commands` block, because
+/// `@Environment` is unavailable in an `App` struct and this needs `openWindow`:
+/// the menu bar item keeps Steno running after the main window is closed, so the
+/// command must be able to bring the window back rather than only selecting a
+/// page in a window that is not on screen.
+public struct SettingsCommandButton: View {
+    let model: AppModel
+    @Environment(\.openWindow) private var openWindow
+
+    public init(model: AppModel) {
+        self.model = model
+    }
+
+    public var body: some View {
+        Button("Settings\u{2026}") {
+            model.surface = .settings
+            WindowActivation.openMainWindow(using: openWindow)
+        }
+        .keyboardShortcut(",", modifiers: .command)
     }
 }
 
@@ -139,10 +164,10 @@ private struct MenuBarButton: View {
 /// reopens or focuses the window; `NSApplication.activate()` then brings the app
 /// to the front over other apps.
 ///
-/// The menu bar popover and the Settings window's Run Setup Again both need this
-/// exact pair, and both can be invoked with no main window on screen (the menu
-/// bar item keeps the app alive after the window is closed), so the sequence
-/// lives here once rather than in each call site. An AppKit-only bring-to-front cannot substitute: it
+/// The menu bar popover and the Settings menu command both need this exact
+/// pair, and both can be invoked with no window on screen (the menu bar item
+/// keeps the app alive after the window is closed), so the sequence lives here
+/// once rather than in each call site. An AppKit-only bring-to-front cannot substitute: it
 /// cannot recreate a window the user has closed.
 @MainActor
 enum WindowActivation {

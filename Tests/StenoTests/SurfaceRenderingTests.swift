@@ -105,13 +105,25 @@ struct SurfaceRenderingTests {
         )
     }
 
-    @Test("The shell and the Settings window render")
+    @Test("The shell renders on both pages and every Settings section")
     func shellRenders() throws {
         let model = makeModel(transcripts: summTempDir(), summaries: summTempDir())
-        expectRenders(RootView(model: model), width: 1040, height: 760, "shell")
-        for tab in SettingsCategory.allCases {
-            expectRenders(SettingsWindow(model: model, tab: tab), width: 540, height: 480, "Settings \(tab) tab")
+
+        #expect(model.surface == .notes)
+        expectRenders(RootView(model: model), width: 1040, height: 760, "shell on Notes")
+
+        // Settings replaces the detail pane, so it is a separate body path.
+        model.surface = .settings
+        for category in SettingsCategory.allCases {
+            model.settingsCategory = category
+            expectRenders(RootView(model: model), width: 1040, height: 760, "shell on Settings \(category)")
         }
+    }
+
+    @Test("The Settings menu command renders")
+    func settingsCommandRenders() throws {
+        let model = makeModel(transcripts: summTempDir(), summaries: summTempDir())
+        expectRenders(SettingsCommandButton(model: model), width: 220, height: 44, "Settings command")
     }
 
     @Test("The shell renders with meetings listed, summarized and not")

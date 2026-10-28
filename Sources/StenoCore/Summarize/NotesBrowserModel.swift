@@ -313,3 +313,29 @@ extension NotesBrowserModel {
             : String(format: "%dh %02dm", hours, remainder)
     }
 }
+
+/// Headline numbers for a set of meetings: how many, how long in total and on
+/// average, and how many still lack a summary.
+struct NoteStats: Equatable, Sendable {
+    let count: Int
+    /// Sum of the known durations; meetings with no derivable length add nothing.
+    let totalDuration: TimeInterval
+    /// Mean over the meetings with a known duration, or nil when none has one.
+    let averageDuration: TimeInterval?
+    let unsummarized: Int
+}
+
+extension NotesBrowserModel {
+    /// The stats for `entries`. Pure and nonisolated so it is unit tested
+    /// without a view.
+    nonisolated static func stats(for entries: [NoteEntry]) -> NoteStats {
+        let durations = entries.compactMap(\.duration).filter { $0.isFinite && $0 > 0 }
+        let total = durations.reduce(0, +)
+        return NoteStats(
+            count: entries.count,
+            totalDuration: total,
+            averageDuration: durations.isEmpty ? nil : total / Double(durations.count),
+            unsummarized: entries.count { !$0.hasSummary }
+        )
+    }
+}

@@ -1,12 +1,12 @@
 import SwiftUI
 
 /// The app shell: a Library sidebar of time windows over the meeting list, with
-/// the capture status in the window toolbar. Settings is its own window (the
-/// app's `Settings` scene), so the sidebar only navigates the library.
+/// the capture status in the window toolbar. A footer bar under the sidebar
+/// holds the Settings gear; Settings opens in the detail pane, in this window.
 ///
 /// The shell owns the app-wide `AppModel` so capture keeps running no matter
-/// what the list shows. The capture lifecycle triggers (launch start and resume
-/// on activation) and the refresh after a finished summary live here, on the
+/// which page shows. The capture lifecycle triggers (launch start and resume on
+/// activation) and the refresh after a finished summary live here, on the
 /// always-mounted shell, rather than in a view that could unmount. On a fresh
 /// install the guided setup flow is presented as a sheet over the window; the
 /// window still opens behind it.
@@ -24,10 +24,18 @@ public struct RootView: View {
 
     public var body: some View {
         NavigationSplitView {
-            LibrarySidebar(notes: model.notes, selection: $window)
+            LibrarySidebar(notes: model.notes, selection: librarySelection)
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    SidebarFooter(model: model)
+                }
                 .navigationSplitViewColumnWidth(min: 180, ideal: 200, max: 260)
         } detail: {
-            NotesView(app: model, model: model.notes, settings: model.summarization, window: window)
+            switch model.surface {
+            case .notes:
+                NotesView(app: model, model: model.notes, settings: model.summarization, window: window)
+            case .settings:
+                SettingsPage(model: model)
+            }
         }
         .onAppear { model.start() }
         // A late Accessibility grant starts watching without a relaunch. Driven by
@@ -52,6 +60,19 @@ public struct RootView: View {
         }
     }
 
+    /// The sidebar selection: the chosen library item while the list shows,
+    /// nothing while Settings shows. Choosing an item returns to the list.
+    private var librarySelection: Binding<NoteTimeWindow?> {
+        Binding(
+            get: { model.surface == .notes ? window : nil },
+            set: { newValue in
+                guard let newValue else { return }
+                window = newValue
+                model.surface = .notes
+            }
+        )
+    }
+
     /// Drives the setup sheet from the onboarding model. Extracted so the shell
     /// stays declarative and the presentation state has one owner.
     private var onboardingPresented: Binding<Bool> {
@@ -67,7 +88,7 @@ public struct RootView: View {
 /// list rather than opening a different page.
 private struct LibrarySidebar: View {
     let notes: NotesBrowserModel
-    @Binding var selection: NoteTimeWindow
+    @Binding var selection: NoteTimeWindow?
 
     var body: some View {
         // One reference instant per render, so the three counts agree.
@@ -82,6 +103,38 @@ private struct LibrarySidebar: View {
             }
         }
         .listStyle(.sidebar)
+    }
+}
+
+/// A slim bar along the bottom of the sidebar with the Settings gear, so
+/// Settings is one click away from anywhere in the window. The gear shows in the
+/// tint while Settings is open; clicking it again returns to the list.
+private struct SidebarFooter: View {
+    let model: AppModel
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Divider()
+            HStack(spacing: 4) {
+                Button {
+                    model.surface = model.surface == .settings ? .notes : .settings
+                } label: {
+                    Label("Settings", systemImage: "gearshape")
+                        .labelStyle(.iconOnly)
+                        .font(.system(size: 15))
+                        .frame(width: 28, height: 28)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
+                // On the button, not the label: the borderless style tints its
+                // label with the accent otherwise.
+                .foregroundStyle(model.surface == .settings ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+                .help(model.surface == .settings ? "Back to meetings" : "Settings (Command-comma)")
+                Spacer()
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+        }
     }
 }
 

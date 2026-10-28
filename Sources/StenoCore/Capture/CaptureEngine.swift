@@ -116,7 +116,14 @@ final class CaptureEngine {
         finishCurrentSession()
     }
 
-    func requestPermission() { authorizer.requestPrompt() }
+    /// Ask for Accessibility access. macOS shows its prompt only when Steno has
+    /// no entry in the Accessibility list; after a rebuild (a new ad-hoc
+    /// signature) the stale entry stays and the prompt never appears, so the
+    /// Accessibility pane is opened as well, where the user can turn Steno on.
+    func requestPermission() {
+        authorizer.requestPrompt()
+        if !authorizer.isTrusted { authorizer.openSettings() }
+    }
 
     func openSettings() { authorizer.openSettings() }
 

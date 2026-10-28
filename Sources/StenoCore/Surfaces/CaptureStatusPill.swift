@@ -313,23 +313,13 @@ struct CaptureDetailPopover: View {
 
     // MARK: - Needs permission
 
+    /// Status only: the banner above the meeting list carries the one Grant
+    /// Access action in the window, so the popover does not ask a second time.
     private var permission: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("""
-            Steno reads meeting captions through macOS Accessibility. Grant \
-            access, then watching resumes on its own.
-            """)
+        Text("Steno reads meeting captions through macOS Accessibility. Grant access from the banner on the meeting list; watching starts on its own once access is on.")
             .font(.callout)
             .foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: 8) {
-                Button("Grant Access") { engine.requestPermission() }
-                    .buttonStyle(.borderedProminent)
-                Button("Open Settings") { engine.openSettings() }
-                Button("Recheck") { model.refreshAndResume() }
-            }
-            .controlSize(.small)
-        }
     }
 
     // MARK: - Idle (watching or not)

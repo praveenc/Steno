@@ -153,14 +153,10 @@ struct OnboardingView: View {
                     systemImage: "exclamationmark.triangle.fill",
                     tint: .orange,
                     title: "Accessibility access not granted yet",
-                    detail: "Steno starts watching the moment you grant access, with no relaunch."
+                    detail: "Grant Access opens the Accessibility list; turn Steno on there. If it is already on, remove Steno with the minus button and add it again. Steno starts watching as soon as access is on."
                 )
-                HStack(spacing: 8) {
-                    Button("Grant Access") { engine.requestPermission() }
-                        .buttonStyle(.borderedProminent)
-                    Button("Open System Settings") { engine.openSettings() }
-                    Button("Recheck") { model.refreshAndResume() }
-                }
+                Button("Grant Access\u{2026}") { engine.requestPermission() }
+                    .buttonStyle(.borderedProminent)
                 Text("You can continue without it and grant access later.")
                     .font(.callout)
                     .foregroundStyle(.secondary)

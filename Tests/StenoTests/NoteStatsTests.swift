@@ -1,0 +1,33 @@
+import Foundation
+import Testing
+@testable import StenoCore
+
+@Suite("Note stats")
+struct NoteStatsTests {
+    private func entry(_ name: String, summary: Bool, duration: TimeInterval?) -> NoteEntry {
+        NoteEntry(
+            transcriptURL: URL(fileURLWithPath: "/tmp/\(name).txt"),
+            title: name,
+            platform: "Zoom",
+            date: Date(timeIntervalSinceReferenceDate: 0),
+            hasSummary: summary,
+            duration: duration
+        )
+    }
+
+    @Test("Totals and averages count only known durations; unsummarized is counted")
+    func stats() {
+        let stats = NotesBrowserModel.stats(for: [
+            entry("a", summary: true, duration: 1800),
+            entry("b", summary: false, duration: 3600),
+            entry("c", summary: false, duration: nil)
+        ])
+        #expect(stats == NoteStats(count: 3, totalDuration: 5400, averageDuration: 2700, unsummarized: 2))
+    }
+
+    @Test("No meetings, or no known durations, yields no average")
+    func empty() {
+        #expect(NotesBrowserModel.stats(for: []) == NoteStats(count: 0, totalDuration: 0, averageDuration: nil, unsummarized: 0))
+        #expect(NotesBrowserModel.stats(for: [entry("a", summary: true, duration: nil)]).averageDuration == nil)
+    }
+}

@@ -1,11 +1,12 @@
 import SwiftUI
 import StenoCore
 
-/// Steno launches as a single-process macOS app with one main window, a
-/// Settings window, and a menu bar item. All UI lives in StenoCore so it can be
-/// tested without this entry point.
+/// Steno launches as a single-process macOS app with one main window and a menu
+/// bar item. All UI lives in StenoCore so it can be tested without this entry
+/// point.
 ///
-/// The app owns the long-lived `AppModel` so every scene shares one instance.
+/// The app owns the long-lived `AppModel` so the Settings menu command (declared
+/// at the Scene level) and the window share one instance and one page selection.
 @main
 struct StenoApp: App {
     @State private var model = AppModel()
@@ -19,13 +20,11 @@ struct StenoApp: App {
         .defaultSize(width: 1000, height: 720)
         .commands {
             SidebarCommands()
-        }
-
-        // The standard Settings window: the app menu's Settings item and
-        // Command-comma open it, with or without the main window on screen.
-        Settings {
-            SettingsWindow(model: model)
-                .tint(.stenoBrand)
+            // Settings is a page in the main window, so the app menu's item
+            // selects it (and reopens the window if it was closed).
+            CommandGroup(replacing: .appSettings) {
+                SettingsCommandButton(model: model)
+            }
         }
 
         // An always-present menu bar item: the icon reflects the capture state

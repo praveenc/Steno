@@ -58,17 +58,16 @@ struct SnapshotTests {
     }
 
     @Test("Settings")
-    func settings() throws {
-        let model = makeModel()
-        for tab in SettingsCategory.allCases {
-            try snap("settings-\(tab.rawValue)", width: 540, height: nil) {
-                SettingsWindow(model: model, tab: tab)
-            }
+    func settings() async throws {
+        let model = try await populatedModel()
+        model.surface = .settings
+        for category in SettingsCategory.allCases {
+            model.settingsCategory = category
+            try snap("settings-\(category.rawValue)", width: 1040, height: 760) { RootView(model: model) }
         }
+        model.settingsCategory = .provider
         model.summarization.selectProvider(.anthropicMessages)
-        try snap("settings-provider-anthropic", width: 540, height: nil) {
-            SettingsWindow(model: model, tab: .provider)
-        }
+        try snap("settings-provider-anthropic", width: 1040, height: 760) { RootView(model: model) }
     }
 
     @Test("Onboarding")
@@ -163,7 +162,7 @@ struct SnapshotTests {
     private func snap<V: View>(
         _ name: String,
         width: CGFloat,
-        height: CGFloat?,
+        height: CGFloat,
         chrome: Bool = true,
         @ViewBuilder _ view: () -> V
     ) throws {
@@ -186,9 +185,7 @@ struct SnapshotTests {
             window.contentViewController = controller
             window.backgroundColor = .windowBackgroundColor
             window.isReleasedWhenClosed = false
-            // A nil height sizes the window to its content, like the Settings window.
-            let fitted = height ?? controller.view.fittingSize.height
-            window.setContentSize(NSSize(width: width, height: fitted))
+            window.setContentSize(NSSize(width: width, height: height))
             window.setFrameOrigin(NSPoint(x: -20_000, y: -20_000))
             window.orderFrontRegardless()
             RunLoop.main.run(until: .now + 1.0)

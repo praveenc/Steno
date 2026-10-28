@@ -5,17 +5,21 @@ history see `CHANGELOG.md`.
 
 ## Active change
 
-`fix-zoom-share-title-split`, on its branch, committed and tested; waiting on a Zoom call with a screen share before merge.
-On 2026-10-27 one `FS SBR` call became 24 transcripts and 24 notes, with a start and a save notification per piece.
-The Zoom title reader returned the share-view tab (`Kyla Wisniewski's screen, selected`) or the topic depending on window order, and every flip was a title switch; caption silence during document reads split nothing.
-`TitleHygiene` now cleans `<name>'s screen`, with or without `, selected`, to the fallback, so a share can neither title nor split a meeting.
-After the next Zoom call with a share, check `~/.steno/transcripts` for one file for the call, titled with the topic.
-`fix-webex-caption-capture` is still open on its own branch, waiting on a WebEx call.
+`fix-webex-caption-capture` is open on its own branch, not on `main`, waiting on the next WebEx call with captions on; that branch's `STATUS.md` and change artifacts say what to check.
+The installed app (built 2026-10-27, CDHash `2ce8a1f4`) is `main` plus that branch, so the check runs from it.
+The branch forks from `main` before the two Zoom fixes below; land it by cherry-picking its commits onto `main` (no rebase), then archive.
 
-`fix-zoom-caption-speaker`, on its branch, committed and tested; waiting on the next Zoom call before merge.
-Zoom 7.2.2 (installed 2026-09-23) moved the caption speaker from an `AXImage` to the cell's first `AXStaticText`, so from 2026-09-25 on almost no Zoom line has a speaker.
-The reader now takes the first static text as the speaker when a cell has no image and more than one text; the last text stays the caption.
-After the next Zoom call, check the newest `Zoom_*.txt` for `Speaker: text` lines.
+## Recently shipped: Zoom screen-share split and caption speakers
+
+`fix-zoom-share-title-split` (archived): a Zoom screen share split one call into many transcripts, summaries, and notifications; one 2026-10-27 `FS SBR` call became 24 pieces, and three 2026-10-26 meetings split the same way.
+The title reader returned Zoom's share-view tab (`Kyla Wisniewski's screen, selected`) or the topic depending on window order, and each flip was a title switch; caption silence during document reads split nothing.
+`TitleHygiene` now cleans `<name>'s screen`, with or without `, selected`, to the fallback, so a share can neither title nor split a meeting.
+The 37 split transcripts were merged into 4 and re-summarized; the originals and their 37 notes are in `~/.steno/split-repair-backup-2026-10-27/`.
+
+`fix-zoom-caption-speaker` (archived): Zoom 7.2.2 (installed 2026-09-23) moved the caption speaker from an `AXImage` to the cell's first `AXStaticText`, so from 2026-09-25 on almost no Zoom line had a speaker.
+The reader takes the first static text as the speaker when a cell has no image and more than one text; the last text stays the caption.
+
+Not yet field-confirmed: a Zoom call with a screen share on the installed build (expect one transcript, titled with the topic), and `Speaker: text` lines in the next Zoom transcript.
 
 ## Recently shipped: kiro-cli v3
 
@@ -222,7 +226,6 @@ out of scope for Steno's local-only single-process model.
 
 - Zoom connected-time reset is inert on this paid account. Zoom shows `Time remaining, H:MM:SS` counting down to the meeting's own end (three reads of the 2026-10-27 morning call, 17:02Z, 17:48Z, 20:27Z, all add up to 2026-10-29 19:30Z; the afternoon call read `50:49`). `parseConnectedElapsed` assumes the free plan's 40-minute cap, so any value above 40:00 parses to 0 and no reset fires. A reset on this account is the remaining time jumping up, which needs its own rule and change. Today the title and meeting id still split back-to-back meetings when they differ.
 - The Notes list shows the in-progress recording as an untitled row with a Summarize button (top row of the 2026-10-27 screenshot); summarizing it mid-call writes a partial note. Hide or label the live transcript's row.
-- Repair of the 2026-10-26 and 2026-10-27 share splits is done: 37 transcripts merged into 4 and re-summarized; the originals and their 37 notes are in `~/.steno/split-repair-backup-2026-10-27/`.
 - `SummaryStore.index` still reads every note's frontmatter on each Notes refresh to match
   notes to transcripts. Caching that index is a larger change, deferred deliberately.
 - The AX tree walk still runs synchronously on the main actor each poll; moving it off the

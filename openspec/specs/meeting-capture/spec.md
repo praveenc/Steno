@@ -248,6 +248,16 @@ captured at runtime.
 - **THEN** it returns one caption line per row, in row order, each carrying the row's
   speaker and text
 
+#### Scenario: Zoom 7.2.2 caption cells carry the speaker as text
+- **WHEN** a reader is given Zoom's closed-caption `AXTable` whose cells hold no speaker image
+  and two static texts, the speaker's name first and the caption last
+- **THEN** it returns one caption line per row carrying that name as the speaker and the last
+  static text as the caption
+
+#### Scenario: A Zoom caption cell with one static text has no speaker
+- **WHEN** a Zoom caption cell holds a single static text and no speaker image
+- **THEN** the reader returns that text as the caption with no speaker
+
 #### Scenario: Zoom meeting stays active during a screen share
 - **WHEN** the node tree has no meeting window and no caption table but still exposes the
   connected-time signal

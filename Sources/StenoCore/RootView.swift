@@ -16,6 +16,9 @@ public struct RootView: View {
     let model: AppModel
     /// The selected library item, restored per window on relaunch.
     @SceneStorage("library.window") private var window: NoteTimeWindow = .all
+    /// The meeting search. Owned by the shell so the field is in the toolbar on
+    /// every page: typing from Settings goes straight to the matching meetings.
+    @State private var searchText = ""
     @Environment(\.appearsActive) private var appearsActive
 
     public init(model: AppModel) {
@@ -32,10 +35,20 @@ public struct RootView: View {
         } detail: {
             switch model.surface {
             case .notes:
-                NotesView(app: model, model: model.notes, settings: model.summarization, window: window)
+                NotesView(
+                    app: model,
+                    model: model.notes,
+                    settings: model.summarization,
+                    window: window,
+                    searchText: searchText
+                )
             case .settings:
                 SettingsPage(model: model)
             }
+        }
+        .searchable(text: $searchText, placement: .toolbar, prompt: "Search meetings")
+        .onChange(of: searchText) { _, text in
+            if !text.isEmpty { model.surface = .notes }
         }
         .onAppear { model.start() }
         // A late Accessibility grant starts watching without a relaunch. Driven by

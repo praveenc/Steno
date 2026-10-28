@@ -11,7 +11,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .general: "General"
-        case .provider: "Summaries"
+        case .provider: "AI Provider"
         case .advanced: "Advanced"
         }
     }
@@ -56,11 +56,6 @@ struct SettingsPage: View {
         .toolbar {
             ToolbarItem(placement: .principal) {
                 CaptureStatusCapsule(model: model)
-            }
-            ToolbarItem(placement: .primaryAction) {
-                Button("Done") { model.surface = .notes }
-                    .keyboardShortcut(.cancelAction)
-                    .help("Back to the meeting list (Escape)")
             }
         }
     }
@@ -118,6 +113,19 @@ struct SettingsView: View {
             }
 
             Section {
+                Picker("Summarize meetings", selection: $summarization.mode) {
+                    ForEach(SummarizationSettingsModel.SummarizationMode.allCases) { mode in
+                        Text(mode.displayName).tag(mode)
+                    }
+                }
+                .pickerStyle(.radioGroup)
+            } header: {
+                Text("Summaries")
+            } footer: {
+                Text(summaryModeHint)
+            }
+
+            Section {
                 LabeledContent("Save notes to") {
                     Menu {
                         Button("Steno\u{2019}s Folder") { summarization.setNotesVault(nil) }
@@ -159,17 +167,6 @@ struct SettingsView: View {
     @ViewBuilder private var providerForm: some View {
         Form {
             Section {
-                Picker("Summarize meetings", selection: $summarization.mode) {
-                    ForEach(SummarizationSettingsModel.SummarizationMode.allCases) { mode in
-                        Text(mode.displayName).tag(mode)
-                    }
-                }
-                .pickerStyle(.radioGroup)
-            } footer: {
-                Text(summaryModeHint)
-            }
-
-            Section {
                 Picker("Provider", selection: summarization.providerBinding) {
                     ForEach(ProviderFamily.selectable, id: \.self) { family in
                         Text(family.displayName).tag(family)
@@ -200,15 +197,20 @@ struct SettingsView: View {
                             .onSubmit { commitModel() }
                     }
                 }
-            } header: {
-                Text("Provider")
+                // A provider without a key signs in on its own; one status row
+                // says how, in place of a credentials section with nothing to do.
+                if !summarization.selectedProvider.usesProviderKey {
+                    LabeledContent("Credentials") {
+                        KeySourceRow(keySource: summarization.keySource)
+                    }
+                }
             } footer: {
                 Text(providerFooter)
             }
 
-            Section {
-                KeySourceRow(keySource: summarization.keySource)
-                if summarization.selectedProvider.usesProviderKey {
+            if summarization.selectedProvider.usesProviderKey {
+                Section {
+                    KeySourceRow(keySource: summarization.keySource)
                     SecureField("API key", text: $keyInput, prompt: Text("Paste a key"))
                     HStack {
                         KeyErrorRow(message: summarization.lastKeyError)
@@ -222,13 +224,11 @@ struct SettingsView: View {
                         .buttonStyle(.borderedProminent)
                         .disabled(trimmedKeyInput.isEmpty)
                     }
+                } header: {
+                    Text("API Key")
+                } footer: {
+                    Text("The key is stored in your macOS Keychain, never in a settings file.")
                 }
-            } header: {
-                Text("Credentials")
-            } footer: {
-                Text(summarization.selectedProvider.usesProviderKey
-                     ? "The key is stored in your macOS Keychain, never in a settings file."
-                     : noKeyHint)
             }
 
             Section("Details") {
@@ -384,16 +384,6 @@ struct SettingsView: View {
             return "Calls the Anthropic Messages API with your API key, stored in the Keychain."
         default:
             return "Signs Bedrock requests with AWS SigV4 from your AWS profile."
-        }
-    }
-
-    /// Shown in place of the key field for a provider that takes no key.
-    private var noKeyHint: String {
-        switch summarization.selectedProvider {
-        case .kiroCLI:
-            return "Kiro CLI uses its existing login. No key is needed here."
-        default:
-            return "Amazon Bedrock signs requests with your AWS profile. No key is needed here."
         }
     }
 }

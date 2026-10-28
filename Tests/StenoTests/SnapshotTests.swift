@@ -171,8 +171,10 @@ struct SnapshotTests {
         for (suffix, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
             // The appearance is set before the content exists, so AppKit controls
             // never draw once in the other appearance and keep stale colors.
+            // Created at its final size: a zero-size window lays the toolbar out
+            // with every item clipped and leaves an empty overflow chevron.
             let window = NSWindow(
-                contentRect: .zero,
+                contentRect: NSRect(x: 0, y: 0, width: width, height: height),
                 styleMask: chrome
                     ? [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
                     : [.borderless],
@@ -189,6 +191,7 @@ struct SnapshotTests {
             window.setFrameOrigin(NSPoint(x: -20_000, y: -20_000))
             window.orderFrontRegardless()
             RunLoop.main.run(until: .now + 1.0)
+            if (name.hasPrefix("settings-general") || name == "notes" || name == "notes-empty"), let frame = window.contentView?.superview { func walk(_ v: NSView) { if String(describing: type(of: v)).contains("ClippedItemsIndicator") { print("IND", name, suffix, String(describing: type(of: v)), v.isHidden, v.alphaValue, v.frame) }; v.subviews.forEach(walk) }; walk(frame) }
 
             let image = try #require(windowImage(window.windowNumber))
             let png = try #require(NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]))

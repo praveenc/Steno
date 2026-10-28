@@ -12,8 +12,10 @@ struct NotesView: View {
     let model: NotesBrowserModel
     let settings: SummarizationSettingsModel
     let window: NoteTimeWindow
-    @State private var searchText = ""
+    let searchText: String
     @State private var selection: NoteEntry.ID?
+    /// Narrows the list to meetings with no summary, from the stats strip.
+    @State private var unsummarizedOnly = false
     /// The transcript shown in Quick Look, or nil when the panel is closed.
     @State private var previewURL: URL?
 
@@ -25,19 +27,30 @@ struct NotesView: View {
         // Evaluate the grouping once per body, against one reference instant, so
         // the section list, each meeting's section, and the count cannot disagree
         // when a render lands near a calendar week boundary.
-        let sections = model.sections(matching: searchText, window: window, now: .now)
+        let matching = model.sections(matching: searchText, window: window, now: .now)
+        let sections = unsummarizedOnly ? Self.withoutSummaries(matching) : matching
         let shown = sections.reduce(0) { $0 + $1.entries.count }
         return Group {
             if model.entries.isEmpty {
                 emptyState
             } else {
-                content(sections: sections)
-                    .searchable(text: $searchText, placement: .toolbar, prompt: "Search meetings")
+                VStack(spacing: 0) {
+                    // Stats for the library item and search, before the No
+                    // summary filter, so the numbers hold still while it toggles.
+                    StatsStrip(
+                        stats: NotesBrowserModel.stats(for: matching.flatMap(\.entries)),
+                        unsummarizedOnly: $unsummarizedOnly
+                    )
+                    .padding(.horizontal, 16)
+                    .padding(.top, 8)
+                    .padding(.bottom, 4)
+                    content(sections: sections)
+                }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .navigationTitle(window.libraryTitle)
-        .navigationSubtitle(model.entries.isEmpty ? "" : meetingCount(shown))
+        .navigationSubtitle(model.entries.isEmpty ? "" : subtitle(shown))
         .toolbar {
             ToolbarItem(placement: .principal) {
                 CaptureStatusCapsule(model: app)
@@ -79,11 +92,6 @@ struct NotesView: View {
             noResults
         } else {
             List(selection: $selection) {
-                // The headline numbers for what the list shows (the library item
-                // and any search). A row, not a pinned bar, so it scrolls away.
-                StatsStrip(stats: NotesBrowserModel.stats(for: sections.flatMap(\.entries)))
-                    .listRowSeparator(.hidden)
-                    .selectionDisabled()
                 ForEach(sections) { section in
                     Section {
                         ForEach(Array(section.entries.enumerated()), id: \.element.id) { index, entry in
@@ -125,6 +133,14 @@ struct NotesView: View {
     private var noResults: some View {
         if !searchText.isEmpty {
             ContentUnavailableView.search(text: searchText)
+        } else if unsummarizedOnly {
+            ContentUnavailableView {
+                Label("Every meeting has a summary", systemImage: "checkmark.circle")
+            } description: {
+                Text("Nothing \(window.libraryTitle.lowercased()) is waiting for a summary.")
+            } actions: {
+                Button("Show All Meetings") { unsummarizedOnly = false }
+            }
         } else {
             ContentUnavailableView {
                 Label("Nothing \(window.libraryTitle.lowercased())", systemImage: window.systemImage)
@@ -157,6 +173,21 @@ struct NotesView: View {
     /// A short "N meetings" label.
     private func meetingCount(_ count: Int) -> String {
         count == 1 ? "1 meeting" : "\(count) meetings"
+    }
+
+    /// The window subtitle: the shown count, and the filter when it is on.
+    private func subtitle(_ count: Int) -> String {
+        unsummarizedOnly ? "\(meetingCount(count)) with no summary" : meetingCount(count)
+    }
+
+    /// The sections with only their unsummarized meetings, dropping weeks left
+    /// empty.
+    static func withoutSummaries(_ sections: [NoteSection]) -> [NoteSection] {
+        sections.compactMap { section in
+            let entries = section.entries.filter { !$0.hasSummary }
+            guard !entries.isEmpty else { return nil }
+            return NoteSection(id: section.id, title: section.title, subtitle: section.subtitle, entries: entries)
+        }
     }
 }
 
@@ -196,46 +227,100 @@ struct NoteActions {
 }
 
 /// A compact row of headline numbers: meetings, total and average time, and
-/// how many still need a summary. Plain text colors only; the numbers carry it.
+/// how many still need a summary. Each tile carries a soft tint and a tinted
+/// symbol for identity; the numbers and labels stay in text colors. No summary
+/// is a toggle that narrows the list to those meetings.
 private struct StatsStrip: View {
     let stats: NoteStats
+    @Binding var unsummarizedOnly: Bool
 
     var body: some View {
-        HStack(spacing: 0) {
-            metric("Meetings", systemImage: "person.2", value: "\(stats.count)")
-            Divider().padding(.vertical, 8)
-            metric("Total time", systemImage: "clock", value: duration(stats.totalDuration))
-            Divider().padding(.vertical, 8)
-            metric("Average", systemImage: "timer", value: stats.averageDuration.map(duration) ?? "None")
-            Divider().padding(.vertical, 8)
-            metric("No summary", systemImage: "sparkles", value: "\(stats.unsummarized)")
+        HStack(spacing: 8) {
+            StatTile(label: "Meetings", systemImage: "person.2.fill", value: "\(stats.count)", tint: .blue)
+            StatTile(label: "Total time", systemImage: "clock.fill", value: duration(stats.totalDuration), tint: .indigo)
+            StatTile(
+                label: "Average",
+                systemImage: "timer",
+                value: stats.averageDuration.map(duration) ?? "None",
+                tint: .teal
+            )
+            StatTile(
+                label: "No summary",
+                systemImage: "sparkles",
+                value: "\(stats.unsummarized)",
+                tint: .orange,
+                isOn: $unsummarizedOnly
+            )
         }
-        .frame(height: 54)
-        .background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .padding(.top, 6)
-        .padding(.bottom, 2)
-    }
-
-    private func metric(_ label: String, systemImage: String, value: String) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Label(label, systemImage: systemImage)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-            Text(value)
-                .font(.title3.weight(.semibold))
-                .monospacedDigit()
-                .lineLimit(1)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 14)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(label)
-        .accessibilityValue(value)
     }
 
     private func duration(_ interval: TimeInterval) -> String {
         NotesBrowserModel.durationLabel(interval) ?? "0m"
+    }
+}
+
+/// One stat. With an `isOn` binding it is a toggle button: hover lifts its tint,
+/// and while on it is tinted more strongly, outlined, and shows a clear mark.
+private struct StatTile: View {
+    let label: String
+    let systemImage: String
+    let value: String
+    let tint: Color
+    var isOn: Binding<Bool>?
+    @State private var hovering = false
+
+    var body: some View {
+        if let isOn {
+            Button { isOn.wrappedValue.toggle() } label: { face(on: isOn.wrappedValue) }
+                .buttonStyle(.plain)
+                .onHover { hovering = $0 }
+                .help(isOn.wrappedValue ? "Show all meetings" : "Show only meetings with no summary")
+                .accessibilityLabel(label)
+                .accessibilityValue(value)
+                .accessibilityAddTraits(isOn.wrappedValue ? .isSelected : [])
+                .accessibilityHint("Shows only meetings with no summary")
+        } else {
+            face(on: false)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(label)
+                .accessibilityValue(value)
+        }
+    }
+
+    private func face(on: Bool) -> some View {
+        HStack(alignment: .center, spacing: 10) {
+            Image(systemName: systemImage)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(tint)
+                .frame(width: 26, height: 26)
+                .background(tint.opacity(0.16), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+            VStack(alignment: .leading, spacing: 0) {
+                Text(label)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                Text(value)
+                    .font(.title3.weight(.semibold))
+                    .monospacedDigit()
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 0)
+            if isOn != nil {
+                Image(systemName: on ? "xmark.circle.fill" : "line.3.horizontal.decrease")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(on ? AnyShapeStyle(tint) : AnyShapeStyle(.tertiary))
+                    .accessibilityHidden(true)
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity)
+        .background(tint.opacity(on ? 0.16 : hovering ? 0.10 : 0.06), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .strokeBorder(tint.opacity(on ? 0.55 : 0.12))
+        }
+        .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 }
 

@@ -31,3 +31,32 @@ struct NoteStatsTests {
         #expect(NotesBrowserModel.stats(for: [entry("a", summary: true, duration: nil)]).averageDuration == nil)
     }
 }
+
+@MainActor
+@Suite("No summary filter")
+struct NoSummaryFilterTests {
+    private func entry(_ name: String, summary: Bool) -> NoteEntry {
+        NoteEntry(
+            transcriptURL: URL(fileURLWithPath: "/tmp/\(name).txt"),
+            title: name,
+            platform: "Zoom",
+            date: Date(timeIntervalSinceReferenceDate: 0),
+            hasSummary: summary
+        )
+    }
+
+    @Test("Keeps only unsummarized meetings and drops weeks left empty")
+    func filters() {
+        let sections = [
+            NoteSection(id: Date(timeIntervalSinceReferenceDate: 7), title: "This Week", subtitle: "", entries: [
+                entry("a", summary: true), entry("b", summary: false)
+            ]),
+            NoteSection(id: Date(timeIntervalSinceReferenceDate: 0), title: "Last Week", subtitle: "", entries: [
+                entry("c", summary: true)
+            ])
+        ]
+        let filtered = NotesView.withoutSummaries(sections)
+        #expect(filtered.map(\.title) == ["This Week"])
+        #expect(filtered.first?.entries.map(\.title) == ["b"])
+    }
+}

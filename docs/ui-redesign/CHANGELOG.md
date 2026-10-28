@@ -1,0 +1,64 @@
+# UI redesign changelog
+
+Changes on `feat/ui-redesign`, newest first. Screenshots of key states, before and
+after, are in `screenshots/`.
+
+## 2026-10-28
+
+### Changed
+
+- The sidebar is now the Library: All Meetings, This Week, and This Month, each
+  with a meeting count. It replaces the time-window segmented control and the
+  Notes and Settings sidebar items. The selection is restored on relaunch.
+- Settings is a standard Settings window (Command-comma, the app menu, or the menu
+  bar panel) with General, Summaries, and Advanced tabs, each sized to its content.
+  The in-window Settings page and its "Back to Notes" rail are gone.
+- Capture status moved from a header band into a capsule centered in the toolbar:
+  a live dot and "Watching for meetings", or a pulsing record symbol, the meeting
+  title, and a running timer while recording. Clicking it opens the detail popover.
+- The window title names the selected library item and the subtitle shows the
+  meeting count, replacing the count bar above the list.
+- Meeting rows: a date tile (weekday over day, shown once per day), the title,
+  and one metadata line (platform, time, length). One trailing control: a purple
+  Summary pill when a note exists, a Summarize button when not, a spinner while
+  summarizing. The overflow button is gone; the context menu has every action.
+- The list is selectable: Return or a double-click opens the summary or starts
+  one. Refresh is Command-R.
+- Week headers are one line: the label, its date range and week number, and the
+  week's count.
+- Banners appear above the list only when the user is needed: Accessibility
+  permission missing (Grant Access, Open System Settings) and a failed or
+  unconfigured summary (dismissible). The last run's result no longer stays on
+  screen.
+- Settings forms: help text moved into section footers, the summary mode is a
+  radio group, notes location and editor are menus showing the current choice,
+  the read-only provider rows are reduced to Endpoint and Reasoning, and buttons
+  that open a panel end in an ellipsis.
+- Settings and the setup sheet open with no text field focused.
+- Onboarding: step dots replace the progress bar and the "N of 5" label; the
+  welcome step lists features as tinted symbol rows; the permission and done
+  steps use status cards.
+- Menu bar panel: one status card (state symbol, title, timer) in place of the
+  brand mark plus a second icon, and Stop Recording while a meeting is recorded.
+- The capture detail popover leads with the same status card and gives Stop
+  Recording a symbol.
+
+### Fixed
+
+- The summary-ready color rendered system blue (`Color.accentColor` ignores
+  `.tint`); it now uses the Steno tint.
+- Purple accent text was 3.9:1 on white in light mode. `stenoBrand` is now
+  appearance-aware (about 5.6:1 light, 6.6:1 dark); the brand mark keeps the icon's
+  literal colors.
+- At narrow widths a long meeting title squeezed the trailing button until its
+  text wrapped vertically.
+
+### Removed
+
+- `Surface`, `AppModel.surface`, `SettingsCommandButton`, `NotesStatusHeader`,
+  `CaptureToolbarIndicator`, and `CapturePillState.headerTintOpacity`.
+
+### Added
+
+- `SnapshotTests`: with `STENO_SNAPSHOT_DIR` set, writes light and dark PNGs of
+  every surface and state from real off-screen windows (Liquid Glass included).

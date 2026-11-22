@@ -86,7 +86,7 @@ The Notes surface SHALL show the number of meetings currently shown, after the L
 A stats strip pinned above the list SHALL show, for the meetings in the selected Library item and search, how many there are, their total and average known length, and how many have no summary.
 Meetings with no known length SHALL count toward the meeting total but not toward the time figures, and the average SHALL read None when no meeting has a known length.
 
-#### Scenario: The subtitle reflects the shown meetings
+#### Scenario: The stat line reflects the shown meetings
 - **WHEN** the Notes surface lists meetings under the current Library item and search
 - **THEN** the window subtitle shows the total number of meetings currently shown
 

@@ -31,6 +31,6 @@ Steno SHALL present a capture status capsule in the center of the main window's 
 - **WHEN** Accessibility permission is not granted
 - **THEN** the capsule shows a needs-permission state, and its detail view explains the permission and points to the banner above the meeting list rather than offering its own grant control
 
-#### Scenario: Status reachable from Settings
+#### Scenario: Status reachable from a non-Notes surface
 - **WHEN** the user is on the Settings page
 - **THEN** the toolbar shows the same capture status capsule, and opening it presents the same detail view as on the Notes surface

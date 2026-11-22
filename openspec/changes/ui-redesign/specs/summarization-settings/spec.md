@@ -15,7 +15,7 @@ There SHALL be no Done button: selecting a Library item or pressing the sidebar'
 - **WHEN** the main window is at its supported minimum size
 - **THEN** the section picker and every existing setting remain readable and operable without overlapping labels, fields, or buttons
 
-#### Scenario: User changes Settings section
+#### Scenario: User changes Settings category
 - **WHEN** the user selects General, AI Provider, or Advanced in the section picker
 - **THEN** the selected section is clearly indicated and its existing controls replace the form without opening another window
 

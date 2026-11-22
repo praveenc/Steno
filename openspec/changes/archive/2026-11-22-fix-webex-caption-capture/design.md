@@ -39,3 +39,20 @@ Chat messages in the meeting window are `AXCell`s described `<text>, <sender>, <
 - [A WebEx update changes the caption window's shape] -> The gate stops matching and capture stops; the existing diagnostic dump shows the new shape.
 - [Captions popped out or moved away from the bottom of the meeting window] -> The strip reads nothing; the dump's OCR line shows the strip's recognized lines.
 - [A short speaker name ending in dots is shortened] -> Only a trailing run of dots, ellipsis, and an opening parenthesis is dropped; real names do not end that way.
+
+## Revision before landing (2026-11-22)
+
+The 10-23 revision was never run on a live call: the next install (2026-10-28) was the UI redesign without this branch, and the 11-13 and 11-20 WebEx calls ran `main`'s reader, which captured a code block from chat (18 lines) and a chat notification (1 line).
+The branch was cherry-picked onto `main` (no conflicts except `STATUS.md`) and tested against the data that exists.
+
+7. **One name per speaker, by first sighting.**
+   NoteBuddy's OCR of the 10-23 strip, saved as `WebEx_unknown_2026-10-23_13-01-10.txt`, spells six people 34 ways after the truncation mark is dropped: spacing before the parenthesis ("Ben Schiborr(He" and "Ben Schiborr (He"), Cyrillic look-alikes ("Нe", "Не", "Hе"), and a first letter cut off at the strip edge ("en Schiborr(He", "ohamed Omar (A").
+   `TranscriptAccumulator` collapses growth only within one speaker, so each spelling breaks a caption into a new line.
+   `WebexCaptionOCR` keeps a map, for the life of the process, from a speaker key (Cyrillic look-alikes folded to Latin, spaces and punctuation removed, lowercased) to the first spelling seen, and a key that is a one- or two-character head-trimmed suffix of a known key maps to it as well.
+   The map is not reset per meeting because the OCR reader does not see session boundaries; across meetings it only maps a person to an earlier spelling of the same name.
+   Alternative: fuzzy matching by edit distance; it lost because two real people with similar names would merge, and every observed variant is covered by the three rules above.
+8. **The chat guard matches both hint spellings.**
+   WebEx 46.10 (2026-11-20 dump) ends chat cells with "Press Enter to navigate to the action buttons"; 46.9 used "Press Enter key to navigate"; the guard matches "to navigate to the action buttons".
+9. **Settings shows the Screen Recording grant.**
+   Like Accessibility, the grant keys on the code signature, so each ad-hoc rebuild drops it (seen today for Accessibility) and the reader then returns nothing with no visible cause until after the meeting.
+   A row in Settings > General reads `CGPreflightScreenCaptureAccess()` and opens the Screen Recording pane; it never requests the permission itself, so opening Settings causes no prompt.

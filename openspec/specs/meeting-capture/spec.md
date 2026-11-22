@@ -72,7 +72,7 @@ For an active meeting, Steno SHALL derive a stable meeting identifier and a huma
 - **THEN** the same session continues and its transcript is recorded under the topic
 
 ### Requirement: Live transcript capture
-While a meeting is active and Accessibility permission is granted, Steno SHALL read the meeting's live caption or transcript text from the Accessibility tree on a debounced interval and SHALL append only newly appeared text to the current session, without duplicating text already captured. Meeting-information rows the application shows in the same window (for example "Access Code: ...", "Host: ...", "Meeting number: ...") SHALL NOT be read as caption text.
+While a meeting is active and Accessibility permission is granted, Steno SHALL read the meeting's live caption or transcript text from the Accessibility tree on a debounced interval and SHALL append only newly appeared text to the current session, without duplicating text already captured. Meeting-information rows the application shows in the same window (for example "Access Code: ...", "Host: ...", "Meeting number: ...") SHALL NOT be read as caption text. Messages in the meeting's chat panel SHALL NOT be read as caption text. When WebEx shows captions with no caption text exposed through Accessibility (WebEx 46.9, recognized by its button-only caption-controls window), Steno SHALL read the captions from the on-screen text of the bottom strip of the meeting window, only after the structured Accessibility caption readers have found nothing, only from that window, and only with the macOS Screen Recording permission, which Steno SHALL request at most once per launch; while that controls window is present, Steno SHALL NOT read free-form "Name: text" values from the Accessibility tree as captions. Without that permission Steno SHALL capture nothing from that window and SHALL otherwise behave as if the fallback did not exist.
 
 #### Scenario: New caption line appears
 - **WHEN** a new line of caption text appears in the meeting application
@@ -85,6 +85,26 @@ While a meeting is active and Accessibility permission is granted, Steno SHALL r
 #### Scenario: A meeting-information row is not a caption
 - **WHEN** the meeting window shows a row such as "Access Code: 24820641177" and no caption text
 - **THEN** Steno captures no line from that row
+
+#### Scenario: A chat message is not a caption
+- **WHEN** the WebEx meeting window shows a chat message, whether its text reads "pulled into another call" or "Peter M. O’Donnell (AWS): gtg ttys", and no caption text
+- **THEN** Steno captures no line from the chat panel
+
+#### Scenario: A WebEx 46.10 chat message is not a caption
+- **WHEN** a WebEx chat message cell's description ends "Press Enter to navigate to the action buttons" (WebEx 46.10, 2026-11-20) rather than "Press Enter key to navigate to the action buttons"
+- **THEN** Steno captures no line from it
+
+#### Scenario: WebEx captions with no Accessibility text are read from the screen
+- **WHEN** WebEx shows its button-only caption-controls window, no structured Accessibility caption reader finds text, and Screen Recording is granted
+- **THEN** Steno recognizes the "Name: text" lines in the bottom strip of the meeting window and appends them to the session, collapsing a line that grows across reads into one line, including when the speaker's name is truncated differently between reads
+
+#### Scenario: One speaker keeps one name across screen-text misreads
+- **WHEN** screen-text reads of one person's growing caption spell the truncated name differently, for example "Ben Schiborr(He...", "Ben Schiborr (He..", or with a Cyrillic "Н" for "H"
+- **THEN** Steno files every read under the first spelling it saw for that person since it started, so the caption still collapses into one line
+
+#### Scenario: The screen-text fallback without Screen Recording
+- **WHEN** the caption-controls window is present and Screen Recording is not granted
+- **THEN** Steno asks for the permission at most once per launch and captures nothing, not even a chat notification
 
 ### Requirement: Capture session lifecycle
 Steno SHALL begin a capture session when a meeting becomes active and SHALL end it when the meeting ends, the meeting application exits, or a new meeting is detected. A leave-then-rejoin of the same meeting within a configurable grace window SHALL continue the same session rather than starting a new one.
@@ -277,6 +297,15 @@ captured at runtime.
 - **THEN** it returns the same ordered speaker and text lines for that layout, preferring
   the panel, then hub cells, then the overlay
 
+#### Scenario: The WebEx 46.9 caption window is recognized and read last
+- **WHEN** a reader is given a WebEx node tree with a window whose children are only
+  buttons, one of them naming closed captions, and no other caption layout has text
+- **THEN** it identifies that window as the caption-controls window, never the meeting
+  window or a floating overlay that carries caption text, does not treat it as the meeting
+  window, and asks the screen-text reader for the meeting window's lines only after the
+  panel and hub-cell readers return nothing, without reading the overlay; with no such
+  window it reads the overlay and never asks
+
 #### Scenario: WebEx call duration is read as the elapsed-since-join timer
 - **WHEN** a reader is given a WebEx meeting window containing a static text labeled
   `Call duration` whose value is an `MM:SS` or `H:MM:SS` clock
@@ -315,4 +344,15 @@ The hand-off from a finalized transcript to the summarization pipeline SHALL be 
 #### Scenario: Meeting ends with the main window closed
 - **WHEN** the main window is closed, capture continues, and a meeting ends
 - **THEN** the finalized transcript is handed to the summarization pipeline exactly as it would be with the window open
+
+### Requirement: Screen Recording status in Settings
+The Settings surface SHALL show whether Steno has the macOS Screen Recording permission, which the WebEx screen-text caption reader needs, and SHALL offer a control that opens the Screen Recording pane of System Settings when it is not granted, so a permission dropped by a rebuild is visible before a meeting rather than after it.
+
+#### Scenario: Screen Recording granted
+- **WHEN** Steno has the Screen Recording permission
+- **THEN** Settings shows it as granted with no action
+
+#### Scenario: Screen Recording not granted
+- **WHEN** Steno does not have the Screen Recording permission
+- **THEN** Settings says WebEx captions need it and offers a control that opens the Screen Recording pane of System Settings
 

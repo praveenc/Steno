@@ -19,9 +19,17 @@ While a meeting is active and Accessibility permission is granted, Steno SHALL r
 - **WHEN** the WebEx meeting window shows a chat message, whether its text reads "pulled into another call" or "Peter M. O’Donnell (AWS): gtg ttys", and no caption text
 - **THEN** Steno captures no line from the chat panel
 
+#### Scenario: A WebEx 46.10 chat message is not a caption
+- **WHEN** a WebEx chat message cell's description ends "Press Enter to navigate to the action buttons" (WebEx 46.10, 2026-11-20) rather than "Press Enter key to navigate to the action buttons"
+- **THEN** Steno captures no line from it
+
 #### Scenario: WebEx captions with no Accessibility text are read from the screen
 - **WHEN** WebEx shows its button-only caption-controls window, no structured Accessibility caption reader finds text, and Screen Recording is granted
 - **THEN** Steno recognizes the "Name: text" lines in the bottom strip of the meeting window and appends them to the session, collapsing a line that grows across reads into one line, including when the speaker's name is truncated differently between reads
+
+#### Scenario: One speaker keeps one name across screen-text misreads
+- **WHEN** screen-text reads of one person's growing caption spell the truncated name differently, for example "Ben Schiborr(He...", "Ben Schiborr (He..", or with a Cyrillic "Н" for "H"
+- **THEN** Steno files every read under the first spelling it saw for that person since it started, so the caption still collapses into one line
 
 #### Scenario: The screen-text fallback without Screen Recording
 - **WHEN** the caption-controls window is present and Screen Recording is not granted
@@ -41,6 +49,16 @@ captured at runtime.
   rows of speaker-image and static-text cells
 - **THEN** it returns one caption line per row, in row order, each carrying the row's
   speaker and text
+
+#### Scenario: Zoom 7.2.2 caption cells carry the speaker as text
+- **WHEN** a reader is given Zoom's closed-caption `AXTable` whose cells hold no speaker image
+  and two static texts, the speaker's name first and the caption last
+- **THEN** it returns one caption line per row carrying that name as the speaker and the last
+  static text as the caption
+
+#### Scenario: A Zoom caption cell with one static text has no speaker
+- **WHEN** a Zoom caption cell holds a single static text and no speaker image
+- **THEN** the reader returns that text as the caption with no speaker
 
 #### Scenario: Zoom meeting stays active during a screen share
 - **WHEN** the node tree has no meeting window and no caption table but still exposes the
@@ -87,3 +105,16 @@ captured at runtime.
 - **WHEN** the only matching window is a post-call or browser state (for example a Slack
   "Huddle ended" or "Huddles" window)
 - **THEN** the reader does not report an active meeting for it
+
+## ADDED Requirements
+
+### Requirement: Screen Recording status in Settings
+The Settings surface SHALL show whether Steno has the macOS Screen Recording permission, which the WebEx screen-text caption reader needs, and SHALL offer a control that opens the Screen Recording pane of System Settings when it is not granted, so a permission dropped by a rebuild is visible before a meeting rather than after it.
+
+#### Scenario: Screen Recording granted
+- **WHEN** Steno has the Screen Recording permission
+- **THEN** Settings shows it as granted with no action
+
+#### Scenario: Screen Recording not granted
+- **WHEN** Steno does not have the Screen Recording permission
+- **THEN** Settings says WebEx captions need it and offers a control that opens the Screen Recording pane of System Settings

@@ -31,5 +31,15 @@
 - [x] 5.4 Print the last OCR outcome in the WebEx diagnostic
 - [x] 5.5 Tests: OCR targets the meeting window; overlay skipped with the controls window and read without it; strip is the image bottom; truncated spellings collapse and dedup; dump prints the outcome; fault-inject each
 - [x] 5.6 Build warning-free; 445 tests green three times; user logs untouched
-- [ ] 5.7 Bundle and install; next WebEx call: speech in the transcript, no chat lines; if empty, the dump's `Last caption OCR` line
-- [ ] 5.8 Validate strictly; merge fast-forward to `main`; archive on `main`; commit the archive
+- [x] 5.7 Superseded by section 6: the 10-23 build was never installed for a WebEx call
+- [x] 5.8 Superseded by section 6: landed by cherry-pick onto `main` instead of a fast-forward
+
+## 6. Land on main (2026-11-22)
+
+- [x] 6.1 Cherry-pick the four branch commits onto `main` (STATUS.md excluded); reconcile the extraction-contract delta with `main`'s two Zoom 7.2.2 scenarios; suite green (467)
+- [x] 6.2 Speaker names: tests from the 10-23 spellings (spacing, Cyrillic look-alikes, cut first letter) collapse to one name per person and one growing caption to one line; two different people stay apart; fault-inject the fold
+- [x] 6.3 Chat guard matches the 46.10 hint; test with the 2026-11-20 cell; fault-inject
+- [x] 6.4 Screen Recording row in Settings > General; renders granted and not granted; opens the pane, never requests
+- [x] 6.5 Build warning-free; suite green; `openspec validate --strict`; no dashes
+- [x] 6.6 Archive, commit, merge to `main`, bundle and install; user grants Accessibility and Screen Recording (install and grants follow the merge)
+- [x] 6.7 Moved to STATUS.md (live check, not code): next WebEx call (2026-11-27): speech in the transcript with one name per person and no chat lines; if empty, the dump's `Last caption OCR` line

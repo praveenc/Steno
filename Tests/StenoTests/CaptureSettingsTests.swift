@@ -55,6 +55,18 @@ struct CaptureSettingsTests {
 @MainActor
 @Suite("App model launch")
 struct AppModelTests {
+    /// An app model whose summarization and onboarding state live in temporary
+    /// locations, so these tests never read the user's ~/.steno or Keychain.
+    private func makeAppModel(engine: CaptureEngine, capture: CaptureSettingsModel) -> AppModel {
+        AppModel(
+            engine: engine,
+            summarizer: isolatedCoordinator(),
+            capture: capture,
+            summarization: SummarizationSettingsModel(settingsURL: nil, secrets: FakeSecrets(), environment: [:]),
+            onboarding: OnboardingModel(settingsURL: nil)
+        )
+    }
+
     private func makeEngine(trusted: Bool) -> CaptureEngine {
         CaptureEngine(
             source: NullMeetingSource(),
@@ -67,7 +79,7 @@ struct AppModelTests {
     func autoStartsWhenPermitted() {
         let engine = makeEngine(trusted: true)
         let capture = CaptureSettingsModel(settingsURL: nil)   // defaults: on, 60
-        let model = AppModel(engine: engine, summarizer: .makeDefault(), capture: capture)
+        let model = makeAppModel(engine: engine, capture: capture)
         model.start()
         defer { engine.stopPolling() }
         #expect(engine.isPolling == true)
@@ -79,7 +91,7 @@ struct AppModelTests {
         let engine = makeEngine(trusted: true)
         let capture = CaptureSettingsModel(settingsURL: nil)
         capture.startWatchingOnLaunch = false
-        let model = AppModel(engine: engine, summarizer: .makeDefault(), capture: capture)
+        let model = makeAppModel(engine: engine, capture: capture)
         model.start()
         defer { engine.stopPolling() }
         #expect(engine.isPolling == false)
@@ -90,7 +102,7 @@ struct AppModelTests {
     func gatedByPermission() {
         let engine = makeEngine(trusted: false)
         let capture = CaptureSettingsModel(settingsURL: nil)   // auto-start on
-        let model = AppModel(engine: engine, summarizer: .makeDefault(), capture: capture)
+        let model = makeAppModel(engine: engine, capture: capture)
         model.start()
         defer { engine.stopPolling() }
         #expect(engine.isPolling == false)
@@ -101,7 +113,7 @@ struct AppModelTests {
     func liveGraceChange() {
         let engine = makeEngine(trusted: true)
         let capture = CaptureSettingsModel(settingsURL: nil)   // grace 60
-        let model = AppModel(engine: engine, summarizer: .makeDefault(), capture: capture)
+        let model = makeAppModel(engine: engine, capture: capture)
         model.start()
         defer { engine.stopPolling() }
         #expect(engine.graceWindowSeconds == 60)
@@ -113,7 +125,7 @@ struct AppModelTests {
     func startIdempotent() {
         let engine = makeEngine(trusted: true)
         let capture = CaptureSettingsModel(settingsURL: nil)
-        let model = AppModel(engine: engine, summarizer: .makeDefault(), capture: capture)
+        let model = makeAppModel(engine: engine, capture: capture)
         model.start()
         model.start()
         defer { engine.stopPolling() }
@@ -129,7 +141,7 @@ struct AppModelTests {
             authorizer: auth
         )
         let capture = CaptureSettingsModel(settingsURL: nil)   // watch on launch
-        let model = AppModel(engine: engine, summarizer: .makeDefault(), capture: capture)
+        let model = makeAppModel(engine: engine, capture: capture)
         model.start()
         defer { engine.stopPolling() }
         #expect(engine.isPolling == false)
@@ -145,7 +157,7 @@ struct AppModelTests {
     func togglingOffStopsWatching() {
         let engine = makeEngine(trusted: true)
         let capture = CaptureSettingsModel(settingsURL: nil)
-        let model = AppModel(engine: engine, summarizer: .makeDefault(), capture: capture)
+        let model = makeAppModel(engine: engine, capture: capture)
         model.start()
         defer { engine.stopPolling() }
         #expect(engine.isPolling == true)
@@ -159,7 +171,7 @@ struct AppModelTests {
         let engine = makeEngine(trusted: true)
         let capture = CaptureSettingsModel(settingsURL: nil)
         capture.startWatchingOnLaunch = false
-        let model = AppModel(engine: engine, summarizer: .makeDefault(), capture: capture)
+        let model = makeAppModel(engine: engine, capture: capture)
         model.start()
         defer { engine.stopPolling() }
         #expect(engine.isPolling == false)

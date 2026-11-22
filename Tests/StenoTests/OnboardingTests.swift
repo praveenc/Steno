@@ -126,7 +126,7 @@ struct OnboardingShellTests {
         )
         let model = AppModel(
             engine: engine,
-            summarizer: .makeDefault(),
+            summarizer: isolatedCoordinator(),
             capture: CaptureSettingsModel(settingsURL: nil),
             summarization: summarization,
             onboarding: OnboardingModel(settingsURL: onboardingURL)

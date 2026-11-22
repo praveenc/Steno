@@ -113,15 +113,31 @@ struct CapturePillTests {
 @MainActor
 @Suite("App model wiring")
 struct AppModelWiringTests {
+    /// An app model over temporary directories and no Keychain, so these
+    /// tests never read the user's ~/.steno settings or transcripts.
+    private func isolatedAppModel() -> AppModel {
+        AppModel(
+            engine: CaptureEngine(
+                source: NullMeetingSource(),
+                store: TranscriptStore(directory: summTempDir()),
+                authorizer: AlwaysTrustedAuthorizer()
+            ),
+            summarizer: isolatedCoordinator(),
+            capture: CaptureSettingsModel(settingsURL: nil),
+            summarization: SummarizationSettingsModel(settingsURL: nil, secrets: FakeSecrets(), environment: [:]),
+            onboarding: OnboardingModel(settingsURL: nil)
+        )
+    }
+
     @Test("Notes model and the app share one summarization coordinator")
     func sharesCoordinator() {
-        let model = AppModel()
+        let model = isolatedAppModel()
         #expect(model.notes.coordinator === model.summarizer)
     }
 
     @Test("The window opens on Notes, and the Settings command selects Settings")
     func surfaceSelection() {
-        let model = AppModel()
+        let model = isolatedAppModel()
         #expect(model.surface == .notes)
         #expect(model.settingsCategory == .general)
         // The Command+, menu item and the sidebar gear both assign the shared model.
@@ -133,7 +149,7 @@ struct AppModelWiringTests {
     func showProviderSettings() {
         // The provider banner's Open Settings: Settings is a page in this window,
         // so the action selects it rather than opening a Settings scene.
-        let model = AppModel()
+        let model = isolatedAppModel()
         model.showProviderSettings()
         #expect(model.surface == .settings)
         #expect(model.settingsCategory == .provider)

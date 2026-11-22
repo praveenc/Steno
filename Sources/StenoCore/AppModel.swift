@@ -168,8 +168,7 @@ public final class AppModel {
     /// a transcript is never summarized with a later session's context (the
     /// platform-switch desync). The coordinator honors the automatic-on-end
     /// setting, so this is a best-effort call.
-    func handleTranscriptSaved(_ saved: SavedTranscript?) async {
-        guard let saved else { return }
+    func handleTranscriptSaved(_ saved: SavedTranscript) async {
         summarizer.handleSessionEnd(
             transcriptURL: saved.url,
             context: saved.context

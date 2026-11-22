@@ -17,6 +17,6 @@
 
 - [x] 3.1 `Scripts/swift.sh build` warning-free; `Scripts/swift.sh test` green three times; `~/.steno/logs/summarization.jsonl` line count unchanged
 - [x] 3.2 No U+2014 or U+2013 in any touched file
-- [ ] 3.3 Commit by concern; update `STATUS.md` and `docs/ui-redesign/TASKS.md`
+- [x] 3.3 Commit by concern; update `STATUS.md` and `docs/ui-redesign/TASKS.md`
 - [ ] 3.4 Installed-app review of the items snapshots cannot cover (see `docs/ui-redesign/TASKS.md`); in daily use since 2026-10-28, not confirmed item by item
-- [ ] 3.5 Fast-forward `main`, archive on `main`, delete `feat/ui-redesign`
+- [x] 3.5 Fast-forward `main`, archive on `main`, delete `feat/ui-redesign`

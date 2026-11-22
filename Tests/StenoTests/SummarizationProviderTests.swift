@@ -125,6 +125,29 @@ struct SummaryPromptTests {
         #expect(content.contains("Transcript:"))
         #expect(content.contains("Alice: hello"))
     }
+
+    @Test("A known duration is sent as a header line before the transcript")
+    func userContentDuration() throws {
+        var r = request()
+        r.duration = 65 * 60
+        let content = SummaryPrompt.userContent(r)
+        let line = try #require(content.range(of: "Duration: 1h 05m\n"))
+        let transcript = try #require(content.range(of: "Transcript:"))
+        #expect(line.upperBound <= transcript.lowerBound)
+    }
+
+    @Test("An unknown or sub-minute duration sends no Duration line")
+    func userContentNoDuration() {
+        #expect(!SummaryPrompt.userContent(request()).contains("Duration:"))
+        var short = request()
+        short.duration = 30
+        #expect(!SummaryPrompt.userContent(short).contains("Duration:"))
+    }
+
+    @Test("The Appendix takes metadata from the meeting header")
+    func appendixUsesHeader() {
+        #expect(SummaryPrompt.instruction().contains("from the meeting header or the transcript"))
+    }
 }
 
 @Suite("OpenAI-compatible provider")

@@ -88,10 +88,10 @@ enum SummaryPrompt {
         shared, when present.>
 
         ## Appendix
-        <Meeting metadata (platform, meeting id, duration, attendee count) when \
-        present in the transcript, any commands or links referenced, acronym \
-        definitions, and a short FAQ of questions a reader is likely to ask, \
-        each with a concise answer.>
+        <Meeting metadata (platform, meeting id, duration, attendee count) \
+        from the meeting header or the transcript, any commands or links \
+        referenced, acronym definitions, and a short FAQ of questions a \
+        reader is likely to ask, each with a concise answer.>
 
         Before finishing, do a quick self-review: is every fact, decision, tool, \
         command, link, and commitment captured somewhere? Does every action item \
@@ -108,6 +108,11 @@ enum SummaryPrompt {
         formatter.dateFormat = "yyyy-MM-dd HH:mm"
         var header = "Meeting title: \(request.title)\nPlatform: \(request.platform)\n"
         header += "Date: \(formatter.string(from: request.date))\n"
+        // Under a minute is a near-empty capture; "45s" in a note's Appendix reads as an error.
+        if let duration = request.duration, duration >= 60,
+           let label = NotesBrowserModel.durationLabel(duration) {
+            header += "Duration: \(label)\n"
+        }
         return header + "\nTranscript:\n" + request.transcript
     }
 }

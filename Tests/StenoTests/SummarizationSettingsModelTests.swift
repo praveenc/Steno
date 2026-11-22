@@ -126,22 +126,6 @@ struct SummarizationSettingsModelTests {
         #expect(reloaded.automaticOnEnd == true)
     }
 
-    @Test("provider display name is Amazon Bedrock for the default runtime endpoint")
-    func providerNameBedrock() {
-        let (model, _, _) = makeModel()
-        #expect(model.providerDisplayName == "Amazon Bedrock")
-    }
-
-    @Test("provider display name follows the configured endpoint host")
-    func providerNameFromEndpoint() throws {
-        let url = summTempDir().appendingPathComponent("summarization-settings.json")
-        var settings = SummarizationSettings.defaults
-        settings.endpointBaseURL = URL(string: "https://api.openai.com/v1")!
-        try settings.save(to: url)
-        let model = SummarizationSettingsModel(settingsURL: url, secrets: FakeSecrets(), environment: [:])
-        #expect(model.providerDisplayName == "OpenAI")
-    }
-
     @Test("notes default to Steno's folder, and setting a vault persists")
     func notesVaultSetAndClear() {
         let (model, url, _) = makeModel()
@@ -301,7 +285,6 @@ struct SummarizationSettingsModelTests {
         #expect(model.selectedProvider == .bedrockRuntimeSigV4)
         model.selectProvider(.anthropicMessages)
         #expect(model.selectedProvider == .anthropicMessages)
-        #expect(model.providerDisplayName == "Anthropic")
     }
 
     @Test("selecting Anthropic with no stored key points at ANTHROPIC_API_KEY")
@@ -435,6 +418,8 @@ struct SummarizationSettingsModelTests {
             model.selectProvider(family)
             #expect(model.selectedProvider == family)
         }
-        #expect(ProviderFamily.anthropicMessages.displayName == "Anthropic (API key)")
+        #expect(ProviderFamily.selectable.map(\.displayName) == [
+            "Amazon Bedrock (SigV4)", "Anthropic (API key)", "Kiro CLI (local login)"
+        ])
     }
 }

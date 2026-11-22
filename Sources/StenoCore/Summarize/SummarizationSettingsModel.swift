@@ -301,18 +301,6 @@ final class SummarizationSettingsModel {
 
     // MARK: - Derived
 
-    /// A friendly name for the active provider, derived from the endpoint host.
-    /// The default is Amazon Bedrock through the runtime endpoint (SigV4).
-    var providerDisplayName: String {
-        if settings.providerFamily == .kiroCLI { return "Kiro CLI (local login)" }
-        let host = settings.endpointBaseURL.host?.lowercased() ?? ""
-        if host.contains("bedrock") { return "Amazon Bedrock" }
-        if host.contains("anthropic") { return "Anthropic" }
-        if host.contains("openrouter") { return "OpenRouter" }
-        if host.contains("openai") { return "OpenAI" }
-        return host.isEmpty ? "Custom provider" : host
-    }
-
     /// The active key source, mirroring how `KeyResolver` resolves the current
     /// reference. Only the reference is consulted, never a fallback chain, so the
     /// display matches what summarization will actually use.

@@ -96,19 +96,20 @@ Steno SHALL provide a Keychain-backed secret store that can write, read, and del
 - **THEN** no value is returned
 
 ### Requirement: Active provider display name
-The Settings surface SHALL show a friendly name for the active provider, derived from the provider family for the local kiro-cli provider and otherwise from the configured endpoint, so the user can see which provider will be used.
+The Settings surface SHALL show the active provider by name, so the user can see which provider will be used.
+The name SHALL be the provider picker's label for the selected family: Amazon Bedrock (SigV4), Anthropic (API key), or Kiro CLI (local login).
 
 #### Scenario: Bedrock endpoint reads as Amazon Bedrock
-- **WHEN** the configured endpoint is the Bedrock endpoint
-- **THEN** Settings shows the provider as Amazon Bedrock
+- **WHEN** the configured provider is Amazon Bedrock signed with SigV4
+- **THEN** the Settings provider picker shows Amazon Bedrock (SigV4)
 
 #### Scenario: Provider name follows the endpoint
-- **WHEN** the configured endpoint host changes to another known provider
-- **THEN** Settings shows that provider's name
+- **WHEN** the user selects Anthropic, which sets the Anthropic Messages endpoint
+- **THEN** the Settings provider picker shows Anthropic (API key)
 
 #### Scenario: kiro-cli provider reads as Kiro CLI
 - **WHEN** the local kiro-cli provider is selected
-- **THEN** Settings shows the provider as Kiro CLI (local login)
+- **THEN** the Settings provider picker shows Kiro CLI (local login)
 
 ### Requirement: Provider selection
 The Settings surface SHALL let the user select the summarization provider among Amazon Bedrock (signed with SigV4), Anthropic (authenticated with an API key against the Anthropic Messages API), and the local kiro-cli login, with Amazon Bedrock as the default.

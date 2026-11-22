@@ -68,7 +68,9 @@
 - [x] Update tests for the removed surface model
 - [x] `Scripts/swift.sh build` and `Scripts/swift.sh test` pass
 - [x] `after/` snapshot set reviewed in light and dark, including minimum size
-- [ ] OpenSpec delta for `app-shell` and `visual-design` (Library sidebar, footer gear, stats strip)
+- [x] OpenSpec delta: change `ui-redesign` (app-shell, notes-browser, meeting-capture, summarization-settings, visual-design); it also fixed the provider banner's Open Settings, which did nothing
 - [ ] Installed-app review (owner). Not covered by snapshots: active-window
       colors, popovers, Quick Look, Grant Access opening the Accessibility
-      pane, and that no field is focused when Settings opens
+      pane, and that no field is focused when Settings opens. In daily use
+      since 2026-10-28; merged at the owner's request on 2026-11-21 without
+      confirming each item

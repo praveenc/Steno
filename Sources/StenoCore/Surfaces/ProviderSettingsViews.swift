@@ -33,6 +33,34 @@ struct KeySourceRow: View {
     }
 }
 
+/// Whether Steno holds Screen Recording, which only the WebEx screen-text
+/// caption reader needs. The grant keys on the code signature, so an ad-hoc
+/// rebuild drops it; this row makes that visible before a meeting. It reads the
+/// grant and opens System Settings, and never requests it, so showing Settings
+/// causes no prompt.
+struct ScreenRecordingRow: View {
+    let granted: Bool
+    let openSettings: () -> Void
+
+    var body: some View {
+        if granted {
+            Label("Granted", systemImage: "checkmark.circle.fill")
+                .foregroundStyle(.green)
+        } else {
+            HStack {
+                Label("Not granted", systemImage: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.orange)
+                Button("Open System Settings", action: openSettings)
+            }
+        }
+    }
+
+    static func openSystemSettings() {
+        let path = "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"
+        if let url = URL(string: path) { NSWorkspace.shared.open(url) }
+    }
+}
+
 /// The most recent Keychain failure, shown under the key row so a save or
 /// remove that did not take is never silent. Renders nothing when there is none.
 struct KeyErrorRow: View {

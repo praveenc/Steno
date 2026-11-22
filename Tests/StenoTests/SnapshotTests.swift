@@ -191,7 +191,6 @@ struct SnapshotTests {
             window.setFrameOrigin(NSPoint(x: -20_000, y: -20_000))
             window.orderFrontRegardless()
             RunLoop.main.run(until: .now + 1.0)
-            if (name.hasPrefix("settings-general") || name == "notes" || name == "notes-empty"), let frame = window.contentView?.superview { func walk(_ v: NSView) { if String(describing: type(of: v)).contains("ClippedItemsIndicator") { print("IND", name, suffix, String(describing: type(of: v)), v.isHidden, v.alphaValue, v.frame) }; v.subviews.forEach(walk) }; walk(frame) }
 
             let image = try #require(windowImage(window.windowNumber))
             let png = try #require(NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]))

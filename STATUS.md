@@ -5,9 +5,20 @@ history see `CHANGELOG.md`.
 
 ## Active change
 
-`fix-webex-caption-capture` is open on its own branch, not on `main`, waiting on the next WebEx call with captions on; that branch's `STATUS.md` and change artifacts say what to check.
-The installed app (built 2026-10-28, CDHash `8c503197`) is the UI redesign without that branch, so WebEx captions are read by `main`'s older reader and the check is not running; to run it, install `main` plus that branch.
-The branch forks from `main` before the two Zoom fixes and the UI redesign below; land it by cherry-picking its commits onto `main` (no rebase), then archive.
+None. Waiting on one live check:
+
+The next WebEx call (Friday 2026-11-27) is the first live run of the WebEx screen-text caption reader (`fix-webex-caption-capture`, landed 2026-11-22).
+Before it: Steno needs Screen Recording (Settings > General shows the grant and opens the pane; an ad-hoc rebuild drops it), captions on, and captions at the bottom of the meeting window, not popped out.
+Expect speech in `~/.steno/transcripts/WebEx_*`, one name per speaker, and no chat lines.
+If the transcript is empty, read the `Last caption OCR:` line in `~/.steno/logs/webex-capture-diagnostic.txt`; it names the stage that failed (pid or frame, permission, window match, capture, or recognition).
+
+## Recently shipped: WebEx captions by screen text
+
+`fix-webex-caption-capture` (archived): WebEx 46.9 and 46.10 draw captions into the bottom of the meeting window with no Accessibility text; the only AX sign is a small window holding the caption Close and options buttons.
+Steno now reads the meeting window's bottom fifth with ScreenCaptureKit and Vision when that window is present and no AX reader finds captions, skips the free-form overlay reader there (it only ever matched chat and info rows), and never reads chat cells (both the 46.9 and 46.10 hint spellings).
+One person keeps one name across OCR misreads: on NoteBuddy's capture of the 2026-10-23 call that cuts 34 spellings of six people to 16, the rest single misreads.
+The branch's 10-23 revision was never run live (the 10-28 install was the redesign without it), so it was cherry-picked onto `main` (the WebEx calls on 11-13 and 11-20 captured only chat with `main`'s old reader).
+The earlier 10-09 attempt, reverted by `1ed8306`, stays in history at `4b33995`.
 
 ## Recently shipped: audit cleanup
 
@@ -22,7 +33,7 @@ Group B, with owner decisions recorded per row:
 - `run-kiro-cli-directly`: the toolbox `kiro-cli` shim ran every summary inside `aim sandbox`, which added a `creds-agent` MCP server to Steno's tool-less agent and saved a `.bak` per run, and 128 of 132 summaries called a tool (mostly loading the `notebuddy-writer` skill). Steno now runs the executable behind the shim, the agent denies file reads, and the prompt forbids tools; a live run made no tool call and no `.bak`. The 128 Steno and 411 `~/.kiro/agents/` backups are zipped in `~/.steno/kiro-bak-backup-2026-11-22/` and removed.
 
 Blocked: B8, the Zoom "Time remaining" reset rule, needs live timer readings; its proposal and design are staged in `docs/zoom-time-remaining/`.
-The suite is 451 tests.
+The suite is 451 tests at the audit's close.
 
 ## Recently shipped: UI redesign
 
@@ -53,7 +64,7 @@ Verified live from the installed app: three 2026-10-12 Zoom meetings summarized.
 That shim note is superseded: `run-kiro-cli-directly` (2026-11-22) runs the kiro-cli executable behind the toolbox shim, so `aim sandbox` no longer edits Steno's agent (see the audit cleanup entry).
 An opt-in live test: `STENO_LIVE_KIRO_TRANSCRIPT=<path> Scripts/swift.sh test --filter KiroCLIProviderLiveTests`.
 
-WebEx speech capture is still broken (captions in WebEx 46.9 have no AX element; the two 2026-10-09 lines were chat).
+WebEx speech capture was broken at the time (captions in WebEx 46.9 have no AX element; the two 2026-10-09 lines were chat); see the WebEx screen-text entry above.
 A first attempt (OCR fallback, chat exclusion, attribute diagnostic, `AXManualAccessibility` probe) was reverted from `main` by `1ed8306`; it stays in `main`'s history at `4b33995`.
 
 ## Recently shipped: static audit findings

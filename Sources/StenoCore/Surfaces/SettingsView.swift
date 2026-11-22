@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import CoreGraphics
 
 enum SettingsCategory: String, CaseIterable, Identifiable {
     case general
@@ -71,6 +72,9 @@ struct SettingsView: View {
     @Bindable var capture: CaptureSettingsModel
     let category: SettingsCategory
     let onRunSetupAgain: () -> Void
+    /// Reads the Screen Recording grant. Injected so tests render both states.
+    var screenRecordingGranted: () -> Bool = { CGPreflightScreenCaptureAccess() }
+    @State private var screenRecording: Bool?
     @State private var keyInput: String = ""
     @State private var profileDraft: String = ""
     @State private var modelDraft: String = ""
@@ -106,10 +110,18 @@ struct SettingsView: View {
                             .monospacedDigit()
                     }
                 }
+                LabeledContent("Screen Recording") {
+                    ScreenRecordingRow(granted: screenRecording ?? screenRecordingGranted(),
+                                       openSettings: ScreenRecordingRow.openSystemSettings)
+                }
             } header: {
                 Text("Capture")
             } footer: {
-                Text("Watching from launch means an active meeting is never missed. The wait keeps a quick reconnect in one transcript.")
+                Text("Watching from launch means an active meeting is never missed. The wait keeps a quick reconnect in one transcript. WebEx captions are read from the meeting window, which needs Screen Recording; rebuilding Steno can drop it.")
+            }
+            // Re-read when Steno comes back from System Settings, where the user grants it.
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+                screenRecording = screenRecordingGranted()
             }
 
             Section {

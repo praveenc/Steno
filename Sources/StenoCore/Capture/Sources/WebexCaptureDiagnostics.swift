@@ -65,7 +65,8 @@ enum WebexCaptureDiagnostics {
     /// window is obvious.
     static func render(
         roots: [(bundleId: String, node: any AXNode)],
-        chosenWindowTitle: String? = nil
+        chosenWindowTitle: String? = nil,
+        ocrOutcome: String = WebexCaptionOCR.lastOutcome
     ) -> String {
         let stamp = ISO8601DateFormatter().string(from: Date())
         var out = "Steno WebEx capture diagnostic\n"
@@ -78,6 +79,10 @@ enum WebexCaptureDiagnostics {
         if let chosenWindowTitle {
             out += "Reader chose window: \"\(chosenWindowTitle)\"\n"
         }
+        // The OCR's live stages (permission, window match, capture, recognition)
+        // cannot run in tests; on 2026-10-23 a whole call failed with no record
+        // of which one did.
+        out += "Last caption OCR: \(ocrOutcome)\n"
         for (bundleId, node) in roots {
             var count = 0
             let windows = node.windows

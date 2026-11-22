@@ -12,3 +12,6 @@ DerivedData/
 
 # Packaged app bundle output
 dist/
+
+# Local tool settings
+.claude/settings.local.json

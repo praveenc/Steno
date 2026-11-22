@@ -63,4 +63,6 @@ Record the decision in the Status column before any code changes.
 
 ## Skipped in this audit
 
-- 
+- Live meeting checks on Zoom, WebEx, and Slack.
+- Visual review of the snapshot PNGs.
+- The code on `fix-webex-caption-capture`.

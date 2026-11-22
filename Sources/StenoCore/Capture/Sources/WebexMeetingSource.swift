@@ -313,7 +313,10 @@ struct WebexMeetingSource: MeetingSource {
     /// the dump, so the message body shape is unknown; all three guards are
     /// applied so a body of "text" or "Sender: text" is excluded either way.
     static let chatHistoryMarker = "conversation history"
-    static let chatCellActionHint = "Press Enter key to navigate to the action buttons"
+    /// The tail every chat cell's desc ends with: "Press Enter key to navigate
+    /// to the action buttons" on 46.9, "Press Enter to navigate to the action
+    /// buttons" on 46.10 (2026-11-20 dump). Matched on the part both share.
+    static let chatCellActionHint = "to navigate to the action buttons"
 
     static func isChatSubtree(_ el: any AXNode) -> Bool {
         switch el.role {

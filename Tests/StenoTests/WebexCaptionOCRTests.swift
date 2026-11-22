@@ -151,6 +151,53 @@ struct WebexCaptionOCRTests {
         #expect(acc.lines.map(\.text) == ["Yeah, and, it looks like"])
     }
 
+    // MARK: One name per speaker across misreads
+
+    @Test("Misread spellings of one person map to the first spelling seen")
+    func speakerNamesAreStable() {
+        // Spellings from NoteBuddy's OCR of the 2026-10-23 strip, after the
+        // truncation mark is dropped: spacing, Cyrillic look-alikes (U+041D,
+        // U+0435), and a first letter or two cut off at the strip edge.
+        var names = WebexCaptionOCR.SpeakerNames()
+        #expect(names.canonical("Ben Schiborr(He") == "Ben Schiborr(He")
+        for variant in ["Ben Schiborr (He", "Ben Schiborr(\u{041D}e", "Ben Schiborr(\u{041D}\u{0435}",
+                        "Ben Schiborr(H\u{0435}", "en Schiborr(He", "n Schiborr(He"] {
+            #expect(names.canonical(variant) == "Ben Schiborr(He", "\(variant)")
+        }
+        #expect(names.canonical("Mohamed Omar (A") == "Mohamed Omar (A")
+        #expect(names.canonical("ohamed Omar (A") == "Mohamed Omar (A")
+        #expect(names.canonical("Mohamed Omar A") == "Mohamed Omar (A")
+        #expect(names.canonical("cksri(AWS)") == "cksri(AWS)")
+        #expect(names.canonical("cksri (AWS)") == "cksri(AWS)")
+    }
+
+    @Test("Different people keep different names")
+    func differentPeopleStayApart() {
+        var names = WebexCaptionOCR.SpeakerNames()
+        #expect(names.canonical("Justin Thomas") == "Justin Thomas")
+        #expect(names.canonical("Bhagvan (AWS SA)") == "Bhagvan (AWS SA)")
+        #expect(names.canonical("Ana Smith") == "Ana Smith")
+        // "na Smith" is a cut first letter of Ana; "Dana Smith" is someone else.
+        #expect(names.canonical("Dana Smith") == "Dana Smith")
+        #expect(names.canonical("Al") == "Al")
+        // A two-character key is too short to claim a longer name's suffix.
+        #expect(names.canonical("l") == "l")
+    }
+
+    @Test("A growing caption under shifting spellings collapses to one line")
+    func shiftingSpellingsCollapse() {
+        var names = WebexCaptionOCR.SpeakerNames()
+        var acc = TranscriptAccumulator()
+        for poll in [["Ben Schiborr(He...: Yeah, yeah."],
+                     ["Ben Schiborr (He..: Yeah, yeah. I want to ask"],
+                     ["Ben Schiborr(\u{041D}e...: Yeah, yeah. I want to ask you about that"]] {
+            acc.ingest(visible: names.apply(WebexCaptionOCR.captions(fromLines: poll)))
+        }
+        #expect(acc.lines.map { CapturedLine(speaker: $0.speaker, text: $0.text) } == [
+            CapturedLine(speaker: "Ben Schiborr(He", text: "Yeah, yeah. I want to ask you about that"),
+        ])
+    }
+
     // MARK: Dedup through the accumulator
 
     @Test("Three OCR polls of one growing, then scrolled, caption yield one line")

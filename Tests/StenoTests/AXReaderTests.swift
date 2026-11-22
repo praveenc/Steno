@@ -705,6 +705,18 @@ struct WebexChatExclusionTests {
         #expect(WebexMeetingSource.readAllCaptions(root).isEmpty)
     }
 
+    @Test("A WebEx 46.10 chat cell, whose hint drops \"key\", is excluded by the cell guard")
+    func cellGuard4610() {
+        // The 2026-11-20 dump (WebEx 46.10): "Press Enter to navigate to the
+        // action buttons", where 46.9 said "Press Enter key to navigate".
+        let root = meetingWindow([
+            FakeAXNode(role: "AXCell", desc: "NTD. Happy Thanksgiving all., cksri(AWS), 1:17 PM, Press Enter to navigate to the action buttons", children: [
+                FakeAXNode(role: "AXStaticText", value: "cksri(AWS): NTD. Happy Thanksgiving all."),
+            ]),
+        ])
+        #expect(WebexMeetingSource.readAllCaptions(root).isEmpty)
+    }
+
     @Test("A conversation-history scroll area is excluded by the scroll-area guard")
     func scrollAreaGuard() {
         // A plain AXStaticText caption value directly under the history scroll

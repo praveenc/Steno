@@ -206,6 +206,29 @@ struct SurfaceRenderingTests {
         }
     }
 
+    @Test("General settings render with Screen Recording granted and not granted")
+    func generalFormRendersScreenRecordingStates() {
+        let summarization = SummarizationSettingsModel(settingsURL: nil, secrets: FakeSecrets(), environment: [:])
+        let capture = CaptureSettingsModel(settingsURL: nil)
+        for granted in [true, false] {
+            expectRenders(
+                SettingsView(summarization: summarization, capture: capture, category: .general,
+                             onRunSetupAgain: {}, screenRecordingGranted: { granted }),
+                width: 760,
+                height: 900,
+                "general form, Screen Recording granted: \(granted)"
+            )
+        }
+    }
+
+    @Test("The Screen Recording row shows its action only when not granted")
+    func screenRecordingRowStates() {
+        // The row is the whole of the new behavior; render each state alone so
+        // a missing branch cannot hide behind the rest of the form.
+        expectRenders(ScreenRecordingRow(granted: true, openSettings: {}), width: 320, height: 40, "granted")
+        expectRenders(ScreenRecordingRow(granted: false, openSettings: {}), width: 420, height: 40, "not granted")
+    }
+
     @Test("The guided setup renders at every step")
     func onboardingRendersEveryStep() throws {
         let model = makeModel(transcripts: summTempDir(), summaries: summTempDir())

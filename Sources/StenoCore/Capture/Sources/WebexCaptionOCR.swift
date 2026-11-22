@@ -82,6 +82,56 @@ enum WebexCaptionOCR {
         return name.count >= 2 ? (name, text) : nil
     }
 
+    /// One spelling per speaker across OCR reads.
+    ///
+    /// NoteBuddy's OCR of the 2026-10-23 strip spelled six people 34 ways after
+    /// the truncation mark was dropped: a space before the parenthesis or not,
+    /// Cyrillic look-alikes ("\u{041D}e" for "He"), and a first letter or two cut
+    /// off at the strip's edge. `TranscriptAccumulator` collapses a growing
+    /// caption only within one speaker, so each spelling split it into a new
+    /// line. This maps every spelling to the first one seen for that person.
+    struct SpeakerNames {
+        private var byKey: [String: String] = [:]
+
+        /// Cyrillic letters OCR reads in place of their Latin twins.
+        private static let lookAlikes: [Character: Character] = [
+            "\u{0410}": "a", "\u{0430}": "a", "\u{0412}": "b", "\u{0415}": "e", "\u{0435}": "e",
+            "\u{041D}": "h", "\u{043D}": "h", "\u{041A}": "k", "\u{041C}": "m", "\u{041E}": "o",
+            "\u{043E}": "o", "\u{0420}": "p", "\u{0440}": "p", "\u{0421}": "c", "\u{0441}": "c",
+            "\u{0422}": "t", "\u{0425}": "x", "\u{0445}": "x", "\u{0423}": "y", "\u{0443}": "y",
+        ]
+
+        /// Letters and digits only, lowercased, look-alikes folded to Latin.
+        static func key(_ name: String) -> String {
+            String(name.lowercased().compactMap { ch -> Character? in
+                if let latin = lookAlikes[ch] { return latin }
+                return ch.isLetter || ch.isNumber ? ch : nil
+            })
+        }
+
+        /// The first spelling seen for this person. A key equal to a known one,
+        /// or that known key with its first one or two characters cut off, is
+        /// the same person; a key of three characters or fewer only matches
+        /// exactly, so a short name never claims a longer one.
+        mutating func canonical(_ name: String) -> String {
+            let k = Self.key(name)
+            guard !k.isEmpty else { return name }
+            if let known = byKey[k] { return known }
+            if k.count > 3, let match = byKey.first(where: { known, _ in
+                known.count > k.count && known.count - k.count <= 2 && known.hasSuffix(k)
+            }) {
+                byKey[k] = match.value
+                return match.value
+            }
+            byKey[k] = name
+            return name
+        }
+
+        mutating func apply(_ lines: [CapturedLine]) -> [CapturedLine] {
+            lines.map { CapturedLine(speaker: canonical($0.speaker), text: $0.text, timestamp: $0.timestamp) }
+        }
+    }
+
     // MARK: - Capture half (never reached from tests)
 
     /// Vision confidence floor. NoteBuddy's live strip read at 1.00 on every
@@ -120,6 +170,7 @@ enum WebexCaptionOCR {
         var completedAt = Date.distantPast
         var lines: [CapturedLine] = []
         var lastOutcome = "not run"
+        var names = SpeakerNames()
     }
     private static let state = Mutex(State())
 
@@ -166,7 +217,7 @@ enum WebexCaptionOCR {
                 state.withLock { s in
                     s.inFlight = false
                     s.completedAt = Date()
-                    s.lines = result
+                    s.lines = s.names.apply(result)
                 }
             }
         }

@@ -1,20 +1,32 @@
 schema: spec-driven
 
-# Project context (optional)
-# This is shown to AI when creating artifacts.
-# Add your tech stack, conventions, style guides, domain knowledge, etc.
-# Example:
-#   context: |
-#     Tech stack: TypeScript, React, Node.js
-#     We use conventional commits
-#     Domain: e-commerce platform
+context: |
+  Steno is a single-process macOS app that captures meeting captions from
+  Zoom, WebEx, and Slack through the Accessibility API and writes
+  Obsidian-compatible notes.
+  Stack: Swift (tools-version 6.1), SwiftUI, macOS 26 or later, Swift
+  Testing. No other runtime, service, or UI framework.
+  All logic lives in the StenoCore library target so it is testable
+  without the app entry point.
+  Build and test on the host only through Scripts/swift.sh build and
+  Scripts/swift.sh test, never a bare swift.
+  Commits follow Conventional Commits and run only inside the
+  my-git-workspace container.
 
-# Per-artifact rules (optional)
-# Add custom rules for specific artifacts.
-# Example:
-#   rules:
-#     proposal:
-#       - Keep proposals under 500 words
-#       - Always include a "Non-goals" section
-#     tasks:
-#       - Break tasks into chunks of max 2 hours
+rules:
+  proposal:
+    - No em dashes or en dashes; use commas, colons, semicolons, or parentheses.
+    - Put each sentence on its own line.
+  design:
+    - No em dashes or en dashes; use commas, colons, semicolons, or parentheses.
+    - Put each sentence on its own line.
+    - Record decisions with the alternatives considered and why they lost.
+  specs:
+    - No em dashes or en dashes; use commas, colons, semicolons, or parentheses.
+    - Put each sentence on its own line.
+    - Use delta headers (ADDED, MODIFIED, REMOVED Requirements).
+    - Each requirement states SHALL or MUST and has at least one scenario.
+    - Each scenario uses WHEN and THEN bullets.
+  tasks:
+    - No em dashes or en dashes; use commas, colons, semicolons, or parentheses.
+    - Include a task to run Scripts/swift.sh test and openspec validate --strict.

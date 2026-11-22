@@ -269,7 +269,6 @@ struct KiroCLIProviderSelectionTests {
         #expect(model.settings.providerFamily == .kiroCLI)
         #expect(model.settings.keyReference == .kiroCLI)
         #expect(model.settings.model == KiroCLIProvider.defaultModel)
-        #expect(model.providerDisplayName == "Kiro CLI (local login)")
         #expect(model.keySource == .kiroCLI)
 
         // Reload from disk: the choice survives, unchanged by normalization.

@@ -9,6 +9,20 @@ history see `CHANGELOG.md`.
 The installed app (built 2026-10-28, CDHash `8c503197`) is the UI redesign without that branch, so WebEx captions are read by `main`'s older reader and the check is not running; to run it, install `main` plus that branch.
 The branch forks from `main` before the two Zoom fixes and the UI redesign below; land it by cherry-picking its commits onto `main` (no rebase), then archive.
 
+## Recently shipped: audit cleanup
+
+The 2026-11-21 audit (`docs/improvements.md`, one Status per finding) is closed except B8.
+Group A (16 items, merged as `c7a44f1`): unreferenced symbols and test-only accessors removed, onboarding state written atomically, stale comments corrected, and every spec Purpose written.
+Group B, with owner decisions recorded per row:
+- Three archived OpenSpec changes: `remove-provider-display-name` (the unused host-derived name is gone; the spec names the picker label), `add-prompt-duration` (the request header carries `Duration:`), and `pass-kiro-prompt-on-stdin` (a prompt over the 1 MiB `ARG_MAX` failed with `E2BIG`; kiro-cli now reads it from stdin, checked live).
+- Small fixes: a 15 second kiro-cli model list timeout, app model tests isolated from the real `~/.steno`, and the Notes index read moved off the main actor.
+- Removed: `isSetupNeeded`, `MeetingObservation.transcriptText`, the two session seeds, and the `stash/webex-caption-capture` pointer (its work is in `main`'s history at `4b33995`).
+- Kept by decision: the OpenAI-compatible provider, `summariesDirectoryPath`, the structured summary path, CI, and the four tool folders.
+- `openspec/config.yaml` has the stack and style rules.
+
+Blocked: B8, the Zoom "Time remaining" reset rule, needs live timer readings; its proposal and design are staged in `docs/zoom-time-remaining/`.
+The suite is 447 tests.
+
 ## Recently shipped: UI redesign
 
 `ui-redesign` (archived): a visual and interaction redesign of every surface, built on `feat/ui-redesign` on 2026-10-28 and in daily use since.
@@ -233,14 +247,12 @@ out of scope for Steno's local-only single-process model.
 
 ## Known follow-ups (not yet scheduled)
 
-- Zoom connected-time reset is inert on this paid account. Zoom shows `Time remaining, H:MM:SS` counting down to the meeting's own end (three reads of the 2026-10-27 morning call, 17:02Z, 17:48Z, 20:27Z, all add up to 2026-10-29 19:30Z; the afternoon call read `50:49`). `parseConnectedElapsed` assumes the free plan's 40-minute cap, so any value above 40:00 parses to 0 and no reset fires. A reset on this account is the remaining time jumping up, which needs its own rule and change. Today the title and meeting id still split back-to-back meetings when they differ.
+- Zoom connected-time reset is inert on this paid account. Zoom shows `Time remaining, H:MM:SS` counting down to the meeting's own end (three reads of the 2026-10-27 morning call, 17:02Z, 17:48Z, 20:27Z, all add up to 2026-10-29 19:30Z; the afternoon call read `50:49`). `parseConnectedElapsed` assumes the free plan's 40-minute cap, so any value above 40:00 parses to 0 and no reset fires. Today the title and meeting id still split back-to-back meetings when they differ. The proposal and design are in `docs/zoom-time-remaining/`, blocked on the live readings listed in its design.
 - The Notes list shows the in-progress recording as an untitled row with a Summarize button (top row of the 2026-10-27 screenshot); summarizing it mid-call writes a partial note. Hide or label the live transcript's row.
 - `SummaryStore.index` still reads every note's frontmatter on each Notes refresh to match
-  notes to transcripts. Caching that index is a larger change, deferred deliberately.
+  notes to transcripts, now off the main actor. Caching that index is a larger change, deferred deliberately.
 - The AX tree walk still runs synchronously on the main actor each poll; moving it off the
   main actor or capping node counts is a possible future performance change.
-- The six capability specs still carry the placeholder `## Purpose  TBD` line from their
-  archive scaffolding; a one-time cleanup could fill these in.
 
 ## History
 

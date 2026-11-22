@@ -5,11 +5,18 @@ history see `CHANGELOG.md`.
 
 ## Active change
 
-`feat/ui-redesign` (this branch): visual and interaction redesign of every surface (Library sidebar with a Settings gear, in-window Settings, toolbar status capsule, new meeting rows, Quick Look transcripts, stats strip). Plan, tasks, and changelog are in `docs/ui-redesign/`; the OpenSpec delta and the installed-app review are still open there.
-
 `fix-webex-caption-capture` is open on its own branch, not on `main`, waiting on the next WebEx call with captions on; that branch's `STATUS.md` and change artifacts say what to check.
-The installed app (built 2026-10-27, CDHash `2ce8a1f4`) is `main` plus that branch, so the check runs from it.
-The branch forks from `main` before the two Zoom fixes below; land it by cherry-picking its commits onto `main` (no rebase), then archive.
+The installed app (built 2026-10-28, CDHash `8c503197`) is the UI redesign without that branch, so WebEx captions are read by `main`'s older reader and the check is not running; to run it, install `main` plus that branch.
+The branch forks from `main` before the two Zoom fixes and the UI redesign below; land it by cherry-picking its commits onto `main` (no rebase), then archive.
+
+## Recently shipped: UI redesign
+
+`ui-redesign` (archived): a visual and interaction redesign of every surface, built on `feat/ui-redesign` on 2026-10-28 and in daily use since.
+The sidebar is a Library (All Meetings, This Week, This Month, with counts) with a Settings button in a footer bar; Settings is a page in the main window with General, AI Provider, and Advanced sections; capture status is a capsule in the toolbar; rows have a date tile, one trailing control, Quick Look for the transcript, and every action in the context menu; a stats strip sits above the list, and its No summary figure filters the list.
+Plan, owner decisions, and changelog are in `docs/ui-redesign/`; screenshots of every surface, before and after, are in `docs/ui-redesign/screenshots/`.
+Writing the spec delta found that the provider banner's Open Settings (a `SettingsLink`) did nothing, because Steno has no Settings scene; it now opens the AI Provider section.
+Not confirmed item by item: active-window colors, popovers, Quick Look, Grant Access opening the Accessibility pane, and no focused field when Settings opens.
+The Zoom speaker fix is confirmed: every Zoom caption line from 2026-11-02 to 2026-11-20 has a speaker.
 
 ## Recently shipped: Zoom screen-share split and caption speakers
 
@@ -21,7 +28,7 @@ The 37 split transcripts were merged into 4 and re-summarized; the originals and
 `fix-zoom-caption-speaker` (archived): Zoom 7.2.2 (installed 2026-09-23) moved the caption speaker from an `AXImage` to the cell's first `AXStaticText`, so from 2026-09-25 on almost no Zoom line had a speaker.
 The reader takes the first static text as the speaker when a cell has no image and more than one text; the last text stays the caption.
 
-Not yet field-confirmed: a Zoom call with a screen share on the installed build (expect one transcript, titled with the topic), and `Speaker: text` lines in the next Zoom transcript.
+Not yet field-confirmed: a Zoom call with a screen share on the installed build (expect one transcript, titled with the topic). Speaker lines are confirmed (see the UI redesign entry).
 
 ## Recently shipped: kiro-cli v3
 

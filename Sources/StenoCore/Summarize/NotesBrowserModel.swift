@@ -89,17 +89,6 @@ final class NotesBrowserModel {
         self.coordinator = coordinator
     }
 
-    /// Wire the default transcripts directory and a default coordinator.
-    static func makeDefault() -> NotesBrowserModel {
-        let transcripts = (try? TranscriptStore.defaultDirectory())
-            ?? URL(fileURLWithPath: NSTemporaryDirectory())
-                .appendingPathComponent("Steno/transcripts", isDirectory: true)
-        return NotesBrowserModel(
-            transcriptsDirectory: transcripts,
-            coordinator: .makeDefault()
-        )
-    }
-
     /// Recompute the list and each row's summary status from disk. A missing
     /// transcripts directory yields an empty list rather than an error.
     ///

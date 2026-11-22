@@ -109,7 +109,7 @@ struct NotesBrowserModelTests {
         #expect(model.entries[0].title == "Untitled meeting")
     }
 
-    @Test("noteURL resolves through the coordinator")
+    @Test("noteURL resolves through the summary store")
     func noteURLResolvesThroughCoordinator() async throws {
         let transcripts = summTempDir()
         let summaries = summTempDir()
@@ -120,10 +120,10 @@ struct NotesBrowserModelTests {
         await model.refresh()
 
         let entry = try #require(model.entries.first)
-        // Both the model and the coordinator resolve through the same index, so
-        // their URLs match exactly; the written path may differ only by the
-        // /private symlink, so compare it by filename.
-        #expect(model.noteURL(for: entry) == coordinator.noteURL(forTranscript: zoom))
+        // The model and the store resolve through the same index, so their URLs
+        // match exactly; the written path may differ only by the /private
+        // symlink, so compare it by filename.
+        #expect(model.noteURL(for: entry) == SummaryStore(directory: summaries).noteURL(forTranscript: zoom))
         #expect(model.noteURL(for: entry)?.lastPathComponent == noteURL.lastPathComponent)
     }
 

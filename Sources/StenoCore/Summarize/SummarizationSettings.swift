@@ -153,7 +153,7 @@ struct SummarizationSettings: Codable, Sendable, Equatable {
         let isAnthropicModel = m.contains("anthropic") || m.contains("claude")
         if isBedrockHost, isAnthropicModel, s.providerFamily != .bedrockRuntimeSigV4 {
             s.providerFamily = .bedrockRuntimeSigV4
-            let region = SummarizationSettings.regionFromBedrockHost(host)
+            let region = BedrockRuntimeProvider.region(fromHost: host)
             if let u = URL(string: "https://bedrock-runtime.\(region).amazonaws.com") {
                 s.endpointBaseURL = u
             }
@@ -164,17 +164,6 @@ struct SummarizationSettings: Codable, Sendable, Equatable {
             }
         }
         return s
-    }
-
-    /// Extract the region from a Bedrock host such as
-    /// `bedrock-runtime.us-west-2.amazonaws.com` or
-    /// `bedrock-mantle.us-west-2.api.aws`. Falls back to us-west-2.
-    static func regionFromBedrockHost(_ host: String) -> String {
-        let parts = host.split(separator: ".")
-        if parts.count >= 2, parts[0].hasPrefix("bedrock") {
-            return String(parts[1])
-        }
-        return "us-west-2"
     }
 
     /// Default settings file location.

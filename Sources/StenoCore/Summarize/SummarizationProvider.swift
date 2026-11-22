@@ -121,7 +121,7 @@ enum SummaryPrompt {
 /// decodes into the legacy structured shape. An empty response is a `decode`
 /// error handled best-effort by the coordinator.
 enum SummaryDecoding {
-    static func extractJSONObject(_ text: String) -> String? {
+    private static func extractJSONObject(_ text: String) -> String? {
         var s = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if s.hasPrefix("```") {
             if let firstNewline = s.firstIndex(of: "\n") {

@@ -222,6 +222,7 @@ The provider SHALL run kiro-cli with a Steno-owned agent that declares no tools,
 The provider SHALL resolve the kiro-cli binary from PATH and fall back to the standard toolbox location, SHALL report a not-configured error when the binary is absent, and SHALL report a no-access error that mentions kiro-cli login when kiro-cli exits nonzero.
 Kiro CLI summary generation SHALL use a bounded 20-minute timeout, independently of the shorter shared timeout used by credential helpers, so observed valid long-running summaries can complete without allowing a hung process to run indefinitely.
 A timeout error SHALL identify the elapsed timeout and suggest retrying, and SHALL NOT imply that the user must log in.
+The provider SHALL pass the prompt to kiro-cli on standard input, not as a command-line argument, so a transcript larger than the operating system's argument size limit is still summarized and the transcript never appears in the process list.
 No token or credential SHALL be included in any error message.
 
 #### Scenario: Runs kiro-cli and decodes the summary
@@ -255,6 +256,14 @@ No token or credential SHALL be included in any error message.
 #### Scenario: An edited agent file is restored
 - **WHEN** the agent file in the working directory differs from Steno's definition
 - **THEN** Steno rewrites it before running kiro-cli
+
+#### Scenario: The prompt travels on standard input
+- **WHEN** the provider runs kiro-cli
+- **THEN** the summarization prompt is written to kiro-cli's standard input and no command-line argument contains the transcript
+
+#### Scenario: A transcript over the argument limit is summarized
+- **WHEN** the prompt is larger than the operating system's argument size limit (`ARG_MAX`, 1 MiB on macOS)
+- **THEN** kiro-cli still starts and receives the whole prompt
 
 ### Requirement: Summarization attempt logging
 Steno SHALL append one record per summarization attempt to a durable log at every

@@ -2,11 +2,12 @@ import Foundation
 import Testing
 @testable import StenoCore
 
-/// Captures the executable and arguments handed to the fake subprocess, so a
-/// test can assert on the exact kiro-cli invocation.
+/// Captures the executable, arguments, and stdin handed to the fake
+/// subprocess, so a test can assert on the exact kiro-cli invocation.
 private final class ArgsBox: @unchecked Sendable {
     var executable = ""
     var arguments: [String] = []
+    var input: Data?
 }
 
 /// The local kiro-cli provider, its subprocess wiring, and the supporting key
@@ -31,14 +32,22 @@ struct KiroCLIProviderTests {
             model: "claude-sonnet-4.6",
             binaryPath: "/opt/kiro-cli",
             isExecutable: { _ in true },
-            runProcess: { exe, args in
+            runProcess: { exe, args, input in
                 box.executable = exe
                 box.arguments = args
+                box.input = input
                 return Data(sampleSummaryJSON.utf8)
             }
         )
 
         let summary = try await provider.summarize(request(transcript: "MARKER-TRANSCRIPT-XYZ"))
+
+        // The prompt travels on stdin: an argument is capped by ARG_MAX and is
+        // visible to every local process through ps.
+        let stdin = String(decoding: try #require(box.input), as: UTF8.self)
+        #expect(stdin.contains("MARKER-TRANSCRIPT-XYZ"))
+        #expect(stdin.hasPrefix(SummaryPrompt.instruction()))
+        #expect(!box.arguments.contains { $0.contains("MARKER-TRANSCRIPT-XYZ") })
 
         #expect(summary.title == "Weekly sync")
         #expect(summary.participants == ["Alice", "Bob"])
@@ -58,8 +67,6 @@ struct KiroCLIProviderTests {
         let agent = try #require(box.arguments.firstIndex(of: "--agent"))
         #expect(box.arguments[agent + 1] == KiroCLIProvider.agentName)
         #expect(!box.arguments.contains("--require-mcp-startup"))
-        // The prompt is the last argument and carries the transcript.
-        #expect(box.arguments.last?.contains("MARKER-TRANSCRIPT-XYZ") == true)
     }
 
     @Test("Kiro summaries use a longer bounded timeout than credential helpers")
@@ -86,7 +93,7 @@ struct KiroCLIProviderTests {
             model: "   ",
             binaryPath: "/opt/kiro-cli",
             isExecutable: { _ in true },
-            runProcess: { exe, args in
+            runProcess: { exe, args, _ in
                 box.executable = exe
                 box.arguments = args
                 return Data(sampleSummaryJSON.utf8)
@@ -102,7 +109,7 @@ struct KiroCLIProviderTests {
             model: "claude-sonnet-4.6",
             binaryPath: "/no/such/kiro-cli",
             isExecutable: { _ in false },
-            runProcess: { _, _ in Data() }
+            runProcess: { _, _, _ in Data() }
         )
         do {
             _ = try await provider.summarize(request())
@@ -125,7 +132,7 @@ struct KiroCLIProviderTests {
             model: "claude-sonnet-4.6",
             binaryPath: "/opt/kiro-cli",
             isExecutable: { _ in true },
-            runProcess: { _, _ in throw ProcessFailure() }
+            runProcess: { _, _, _ in throw ProcessFailure() }
         )
         do {
             _ = try await provider.summarize(request(transcript: "SECRET-TRANSCRIPT-CONTENT"))
@@ -148,7 +155,7 @@ struct KiroCLIProviderTests {
             model: "claude-sonnet-4.6",
             binaryPath: "/opt/kiro-cli",
             isExecutable: { _ in true },
-            runProcess: { _, _ in throw SummarizationError.noAccess("kiro-cli exited 1: not signed in") }
+            runProcess: { _, _, _ in throw SummarizationError.noAccess("kiro-cli exited 1: not signed in") }
         )
         do {
             _ = try await provider.summarize(request())
@@ -167,7 +174,7 @@ struct KiroCLIProviderTests {
             model: "claude-sonnet-4.6",
             binaryPath: "/opt/kiro-cli",
             isExecutable: { _ in true },
-            runProcess: { _, _ in Data(wrapped.utf8) }
+            runProcess: { _, _, _ in Data(wrapped.utf8) }
         )
         let summary = try await provider.summarize(request())
         #expect(summary.title == "Weekly sync")

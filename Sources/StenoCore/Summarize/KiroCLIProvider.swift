@@ -33,7 +33,8 @@ struct KiroCLIProvider: SummarizationProvider {
     /// Whether a path is an executable file. Injectable so the missing-binary
     /// path is testable without touching the real file system.
     let isExecutable: @Sendable (String) -> Bool
-    let runProcess: @Sendable (String, [String]) async throws -> Data
+    /// Runs kiro-cli: executable, arguments, and the bytes for its stdin.
+    let runProcess: @Sendable (String, [String], Data?) async throws -> Data
 
     /// Kiro summary generation can legitimately take several minutes for long
     /// transcripts. Keep it bounded, but do not reuse the short helper timeout.
@@ -74,7 +75,7 @@ struct KiroCLIProvider: SummarizationProvider {
         binaryPath: String? = nil,
         extraArguments: [String] = [],
         isExecutable: @escaping @Sendable (String) -> Bool = { FileManager.default.isExecutableFile(atPath: $0) },
-        runProcess: @escaping @Sendable (String, [String]) async throws -> Data = KiroCLIProvider.runProcessDefault
+        runProcess: @escaping @Sendable (String, [String], Data?) async throws -> Data = KiroCLIProvider.runProcessDefault
     ) {
         let trimmed = model.trimmingCharacters(in: .whitespacesAndNewlines)
         self.model = trimmed.isEmpty ? KiroCLIProvider.defaultModel : trimmed
@@ -91,6 +92,8 @@ struct KiroCLIProvider: SummarizationProvider {
                 + "then select the kiro-cli provider again."
             )
         }
+        // The prompt goes on stdin: an argument is capped by ARG_MAX (1 MiB, so
+        // a long meeting failed with E2BIG) and is visible to every process via ps.
         let prompt = SummaryPrompt.instruction() + "\n\n" + SummaryPrompt.userContent(request)
         let arguments = [
             "chat",
@@ -98,11 +101,11 @@ struct KiroCLIProvider: SummarizationProvider {
             "--agent", KiroCLIProvider.agentName,
             "--model", model,
             "--trust-tools="
-        ] + extraArguments + [prompt]
+        ] + extraArguments
 
         let data: Data
         do {
-            data = try await runProcess(binaryPath, arguments)
+            data = try await runProcess(binaryPath, arguments, Data(prompt.utf8))
         } catch let error as SummarizationError {
             throw error
         } catch {
@@ -191,12 +194,13 @@ struct KiroCLIProvider: SummarizationProvider {
 
     /// The same runner with a caller-chosen deadline, for short calls such as
     /// listing models.
-    static func runProcess(timeout: TimeInterval) -> @Sendable (String, [String]) async throws -> Data {
-        { executable, arguments in
+    static func runProcess(timeout: TimeInterval) -> @Sendable (String, [String], Data?) async throws -> Data {
+        { executable, arguments, input in
             try await SubprocessRunner.run(
                 executable: executable,
                 arguments: arguments,
                 currentDirectory: KiroCLIProvider.workingDirectory(),
+                input: input,
                 timeout: timeout,
                 timeoutError: KiroCLIProvider.timeoutError,
                 failure: { status, _ in

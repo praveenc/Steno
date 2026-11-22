@@ -85,6 +85,24 @@ func summTempDir() -> URL {
         .appendingPathComponent("StenoSumm-\(UUID().uuidString)", isDirectory: true)
 }
 
+/// A coordinator over a temporary directory, with summarization off and no
+/// network, so a test that builds an `AppModel` never reads the user's
+/// `~/.steno` settings or writes notes or logs there.
+@MainActor
+func isolatedCoordinator(directory: URL = summTempDir()) -> SummarizationCoordinator {
+    SummarizationCoordinator(
+        settingsProvider: {
+            var settings = SummarizationSettings.defaults
+            settings.enabled = false
+            return settings
+        },
+        keyResolver: KeyResolver(environment: [:], secrets: FakeSecrets()),
+        transport: FakeTransport(json: sampleSummaryJSON),
+        notesDirectory: { directory },
+        logsDirectory: { directory.appendingPathComponent("logs", isDirectory: true) }
+    )
+}
+
 /// A sample MeetingSummary as JSON, as a model would emit it.
 let sampleSummaryJSON = """
 {

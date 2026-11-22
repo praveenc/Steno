@@ -133,9 +133,4 @@ struct NotesWeekGroupingTests {
         let sections = NotesBrowserModel.group(windowed, now: now, calendar: cal)
         #expect(sections.map(\.title) == ["This Week", "Last Week"])
     }
-
-    @Test("time windows have stable labels and picker order")
-    func timeWindowLabelsAndOrder() {
-        #expect(NoteTimeWindow.allCases.map(\.label) == ["This Week", "This Month", "All"])
-    }
 }

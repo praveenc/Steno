@@ -63,17 +63,7 @@ final class SummarizationSettingsModel {
         }
     }
 
-    // MARK: - Toggles (persist on change)
-
-    var isEnabled: Bool {
-        get { settings.enabled }
-        set { settings.enabled = newValue; persist() }
-    }
-
-    var isAutomaticOnEnd: Bool {
-        get { settings.automaticOnEnd }
-        set { settings.automaticOnEnd = newValue; persist() }
-    }
+    // MARK: - Mode (persists on change)
 
     /// The summarization mode, derived from and written back to the two booleans:
     /// off when disabled, else automatic when running on session end, else manual.

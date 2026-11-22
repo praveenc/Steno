@@ -54,15 +54,6 @@ enum NoteTimeWindow: String, CaseIterable, Identifiable, Sendable {
     case all
 
     var id: String { rawValue }
-
-    /// The label shown in the picker.
-    var label: String {
-        switch self {
-        case .thisWeek: return "This Week"
-        case .thisMonth: return "This Month"
-        case .all: return "All"
-        }
-    }
 }
 
 /// Backs the meeting list. Lists recorded transcripts, derives a row from each

@@ -116,10 +116,11 @@ final class SummarizationCoordinator {
 
     // MARK: - Status queries
 
-    /// The current notes indexed by the transcript filename they record, for the
-    /// browser to resolve status, titles, and opening in one pass.
-    func notesIndex() -> [String: SummaryStore.NoteRef] {
-        store.index()
+    /// The store over the current notes directory, for the browser to index off
+    /// the main actor. Resolving it reads only the settings file; `index()`
+    /// reads every note.
+    func notesStore() -> SummaryStore {
+        store
     }
 
     // MARK: - Pipeline (best-effort)

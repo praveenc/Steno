@@ -9,7 +9,7 @@ import Foundation
 /// friendly name is not derivable from a transcript, so the note for a transcript
 /// is found by scanning the directory for the note whose frontmatter `source`
 /// matches the transcript filename.
-struct SummaryStore {
+struct SummaryStore: Sendable {
     let directory: URL
 
     init(directory: URL) { self.directory = directory }

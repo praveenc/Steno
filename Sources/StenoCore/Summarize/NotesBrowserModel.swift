@@ -85,18 +85,19 @@ final class NotesBrowserModel {
     ///
     /// The scan reads every note file and, for any transcript without a persisted
     /// duration, the transcript body, so its cost grows with the size of the
-    /// user's archive. It therefore runs off the main actor and only the finished
-    /// result is assigned here. The index and the entries are assigned from one
+    /// user's archive. Both the note index and the transcript scan therefore run
+    /// off the main actor and only the finished result is assigned here. The index and the entries are assigned from one
     /// scan, so a row's title and summary status can never come from different
     /// passes over the directories.
     func refresh() async {
         let directory = transcriptsDirectory
-        let notes = coordinator.notesIndex()
+        let store = coordinator.notesStore()
         // `FileManager.default` is referenced inside the closure rather than
         // captured: `FileManager` is not `Sendable`, and the shared instance is
         // documented safe to use from several threads.
-        let scanned = await Task.detached {
-            Self.scan(transcriptsDirectory: directory, noteIndex: notes)
+        let (notes, scanned) = await Task.detached {
+            let notes = store.index()
+            return (notes, Self.scan(transcriptsDirectory: directory, noteIndex: notes))
         }.value
         noteIndex = notes
         entries = scanned

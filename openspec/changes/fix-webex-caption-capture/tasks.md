@@ -21,5 +21,15 @@
 - [x] 4.1 `Scripts/swift.sh build` warning-free; `Scripts/swift.sh test` green three times (443 tests); `summarization.jsonl` and the WebEx dump unchanged by the suite
 - [x] 4.2 No U+2014 or U+2013 in any touched file
 - [x] 4.3 Bundle and install (CDHash `37024104`); user re-granted Accessibility
-- [ ] 4.4 Live WebEx call with captions on: Screen Recording granted, speech in the transcript, no chat lines
-- [ ] 4.5 Validate strictly; merge fast-forward to `main`; archive on `main`; commit the archive
+- [x] 4.4 First live WebEx call (2026-10-23): failed. Screenshots of the controls window read nothing; two lines from a chat notification. NoteBuddy captured 863 captions from the meeting window's strip
+
+## 5. Revision after the 2026-10-23 call
+
+- [x] 5.1 OCR the meeting window's bottom 20 percent, not the controls window; `findMeetingWindow` excludes the controls window
+- [x] 5.2 Skip the overlay reader while the controls window is present
+- [x] 5.3 Drop trailing name truncation (`...`, `..`, U+2026) so one caption keeps one speaker
+- [x] 5.4 Print the last OCR outcome in the WebEx diagnostic
+- [x] 5.5 Tests: OCR targets the meeting window; overlay skipped with the controls window and read without it; strip is the image bottom; truncated spellings collapse and dedup; dump prints the outcome; fault-inject each
+- [x] 5.6 Build warning-free; 445 tests green three times; user logs untouched
+- [ ] 5.7 Bundle and install; next WebEx call: speech in the transcript, no chat lines; if empty, the dump's `Last caption OCR` line
+- [ ] 5.8 Validate strictly; merge fast-forward to `main`; archive on `main`; commit the archive

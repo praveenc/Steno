@@ -59,7 +59,7 @@ Record the decision in the Status column before any code changes.
 | B16 | Branch `stash/webex-caption-capture` | Its tip is an ancestor of `main`. It holds no unique commit. `fix-webex-caption-capture` holds the five unique commits and `STATUS.md` covers it. | Delete the `stash/` pointer, or keep it as a bookmark. | done 2c07a78 |
 | B17 | `CHANGELOG.md` line 21 | Says transcripts go to `~/Library/Application Support/Steno/transcripts/`. They go to `~/.steno/transcripts/`. | Left unchanged on purpose. The owner's rule forbids manual CHANGELOG edits. | dropped: owner rule |
 | B18 | `openspec/config.yaml` | `context` and `rules` are the empty template. | Fill `context` with the stack (Swift 6.1, SwiftUI, macOS 26, Swift Testing) and `rules` with the style rules (no dashes, one sentence per line, SHALL/MUST scenarios). | approved: fill config |
-| B19 | `NotesBrowserModel.refresh()` | `coordinator.notesIndex()` reads every note file on the main actor. Only the transcript scan runs detached. `STATUS.md` records this. | Move the index read into the detached task, or cache the index. | approved: move the index read off the main actor |
+| B19 | `NotesBrowserModel.refresh()` | `coordinator.notesIndex()` reads every note file on the main actor. Only the transcript scan runs detached. `STATUS.md` records this. | Move the index read into the detached task, or cache the index. | done b077225 |
 
 ## Skipped in this audit
 

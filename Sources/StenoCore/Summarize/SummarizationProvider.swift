@@ -20,6 +20,9 @@ enum SummaryPrompt {
         Markdown note: no code fences, no preamble, no JSON.
 
         Hard rules:
+        - Work from this message alone. Do not call any tool, and do not load \
+        any skill or resource: the meeting header and transcript below are all \
+        you need.
         - Evidence first. Use only what the transcript supports. Do not invent \
         data, metrics, quotes, names, dates, or outcomes.
         - Preserve detail. Capture every substantive point, decision, number, \

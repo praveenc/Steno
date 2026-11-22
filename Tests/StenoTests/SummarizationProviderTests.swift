@@ -144,6 +144,13 @@ struct SummaryPromptTests {
         #expect(!SummaryPrompt.userContent(short).contains("Duration:"))
     }
 
+    @Test("The instruction forbids tools and skills")
+    func instructionForbidsTools() {
+        let p = SummaryPrompt.instruction()
+        #expect(p.contains("Do not call any tool"))
+        #expect(p.contains("load any skill or resource"))
+    }
+
     @Test("The Appendix takes metadata from the meeting header")
     func appendixUsesHeader() {
         #expect(SummaryPrompt.instruction().contains("from the meeting header or the transcript"))

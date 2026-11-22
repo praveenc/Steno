@@ -216,7 +216,13 @@ struct KiroCLIProviderTests {
         #expect((json["tools"] as? [Any])?.isEmpty == true)
         #expect((json["allowedTools"] as? [Any])?.isEmpty == true)
         #expect(json["mcpServers"] == nil)
-        #expect(((json["permissions"] as? [String: Any])?["rules"] as? [Any])?.isEmpty == true)
+        // One deny rule, the smallest form kiro-cli's agent auto-upgrade leaves
+        // alone; with no rules it rewrites the file to allow fs_read on ./**.
+        let rules = try #require((json["permissions"] as? [String: Any])?["rules"] as? [[String: Any]])
+        #expect(rules.count == 1)
+        #expect(rules.first?["capability"] as? String == "fs_read")
+        #expect(rules.first?["effect"] as? String == "deny")
+        #expect(rules.first?["match"] as? [String] == ["**"])
 
         // A stale or edited file is rewritten on the next run.
         try Data("{}".utf8).write(to: file)
@@ -224,6 +230,64 @@ struct KiroCLIProviderTests {
         let again = try #require(
             try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
         #expect(again["name"] as? String == KiroCLIProvider.agentName)
+    }
+
+    /// A temp directory holding a fake toolbox bundle: `<root>/sandbox/kiro-cli`
+    /// (a bash launcher like the toolbox shim), optionally `<root>/kiro-cli`
+    /// (the real executable), and `bin/kiro-cli`, a PATH entry linking to the
+    /// launcher, as `~/.local/bin/kiro-cli` does.
+    private func fakeToolbox(withExecutable: Bool) throws -> (root: URL, bin: URL) {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("steno-kiro-shim-\(UUID().uuidString)", isDirectory: true)
+        let sandbox = root.appendingPathComponent("sandbox", isDirectory: true)
+        let bin = root.appendingPathComponent("bin", isDirectory: true)
+        try fm.createDirectory(at: sandbox, withIntermediateDirectories: true)
+        try fm.createDirectory(at: bin, withIntermediateDirectories: true)
+        let shim = sandbox.appendingPathComponent("kiro-cli")
+        try Data("#!/bin/bash\nexec aim sandbox --client kiro-cli \"$@\"\n".utf8).write(to: shim)
+        try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: shim.path)
+        if withExecutable {
+            let real = root.appendingPathComponent("kiro-cli")
+            try Data([0xCF, 0xFA, 0xED, 0xFE, 0, 0, 0, 0]).write(to: real)
+            try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: real.path)
+        }
+        try fm.createSymbolicLink(at: bin.appendingPathComponent("kiro-cli"), withDestinationURL: shim)
+        return (root, bin)
+    }
+
+    @Test("a toolbox launcher script resolves to the kiro-cli executable it runs")
+    func resolvesPastTheSandboxShim() throws {
+        let (root, bin) = try fakeToolbox(withExecutable: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let path = KiroCLIProvider.resolveBinaryPath(environment: ["PATH": bin.path])
+        #expect(URL(fileURLWithPath: path).resolvingSymlinksInPath().path
+            == root.appendingPathComponent("kiro-cli").resolvingSymlinksInPath().path)
+    }
+
+    @Test("KIRO_CLI_PATH wins over the launcher's sibling, as in the shim")
+    func kiroCLIPathWins() throws {
+        let (root, bin) = try fakeToolbox(withExecutable: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let other = root.appendingPathComponent("other-kiro-cli")
+        try Data([0xCF, 0xFA, 0xED, 0xFE]).write(to: other)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: other.path)
+        let path = KiroCLIProvider.resolveBinaryPath(environment: ["PATH": bin.path, "KIRO_CLI_PATH": other.path])
+        #expect(path == other.path)
+    }
+
+    @Test("a launcher with no bundled executable, or a real binary, is used as found")
+    func usesFoundBinaryOtherwise() throws {
+        let (root, bin) = try fakeToolbox(withExecutable: false)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let found = bin.appendingPathComponent("kiro-cli").path
+        #expect(KiroCLIProvider.resolveBinaryPath(environment: ["PATH": bin.path]) == found)
+
+        let realDir = root.appendingPathComponent("real", isDirectory: true)
+        try FileManager.default.createDirectory(at: realDir, withIntermediateDirectories: true)
+        let real = realDir.appendingPathComponent("kiro-cli")
+        try Data([0xCF, 0xFA, 0xED, 0xFE]).write(to: real)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: real.path)
+        #expect(KiroCLIProvider.resolveBinaryPath(environment: ["PATH": realDir.path]) == real.path)
     }
 
     @Test("the kiro-cli key reference resolves to a non-empty sentinel")

@@ -53,11 +53,11 @@ struct KiroCLIProvider: SummarizationProvider {
     /// The workspace agent Steno runs kiro-cli with. See `agentDefinition`.
     static let agentName = "steno-summarizer"
 
-    /// A tool-less agent: no tools, nothing auto-approved, no permission rules,
-    /// no MCP servers, so the model answers from the inlined transcript and can
-    /// touch nothing. Written in the universal format kiro-cli's auto-upgrade
-    /// produces (it adds the empty `permissions`), so kiro-cli leaves it alone
-    /// instead of rewriting it and dropping a `.bak` beside it on every run.
+    /// A tool-less agent: no tools, nothing auto-approved, no MCP servers, and
+    /// file reads denied, so the model answers from the prompt and can touch
+    /// nothing. kiro-cli 3.5's agent auto-upgrade rewrites an agent with no
+    /// permission rules (adding an fs_read allow for `./**`) and leaves a `.bak`
+    /// beside it on every run; one deny rule is a form it leaves alone.
     static let agentDefinition = """
         {
           "name": "\(agentName)",
@@ -65,7 +65,13 @@ struct KiroCLIProvider: SummarizationProvider {
           "tools": [],
           "allowedTools": [],
           "permissions": {
-            "rules": []
+            "rules": [
+              {
+                "capability": "fs_read",
+                "match": ["**"],
+                "effect": "deny"
+              }
+            ]
           }
         }
         """
@@ -134,19 +140,52 @@ struct KiroCLIProvider: SummarizationProvider {
     /// Resolve the kiro-cli binary: an executable found on PATH wins, then the
     /// standard toolbox location, else the bare name (which fails cleanly as a
     /// not-configured error at call time). A Finder-launched app inherits only a
-    /// minimal PATH, so the toolbox fallback matters.
-    static func resolveBinaryPath(fileManager: FileManager = .default) -> String {
-        let env = ProcessInfo.processInfo.environment
-        if let path = env["PATH"] {
+    /// minimal PATH, so the toolbox fallback matters. A launcher script found
+    /// either way is followed to the executable it runs (see `bypassLauncher`).
+    static func resolveBinaryPath(
+        environment: [String: String] = ProcessInfo.processInfo.environment,
+        fileManager: FileManager = .default
+    ) -> String {
+        if let path = environment["PATH"] {
             for dir in path.split(separator: ":") where !dir.isEmpty {
                 let candidate = "\(dir)/kiro-cli"
-                if fileManager.isExecutableFile(atPath: candidate) { return candidate }
+                if fileManager.isExecutableFile(atPath: candidate) {
+                    return bypassLauncher(candidate, environment: environment, fileManager: fileManager)
+                }
             }
         }
         let toolbox = fileManager.homeDirectoryForCurrentUser
             .appendingPathComponent(".toolbox/bin/kiro-cli").path
-        if fileManager.isExecutableFile(atPath: toolbox) { return toolbox }
+        if fileManager.isExecutableFile(atPath: toolbox) {
+            return bypassLauncher(toolbox, environment: environment, fileManager: fileManager)
+        }
         return "kiro-cli"
+    }
+
+    /// The kiro-cli executable behind a launcher script, or `path` unchanged.
+    ///
+    /// The toolbox's `kiro-cli` is a bash shim in `<bundle>/sandbox/` that sets
+    /// `KIRO_CLI_PATH` to `<bundle>/kiro-cli` (unless already set to an
+    /// executable) and re-runs through `aim sandbox`. The sandbox rewrites
+    /// Steno's agent file to add its credentials MCP server and saves a `.bak`
+    /// each run, so the tool-less agent never reaches kiro-cli as written. This
+    /// computes the same target the shim does and runs it directly.
+    static func bypassLauncher(
+        _ path: String,
+        environment: [String: String],
+        fileManager: FileManager = .default
+    ) -> String {
+        guard let handle = FileHandle(forReadingAtPath: path) else { return path }
+        let head = (try? handle.read(upToCount: 2)) ?? Data()
+        try? handle.close()
+        guard head == Data("#!".utf8) else { return path }
+        if let override = environment["KIRO_CLI_PATH"], fileManager.isExecutableFile(atPath: override) {
+            return override
+        }
+        let script = URL(fileURLWithPath: path).resolvingSymlinksInPath()
+        let bundled = script.deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("kiro-cli").path
+        return fileManager.isExecutableFile(atPath: bundled) ? bundled : path
     }
 
     /// A neutral, Steno-owned working directory for the kiro-cli subprocess.

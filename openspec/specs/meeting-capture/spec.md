@@ -1,7 +1,9 @@
 # meeting-capture Specification
 
 ## Purpose
-TBD - created by archiving change capture-meetings. Update Purpose after archive.
+The meeting-capture capability defines how Steno reads live meeting captions from Zoom, WebEx, and Slack through the macOS Accessibility API and writes them to a transcript file.
+It covers the Accessibility permission, platform detection, meeting identity and title, and the session lifecycle that decides when one meeting ends and the next begins.
+It also guarantees that capture starts and resumes on its own, that a transcript is finalized on meeting end and on quit, and that the saved transcript reaches summarization even when the main window is closed.
 ## Requirements
 ### Requirement: Accessibility authorization
 Steno SHALL require the macOS Accessibility permission before capturing, SHALL detect whether it is currently granted, and SHALL guide the user to grant it when it is not. Capture SHALL NOT start until the permission is granted.

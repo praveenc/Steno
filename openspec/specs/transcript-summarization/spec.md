@@ -1,7 +1,9 @@
 # transcript-summarization Specification
 
 ## Purpose
-TBD - created by archiving change summarize-transcripts. Update Purpose after archive.
+The transcript-summarization capability defines how Steno turns a finished transcript into a Markdown meeting note.
+It covers the pluggable provider abstraction and its families (Amazon Bedrock with SigV4, Anthropic, an OpenAI-compatible endpoint, and the local kiro-cli), their authentication, and the settings defaults and migrations they rely on.
+It also defines the best-effort pipeline, its triggers, attempt logging, error detail, and the structure of the note it writes.
 ## Requirements
 ### Requirement: Pluggable summarization provider
 Steno SHALL define a summarization provider abstraction that takes a transcript and its meeting context and returns a structured meeting summary, so that the summarization backend can be selected and swapped without changing the rest of the pipeline.

@@ -1,7 +1,9 @@
 # onboarding-setup Specification
 
 ## Purpose
-TBD - created by archiving change onboarding-setup. Update Purpose after archive.
+The onboarding-setup capability defines the guided setup flow Steno shows on first launch.
+It walks the user through granting Accessibility access, choosing a summarization provider, and choosing where notes are stored, then records completion so the flow does not return on later launches.
+It also covers re-entering setup on demand and the flow's progress, transitions, and accessible states.
 ## Requirements
 ### Requirement: First-run setup presentation
 Steno SHALL present a guided setup flow the first time it launches and SHALL NOT present it on later launches once the user finishes it. Completion state SHALL persist across launches in a settings file and SHALL default to not completed.

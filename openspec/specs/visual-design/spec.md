@@ -1,7 +1,9 @@
 # visual-design Specification
 
 ## Purpose
-TBD - created by archiving change polish-app-ui. Update Purpose after archive.
+The visual-design capability defines Steno's visual language across the main window, onboarding, popovers, and the menu bar.
+It requires native macOS surfaces, system typography, SF Symbols, and the Steno purple accent, with semantic state colors, purposeful motion, accessible interaction states, and enough contrast in both light and dark appearance.
+It also requires that visual changes are checked in the installed app, not only in previews.
 ## Requirements
 ### Requirement: Native visual language
 Steno SHALL use native macOS semantic surfaces, system typography, standard controls, SF Symbols, and the existing Steno purple accent to present a coherent visual language across the main window, onboarding, popovers, and menu bar.

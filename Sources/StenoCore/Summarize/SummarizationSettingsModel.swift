@@ -8,7 +8,7 @@ enum ProviderKeyStore {
     static let account = "provider-key"
 }
 
-/// Backs the Settings window. Owns loading, editing, and persisting
+/// Backs the Settings page. Owns loading, editing, and persisting
 /// `SummarizationSettings`, plus writing and clearing the provider key in the
 /// Keychain. Kept separate from the SwiftUI view so the behavior is unit
 /// testable with an injected fake secret store and a temporary settings file.
@@ -63,17 +63,7 @@ final class SummarizationSettingsModel {
         }
     }
 
-    // MARK: - Toggles (persist on change)
-
-    var isEnabled: Bool {
-        get { settings.enabled }
-        set { settings.enabled = newValue; persist() }
-    }
-
-    var isAutomaticOnEnd: Bool {
-        get { settings.automaticOnEnd }
-        set { settings.automaticOnEnd = newValue; persist() }
-    }
+    // MARK: - Mode (persists on change)
 
     /// The summarization mode, derived from and written back to the two booleans:
     /// off when disabled, else automatic when running on session end, else manual.

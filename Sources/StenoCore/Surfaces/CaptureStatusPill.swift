@@ -1,7 +1,7 @@
 import SwiftUI
 import AppKit
 
-/// Derived, view-independent capture status for the sidebar indicator. Kept a
+/// Derived, view-independent capture status for the toolbar capsule. Kept a
 /// pure function of the engine's observable state so the mapping is unit tested
 /// without a view.
 enum CapturePillState: Equatable {

@@ -1,7 +1,9 @@
 # notes-browser Specification
 
 ## Purpose
-TBD - created by archiving change notes-browser. Update Purpose after archive.
+The notes-browser capability defines the meeting list: how recorded transcripts are listed, grouped by week, filtered by time window, search, or missing summary, and shown with their summary status.
+It lets the user summarize a meeting, open its transcript or note, and see summarization progress without leaving the list.
+It also defines the Obsidian-native note format, how a note is found from its transcript, and where notes are stored.
 ## Requirements
 ### Requirement: Browse recorded meetings
 The Notes surface SHALL list recorded transcripts, each showing its title, platform, and date, ordered most recent first, and SHALL show a teaching empty state when no meetings have been recorded.

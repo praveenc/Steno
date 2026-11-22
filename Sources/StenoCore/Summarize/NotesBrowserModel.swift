@@ -54,15 +54,6 @@ enum NoteTimeWindow: String, CaseIterable, Identifiable, Sendable {
     case all
 
     var id: String { rawValue }
-
-    /// The label shown in the picker.
-    var label: String {
-        switch self {
-        case .thisWeek: return "This Week"
-        case .thisMonth: return "This Month"
-        case .all: return "All"
-        }
-    }
 }
 
 /// Backs the meeting list. Lists recorded transcripts, derives a row from each
@@ -87,17 +78,6 @@ final class NotesBrowserModel {
     ) {
         self.transcriptsDirectory = transcriptsDirectory
         self.coordinator = coordinator
-    }
-
-    /// Wire the default transcripts directory and a default coordinator.
-    static func makeDefault() -> NotesBrowserModel {
-        let transcripts = (try? TranscriptStore.defaultDirectory())
-            ?? URL(fileURLWithPath: NSTemporaryDirectory())
-                .appendingPathComponent("Steno/transcripts", isDirectory: true)
-        return NotesBrowserModel(
-            transcriptsDirectory: transcripts,
-            coordinator: .makeDefault()
-        )
     }
 
     /// Recompute the list and each row's summary status from disk. A missing

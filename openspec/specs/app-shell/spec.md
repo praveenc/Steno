@@ -1,7 +1,9 @@
 # app-shell Specification
 
 ## Purpose
-The app-shell capability defines how Steno launches and how the user moves between its top-level surfaces. It guarantees a single-process macOS app that opens one main window and presents exactly three navigable surfaces (Record, Notes, and Settings), giving every later feature a stable, testable place to live.
+The app-shell capability defines how Steno launches and how the user moves between its top-level surfaces.
+It guarantees a single-process macOS app with one main window that presents two pages, the Notes surface and Settings, reached from a Library sidebar and a Settings button in its footer.
+It also covers the per-user data location, the standard Settings keyboard shortcut, the menu bar status item, and the shared capture status presentation, giving every feature a stable, testable place to live.
 ## Requirements
 ### Requirement: Single-process app launch
 Steno SHALL launch as a single-process macOS application that presents one main window on startup, with no separate background service or helper process.

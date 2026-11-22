@@ -1,7 +1,9 @@
 # summarization-settings Specification
 
 ## Purpose
-TBD - created by archiving change provider-key-settings. Update Purpose after archive.
+The summarization-settings capability defines the AI Provider part of Settings, where the user configures how meetings are summarized.
+It covers choosing the provider, model, and AWS profile, choosing the summarization mode, and entering, storing, and removing a provider key in the macOS Keychain without writing the secret to the settings file.
+It also defines what Settings shows about the active configuration and key source, and how the Settings page is composed.
 ## Requirements
 ### Requirement: Provider key entry and secure storage
 The Settings surface SHALL let the user enter or paste a provider key and store it in the macOS Keychain, and SHALL NOT write the key to the plaintext settings file. When a key is saved, the persisted settings key reference SHALL point at the Keychain item. The key field SHALL be offered only for providers that authenticate with a bearer or API key; while Amazon Bedrock (SigV4) or the local kiro-cli provider is selected, no key field SHALL be shown, because neither uses one and a pasted secret would otherwise be misread as a profile name.
@@ -53,7 +55,7 @@ The Settings surface SHALL show which key source is active (Keychain, a named en
 - **THEN** Settings indicates no key is configured
 
 ### Requirement: Summarization controls
-The Settings surface SHALL let the user choose how summaries are produced through a single control offering three modes: off (never summarize), manual (summarize only on demand from the Notes tab), and automatic (summarize every meeting when it ends). The choice SHALL persist to the settings file as the underlying enablement and automatic-on-end values.
+The Settings surface SHALL let the user choose how summaries are produced through a single control offering three modes: off (never summarize), manual (summarize only on demand from the meeting list), and automatic (summarize every meeting when it ends). The choice SHALL persist to the settings file as the underlying enablement and automatic-on-end values.
 
 #### Scenario: Toggling enablement persists
 - **WHEN** the user toggles summarization off and the settings are reloaded

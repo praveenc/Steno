@@ -116,17 +116,6 @@ final class SummarizationCoordinator {
 
     // MARK: - Status queries
 
-    /// Whether a note already exists for a transcript. Reads the same store the
-    /// pipeline writes to, so the browser and pipeline never disagree.
-    func hasSummary(forTranscript url: URL) -> Bool {
-        store.hasSummary(forTranscript: url)
-    }
-
-    /// The note file URL for a transcript, or nil when none exists yet.
-    func noteURL(forTranscript url: URL) -> URL? {
-        store.noteURL(forTranscript: url)
-    }
-
     /// The current notes indexed by the transcript filename they record, for the
     /// browser to resolve status, titles, and opening in one pass.
     func notesIndex() -> [String: SummaryStore.NoteRef] {

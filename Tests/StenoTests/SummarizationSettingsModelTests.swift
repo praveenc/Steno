@@ -105,17 +105,6 @@ struct SummarizationSettingsModelTests {
         #expect(model.keySource == SummarizationSettingsModel.KeySource.none)
     }
 
-    @Test("toggling enable and automatic-on-end persists across a reload")
-    func togglesPersist() {
-        let (model, url, _) = makeModel()
-        model.isEnabled = false
-        model.isAutomaticOnEnd = false
-
-        let reloaded = SummarizationSettings.load(from: url)
-        #expect(reloaded.enabled == false)
-        #expect(reloaded.automaticOnEnd == false)
-    }
-
     @Test("summarization mode maps to enablement and automatic-on-end and persists")
     func summarizationModePersists() {
         let (model, url, _) = makeModel()

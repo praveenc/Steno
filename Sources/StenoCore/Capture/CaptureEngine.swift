@@ -125,8 +125,6 @@ final class CaptureEngine {
         if !authorizer.isTrusted { authorizer.openSettings() }
     }
 
-    func openSettings() { authorizer.openSettings() }
-
     func refreshPermission() {
         if authorizer.isTrusted {
             if phase == .needsPermission { phase = .idle }

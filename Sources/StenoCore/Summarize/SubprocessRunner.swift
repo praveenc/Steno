@@ -14,9 +14,10 @@ import Foundation
 /// read. The continuation is resumed exactly once, guarded by an atomic flag, so
 /// a race between a natural exit and the watchdog cannot double-resume.
 enum SubprocessRunner {
-    /// The default timeout. Generous, because a large-transcript summarization
-    /// through kiro-cli can legitimately run over a minute; this is a safety net
-    /// for a truly stuck child, not a tight SLA.
+    /// The default timeout, for short-lived helpers such as credential_process.
+    /// kiro-cli summarization passes its own longer deadline
+    /// (`KiroCLIProvider.summarizationTimeout`). This is a safety net for a
+    /// truly stuck child, not a tight SLA.
     static let defaultTimeout: TimeInterval = 180
 
     /// A holder for bytes written on one queue and read on another, gated by a

@@ -19,9 +19,10 @@ Group B, with owner decisions recorded per row:
 - Removed: `isSetupNeeded`, `MeetingObservation.transcriptText`, the two session seeds, and the `stash/webex-caption-capture` pointer (its work is in `main`'s history at `4b33995`).
 - Kept by decision: the OpenAI-compatible provider, `summariesDirectoryPath`, the structured summary path, CI, and the four tool folders.
 - `openspec/config.yaml` has the stack and style rules.
+- `run-kiro-cli-directly`: the toolbox `kiro-cli` shim ran every summary inside `aim sandbox`, which added a `creds-agent` MCP server to Steno's tool-less agent and saved a `.bak` per run, and 128 of 132 summaries called a tool (mostly loading the `notebuddy-writer` skill). Steno now runs the executable behind the shim, the agent denies file reads, and the prompt forbids tools; a live run made no tool call and no `.bak`. The 128 Steno and 411 `~/.kiro/agents/` backups are zipped in `~/.steno/kiro-bak-backup-2026-11-22/` and removed.
 
 Blocked: B8, the Zoom "Time remaining" reset rule, needs live timer readings; its proposal and design are staged in `docs/zoom-time-remaining/`.
-The suite is 447 tests.
+The suite is 451 tests.
 
 ## Recently shipped: UI redesign
 
@@ -49,7 +50,7 @@ Not yet field-confirmed: a Zoom call with a screen share on the installed build 
 `fix-kiro-cli-v3` (archived): kiro-cli 2.29.1 under `chat.agentEngine = v3` cannot resolve its default agent in a non-interactive run and exits 4, so every summary failed from 2026-10-12 09:30.
 Steno now runs `--agent steno-summarizer`, a tool-less workspace agent it writes into `~/.steno/.kiro-cwd/.kiro/agents/` whenever the file differs; it works under v2 and v3.
 Verified live from the installed app: three 2026-10-12 Zoom meetings summarized.
-Known: when Steno's PATH includes `aim`, the toolbox kiro-cli shim runs through `aim sandbox`, which adds its `creds-agent` MCP server to Steno's agent file for that run.
+That shim note is superseded: `run-kiro-cli-directly` (2026-11-22) runs the kiro-cli executable behind the toolbox shim, so `aim sandbox` no longer edits Steno's agent (see the audit cleanup entry).
 An opt-in live test: `STENO_LIVE_KIRO_TRANSCRIPT=<path> Scripts/swift.sh test --filter KiroCLIProviderLiveTests`.
 
 WebEx speech capture is still broken (captions in WebEx 46.9 have no AX element; the two 2026-10-09 lines were chat).

@@ -128,4 +128,14 @@ struct AppModelWiringTests {
         model.surface = .settings
         #expect(model.surface == .settings)
     }
+
+    @Test("Opening provider settings shows the AI Provider section in the window")
+    func showProviderSettings() {
+        // The provider banner's Open Settings: Settings is a page in this window,
+        // so the action selects it rather than opening a Settings scene.
+        let model = AppModel()
+        model.showProviderSettings()
+        #expect(model.surface == .settings)
+        #expect(model.settingsCategory == .provider)
+    }
 }

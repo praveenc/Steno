@@ -534,7 +534,9 @@ private struct NotesBanners: View {
                         systemImage: "key.fill",
                         tint: .orange
                     ) {
-                        SettingsLink { Text("Open Settings\u{2026}") }
+                        // Settings is a page in this window; a SettingsLink
+                        // needs a Settings scene, which Steno does not have.
+                        Button("Open Settings\u{2026}") { app.showProviderSettings() }
                         dismissButton
                     }
                 default:

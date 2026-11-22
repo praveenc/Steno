@@ -29,6 +29,13 @@ public final class AppModel {
     /// The Settings section shown when `surface` is `.settings`.
     var settingsCategory: SettingsCategory = .general
 
+    /// Show the AI Provider section of the Settings page, for a summary that
+    /// cannot run until a provider is set up.
+    func showProviderSettings() {
+        settingsCategory = .provider
+        surface = .settings
+    }
+
     /// The capture state every status presentation reads: the toolbar status
     /// capsule, its detail popover, the menu bar panel, and the menu bar icon. Derived once
     /// here, where the engine already lives, so no two visible presentations can

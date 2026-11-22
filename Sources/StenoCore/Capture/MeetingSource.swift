@@ -74,9 +74,6 @@ struct MeetingObservation: Equatable, Sendable {
             connectedElapsed: connectedElapsed
         )
     }
-
-    /// The visible captions rendered as plain transcript text, for display.
-    var transcriptText: String { renderTranscript(captions) }
 }
 
 /// Abstraction over the mechanism that observes an active meeting.

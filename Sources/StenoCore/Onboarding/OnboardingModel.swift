@@ -43,9 +43,6 @@ final class OnboardingModel {
         self.isPresented = !loaded.setupCompleted
     }
 
-    /// Whether the guided setup still needs to run (it has not been completed).
-    var isSetupNeeded: Bool { !state.setupCompleted }
-
     /// Move to the next step, stopping at the last one.
     func advance() {
         guard let next = OnboardingStep(rawValue: step.rawValue + 1) else { return }

@@ -37,7 +37,7 @@ struct OnboardingModelTests {
     @Test("A fresh install needs setup and presents the flow")
     func freshNeedsSetup() {
         let model = OnboardingModel(settingsURL: onboardingTempURL())
-        #expect(model.isSetupNeeded == true)
+        #expect(!model.state.setupCompleted)
         #expect(model.isPresented == true)
         #expect(model.step == .welcome)
     }
@@ -48,7 +48,7 @@ struct OnboardingModelTests {
         defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
         try OnboardingState(setupCompleted: true).save(to: url)
         let model = OnboardingModel(settingsURL: url)
-        #expect(model.isSetupNeeded == false)
+        #expect(model.state.setupCompleted)
         #expect(model.isPresented == false)
     }
 
@@ -88,9 +88,9 @@ struct OnboardingModelTests {
         let model = OnboardingModel(settingsURL: url)
         model.finish()
         #expect(model.isPresented == false)
-        #expect(model.isSetupNeeded == false)
+        #expect(model.state.setupCompleted)
         let reloaded = OnboardingModel(settingsURL: url)
-        #expect(reloaded.isSetupNeeded == false)
+        #expect(reloaded.state.setupCompleted)
         #expect(reloaded.isPresented == false)
     }
 
@@ -106,7 +106,7 @@ struct OnboardingModelTests {
         #expect(model.isPresented == true)
         #expect(model.step == .welcome)
         let reloaded = OnboardingModel(settingsURL: url)
-        #expect(reloaded.isSetupNeeded == false)
+        #expect(reloaded.state.setupCompleted)
     }
 }
 

@@ -185,24 +185,30 @@ struct KiroCLIProvider: SummarizationProvider {
 
     /// Run kiro-cli and return its stdout, bounded so a hung child fails one job
     /// instead of stalling the single-flight summarization queue forever. A
-    /// nonzero exit becomes a no-access error carrying a trimmed stderr snippet,
-    /// never the prompt.
-    static let runProcessDefault: @Sendable (String, [String]) async throws -> Data = { executable, arguments in
-        try await SubprocessRunner.run(
-            executable: executable,
-            arguments: arguments,
-            currentDirectory: KiroCLIProvider.workingDirectory(),
-            timeout: KiroCLIProvider.summarizationTimeout,
-            timeoutError: KiroCLIProvider.timeoutError,
-            failure: { status, _ in
-                // stderr is dropped, not clipped: this message reaches the UI and
-                // the permanent summarization log, and a CLI can print anything
-                // there (a token, a path, a prompt echo).
-                SummarizationError.noAccess(
-                    "kiro-cli exited \(status). "
-                    + "If you are not signed in, run kiro-cli login; otherwise run it in a terminal to see its output."
-                )
-            }
-        )
+    /// nonzero exit becomes a no-access error that carries neither stderr nor
+    /// the prompt.
+    static let runProcessDefault = runProcess(timeout: summarizationTimeout)
+
+    /// The same runner with a caller-chosen deadline, for short calls such as
+    /// listing models.
+    static func runProcess(timeout: TimeInterval) -> @Sendable (String, [String]) async throws -> Data {
+        { executable, arguments in
+            try await SubprocessRunner.run(
+                executable: executable,
+                arguments: arguments,
+                currentDirectory: KiroCLIProvider.workingDirectory(),
+                timeout: timeout,
+                timeoutError: KiroCLIProvider.timeoutError,
+                failure: { status, _ in
+                    // stderr is dropped, not clipped: this message reaches the UI and
+                    // the permanent summarization log, and a CLI can print anything
+                    // there (a token, a path, a prompt echo).
+                    SummarizationError.noAccess(
+                        "kiro-cli exited \(status). "
+                        + "If you are not signed in, run kiro-cli login; otherwise run it in a terminal to see its output."
+                    )
+                }
+            )
+        }
     }
 }

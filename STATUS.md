@@ -39,7 +39,7 @@ Known: when Steno's PATH includes `aim`, the toolbox kiro-cli shim runs through 
 An opt-in live test: `STENO_LIVE_KIRO_TRANSCRIPT=<path> Scripts/swift.sh test --filter KiroCLIProviderLiveTests`.
 
 WebEx speech capture is still broken (captions in WebEx 46.9 have no AX element; the two 2026-10-09 lines were chat).
-A first attempt (OCR fallback, chat exclusion, attribute diagnostic, `AXManualAccessibility` probe) was reverted from `main` and is kept on `stash/webex-caption-capture`.
+A first attempt (OCR fallback, chat exclusion, attribute diagnostic, `AXManualAccessibility` probe) was reverted from `main` by `1ed8306`; it stays in `main`'s history at `4b33995`.
 
 ## Recently shipped: static audit findings
 

@@ -1,7 +1,7 @@
 import SwiftUI
 import AppKit
 
-/// Presentation shared by the Settings window and the guided setup flow.
+/// Presentation shared by the Settings page and the guided setup flow.
 ///
 /// Both configure the same summarization settings, so both need the same key
 /// source row, the same provider picker binding, and the same vault chooser. They

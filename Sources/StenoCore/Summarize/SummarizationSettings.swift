@@ -73,7 +73,7 @@ struct SummarizationSettings: Codable, Sendable, Equatable {
 
     /// Amazon Bedrock runtime in us-west-2, Claude Opus signed with AWS SigV4,
     /// high reasoning, automatic on session end. Credentials come from the AWS
-    /// profile named in `keyReference` (resolved at call time), so no long-lived
+    /// profile named in `awsProfileName` (resolved at call time), so no long-lived
     /// key is stored. `authScheme` is retained for the bearer-based providers and
     /// is unused by the SigV4 path.
     static var defaults: SummarizationSettings {

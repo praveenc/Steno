@@ -7,7 +7,7 @@ let package = Package(
         .macOS("26.0")
     ],
     targets: [
-        // Shell, views, and (later) feature modules. Kept separate from the
+        // Shell, views, and feature modules. Kept separate from the
         // executable so it can be unit tested without the @main entry point.
         .target(
             name: "StenoCore"

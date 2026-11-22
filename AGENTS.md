@@ -15,7 +15,7 @@ and MCP layers are all removed. There is exactly one process and one app.
 | Path | Purpose |
 |---|---|
 | `Sources/Steno/` | Thin executable target: the `@main` SwiftUI `App` only |
-| `Sources/StenoCore/` | Library target: shell, views, and future feature modules. All logic lives here so it is testable without the entry point |
+| `Sources/StenoCore/` | Library target: shell, views, and feature modules (capture, summarization, onboarding). All logic lives here so it is testable without the entry point |
 | `Tests/StenoTests/` | Swift Testing unit tests against StenoCore |
 | `openspec/` | Source of truth for behavior: change proposals, specs, tasks |
 

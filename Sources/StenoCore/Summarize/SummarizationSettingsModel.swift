@@ -8,7 +8,7 @@ enum ProviderKeyStore {
     static let account = "provider-key"
 }
 
-/// Backs the Settings window. Owns loading, editing, and persisting
+/// Backs the Settings page. Owns loading, editing, and persisting
 /// `SummarizationSettings`, plus writing and clearing the provider key in the
 /// Keychain. Kept separate from the SwiftUI view so the behavior is unit
 /// testable with an injected fake secret store and a temporary settings file.

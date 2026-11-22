@@ -103,6 +103,19 @@ struct SubprocessFailureRedactionTests {
             Issue.record("unexpected error \(error)")
         }
     }
+
+    @Test("the model list uses its own short deadline, not the summary one")
+    func modelListTimeout() async {
+        #expect(ModelCatalog.listTimeout < KiroCLIProvider.summarizationTimeout)
+        do {
+            _ = try await KiroCLIProvider.runProcess(timeout: 0.2)("/bin/sleep", ["5"])
+            Issue.record("expected a timeout")
+        } catch let SummarizationError.noAccess(message) {
+            #expect(message.contains("timed out"))
+        } catch {
+            Issue.record("unexpected error \(error)")
+        }
+    }
 }
 
 @Suite("credential_process tokenization")

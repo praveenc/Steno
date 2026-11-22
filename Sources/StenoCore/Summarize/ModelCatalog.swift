@@ -53,6 +53,10 @@ enum ModelCatalog {
         ModelOption(id: "claude-sonnet-4.6")
     ]
 
+    /// The deadline for `kiro-cli chat --list-models`. Settings waits on it, and
+    /// a slow list falls back to `kiroFallbackModels`, so it stays short.
+    static let listTimeout: TimeInterval = 15
+
     /// The models to offer for `family`. For kiro-cli this runs the CLI off the
     /// caller's task; any failure falls back to `kiroFallbackModels` and never
     /// throws, so the Settings picker always has something to show. The other
@@ -61,7 +65,7 @@ enum ModelCatalog {
         for family: ProviderFamily,
         binaryPath: String = KiroCLIProvider.resolveBinaryPath(),
         isExecutable: @Sendable (String) -> Bool = { FileManager.default.isExecutableFile(atPath: $0) },
-        runProcess: @Sendable (String, [String]) async throws -> Data = KiroCLIProvider.runProcessDefault
+        runProcess: @Sendable (String, [String]) async throws -> Data = KiroCLIProvider.runProcess(timeout: listTimeout)
     ) async -> [ModelOption] {
         switch family {
         case .anthropicMessages:

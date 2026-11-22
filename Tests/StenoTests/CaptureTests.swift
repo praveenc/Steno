@@ -726,7 +726,7 @@ struct CaptureFlowTests {
             let now = base.addingTimeInterval(Double(i) * 2)
             let observation = source.currentObservation()
             let outcome = coord.advance(observation, now: now)
-            if let observation { acc.ingest(visibleText: observation.transcriptText) }
+            if let observation { acc.ingest(visibleText: renderTranscript(observation.captions)) }
             if case let .ended(session) = outcome { ended = session }
         }
 

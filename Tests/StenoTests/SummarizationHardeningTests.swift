@@ -40,6 +40,35 @@ struct SubprocessTimeoutTests {
         #expect(String(data: data, encoding: .utf8) == "hello\n")
     }
 
+    @Test("Input larger than ARG_MAX reaches the child on stdin")
+    func largeInputOnStdin() async throws {
+        // 2 MB is twice macOS's 1 MiB ARG_MAX, which an argument cannot carry.
+        let input = Data(repeating: UInt8(ascii: "x"), count: 2_000_000)
+        let data = try await SubprocessRunner.run(
+            executable: "/bin/cat",
+            arguments: [],
+            input: input,
+            timeout: 10,
+            timeoutError: { _ in SummarizationError.noAccess("timeout") },
+            failure: { status, _ in SummarizationError.noAccess("exit \(status)") }
+        )
+        #expect(data == input)
+    }
+
+    @Test("A child that exits without reading its input does not take Steno down")
+    func unreadInputIsHarmless() async throws {
+        // Without F_SETNOSIGPIPE the writer would raise SIGPIPE and kill the test process.
+        let data = try await SubprocessRunner.run(
+            executable: "/bin/echo",
+            arguments: ["done"],
+            input: Data(repeating: 0, count: 2_000_000),
+            timeout: 10,
+            timeoutError: { _ in SummarizationError.noAccess("timeout") },
+            failure: { status, _ in SummarizationError.noAccess("exit \(status)") }
+        )
+        #expect(String(data: data, encoding: .utf8) == "done\n")
+    }
+
     @Test("A nonzero exit throws the failure error with stderr")
     func nonzeroExitThrows() async {
         do {
@@ -91,7 +120,7 @@ struct SubprocessFailureRedactionTests {
     func kiroRedacts() async {
         do {
             _ = try await KiroCLIProvider.runProcessDefault(
-                "/bin/sh", ["-c", "echo \(marker) 1>&2; exit 4"]
+                "/bin/sh", ["-c", "echo \(marker) 1>&2; exit 4"], nil
             )
             Issue.record("expected a failure error")
         } catch let SummarizationError.noAccess(message) {
@@ -108,7 +137,7 @@ struct SubprocessFailureRedactionTests {
     func modelListTimeout() async {
         #expect(ModelCatalog.listTimeout < KiroCLIProvider.summarizationTimeout)
         do {
-            _ = try await KiroCLIProvider.runProcess(timeout: 0.2)("/bin/sleep", ["5"])
+            _ = try await KiroCLIProvider.runProcess(timeout: 0.2)("/bin/sleep", ["5"], nil)
             Issue.record("expected a timeout")
         } catch let SummarizationError.noAccess(message) {
             #expect(message.contains("timed out"))

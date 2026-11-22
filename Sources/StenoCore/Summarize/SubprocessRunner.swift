@@ -45,12 +45,15 @@ enum SubprocessRunner {
     typealias FailureBuilder = @Sendable (_ status: Int32, _ stderr: String) -> Error
 
     /// Run `executable` with `arguments`, optionally in `currentDirectory`, and
-    /// return stdout. Throws `timeoutError` if the child does not exit within
-    /// `timeout`; throws `failure(status, stderr)` on a nonzero exit.
+    /// return stdout. When `input` is set it is written to the child's stdin,
+    /// which carries any size, unlike an argument (capped by ARG_MAX). Throws
+    /// `timeoutError` if the child does not exit within `timeout`; throws
+    /// `failure(status, stderr)` on a nonzero exit.
     static func run(
         executable: String,
         arguments: [String],
         currentDirectory: URL? = nil,
+        input: Data? = nil,
         timeout: TimeInterval = defaultTimeout,
         timeoutError: @escaping @Sendable (TimeInterval) -> Error,
         failure: @escaping FailureBuilder
@@ -65,6 +68,8 @@ enum SubprocessRunner {
                 let errPipe = Pipe()
                 process.standardOutput = outPipe
                 process.standardError = errPipe
+                let inPipe = input.map { _ in Pipe() }
+                if let inPipe { process.standardInput = inPipe }
 
                 let errorBox = DataBox()
                 let group = DispatchGroup()
@@ -79,6 +84,19 @@ enum SubprocessRunner {
                 } catch {
                     continuation.resume(throwing: error)
                     return
+                }
+
+                // Write stdin on its own queue so a child that writes output
+                // before it finishes reading cannot deadlock against this write.
+                // F_SETNOSIGPIPE turns a child that exits unread into EPIPE, not
+                // a SIGPIPE that kills Steno; the exit status decides the outcome.
+                if let input, let inPipe {
+                    let writer = inPipe.fileHandleForWriting
+                    _ = fcntl(writer.fileDescriptor, F_SETNOSIGPIPE, 1)
+                    DispatchQueue.global(qos: .utility).async {
+                        try? writer.write(contentsOf: input)
+                        try? writer.close()
+                    }
                 }
 
                 let resume = ResumeOnce()

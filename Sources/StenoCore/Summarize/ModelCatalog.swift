@@ -65,7 +65,7 @@ enum ModelCatalog {
         for family: ProviderFamily,
         binaryPath: String = KiroCLIProvider.resolveBinaryPath(),
         isExecutable: @Sendable (String) -> Bool = { FileManager.default.isExecutableFile(atPath: $0) },
-        runProcess: @Sendable (String, [String]) async throws -> Data = KiroCLIProvider.runProcess(timeout: listTimeout)
+        runProcess: @Sendable (String, [String], Data?) async throws -> Data = KiroCLIProvider.runProcess(timeout: listTimeout)
     ) async -> [ModelOption] {
         switch family {
         case .anthropicMessages:
@@ -77,7 +77,7 @@ enum ModelCatalog {
         }
         guard isExecutable(binaryPath) else { return kiroFallbackModels }
         do {
-            let data = try await runProcess(binaryPath, ["chat", "--list-models", "--format", "json"])
+            let data = try await runProcess(binaryPath, ["chat", "--list-models", "--format", "json"], nil)
             let parsed = parseKiroModels(data)
             return parsed.isEmpty ? kiroFallbackModels : parsed
         } catch {

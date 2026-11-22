@@ -49,7 +49,7 @@ struct ModelCatalogTests {
             for: .kiroCLI,
             binaryPath: "/opt/kiro-cli",
             isExecutable: { _ in true },
-            runProcess: { _, args in box.arguments = args; return Data(json.utf8) }
+            runProcess: { _, args, _ in box.arguments = args; return Data(json.utf8) }
         )
         #expect(box.arguments.contains("--list-models"))
         #expect(box.arguments.contains("--format"))
@@ -62,7 +62,7 @@ struct ModelCatalogTests {
             for: .kiroCLI,
             binaryPath: "/opt/kiro-cli",
             isExecutable: { _ in false },
-            runProcess: { _, _ in Data() }
+            runProcess: { _, _, _ in Data() }
         )
         #expect(options == ModelCatalog.kiroFallbackModels)
     }
@@ -73,7 +73,7 @@ struct ModelCatalogTests {
             for: .kiroCLI,
             binaryPath: "/opt/kiro-cli",
             isExecutable: { _ in true },
-            runProcess: { _, _ in throw SummarizationError.noAccess("boom") }
+            runProcess: { _, _, _ in throw SummarizationError.noAccess("boom") }
         )
         #expect(options == ModelCatalog.kiroFallbackModels)
     }
@@ -84,7 +84,7 @@ struct ModelCatalogTests {
             for: .kiroCLI,
             binaryPath: "/opt/kiro-cli",
             isExecutable: { _ in true },
-            runProcess: { _, _ in Data("garbage".utf8) }
+            runProcess: { _, _, _ in Data("garbage".utf8) }
         )
         #expect(options == ModelCatalog.kiroFallbackModels)
     }

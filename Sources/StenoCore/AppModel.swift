@@ -91,6 +91,19 @@ public final class AppModel {
             transcriptsDirectory: engine.transcriptsDirectory,
             coordinator: summarizer
         )
+        // The meeting being recorded is labeled in the list and refused by the
+        // summarizer, so no trigger (a row action, launch backfill) can write a
+        // partial note. Wired here, not in `start()`, because backfill can run
+        // before `start()`. Reading the engine inside the closures keeps both
+        // current, and the list's read is tracked by Observation.
+        summarizer.isRecording = { [weak engine] url in
+            guard let live = engine?.recordingURL else { return false }
+            return SummarizationCoordinator.sameFile(live, url)
+        }
+        self.notes.recordingProvider = { [weak engine] in
+            guard let engine, let url = engine.recordingURL else { return nil }
+            return .init(url: url, title: engine.activeSession?.title ?? "")
+        }
     }
 
     /// One-time launch wiring: prepare notifications, apply the configured grace

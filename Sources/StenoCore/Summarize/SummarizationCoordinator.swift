@@ -44,6 +44,19 @@ final class SummarizationCoordinator {
     /// transcript is not enqueued a second time while it is in flight.
     private var runningURL: URL?
 
+    /// Whether a transcript belongs to the meeting being recorded. The app wires
+    /// it to the capture engine; summarizing such a transcript would write a
+    /// partial note, so every trigger is refused in `runPipeline`.
+    var isRecording: (URL) -> Bool = { _ in false }
+    static let recordingSkipReason = "Meeting is still being recorded"
+
+    /// Whether two file URLs name the same file. A directory listing returns
+    /// symlink-resolved paths (`/private/var/...`), and the writer's URL may not
+    /// be, so a plain `==` misses the match.
+    nonisolated static func sameFile(_ a: URL, _ b: URL) -> Bool {
+        a.resolvingSymlinksInPath().path == b.resolvingSymlinksInPath().path
+    }
+
     init(
         settingsProvider: @escaping () -> SummarizationSettings,
         keyResolver: KeyResolver,
@@ -145,6 +158,12 @@ final class SummarizationCoordinator {
                 ),
                 directory: logsDirectory()
             )
+        }
+
+        guard !isRecording(url) else {
+            status = .skipped(Self.recordingSkipReason)
+            log("skipped", detail: Self.recordingSkipReason)
+            return
         }
 
         guard let token = keyResolver.resolve(settings.keyReference) else {

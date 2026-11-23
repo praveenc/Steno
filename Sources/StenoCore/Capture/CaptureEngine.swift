@@ -50,6 +50,11 @@ final class CaptureEngine {
     /// Where transcript files are written, for reveal-in-Finder affordances.
     var transcriptsDirectory: URL { store.directory }
 
+    /// The transcript file of the meeting being recorded, or nil between
+    /// meetings. The list labels it and the summarizer refuses it, because a
+    /// summary of a meeting still in progress is a partial note.
+    private(set) var recordingURL: URL?
+
     init(
         source: MeetingSource,
         store: TranscriptStore,
@@ -197,6 +202,7 @@ final class CaptureEngine {
         capturedLineCount = 0
         do {
             writer = try store.makeWriter(for: session, calendar: calendar)
+            recordingURL = writer?.url
             lastError = nil
         } catch {
             writer = nil
@@ -257,6 +263,7 @@ final class CaptureEngine {
             try? store.removeIfEmpty(writer.url)
         }
         writer = nil
+        recordingURL = nil
         activeSession = nil
     }
 }

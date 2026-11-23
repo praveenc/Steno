@@ -152,13 +152,15 @@ struct NotesView: View {
 
     @ViewBuilder
     private func menu(for entry: NoteEntry) -> some View {
-        Button(entry.primaryActionLabel, systemImage: entry.hasSummary ? "doc.text" : "sparkles") {
-            actions.primary(entry)
+        if entry.canSummarize {
+            Button(entry.primaryActionLabel, systemImage: entry.hasSummary ? "doc.text" : "sparkles") {
+                actions.primary(entry)
+            }
+            if entry.hasSummary {
+                Button("Re-summarize", systemImage: "arrow.clockwise") { actions.summarize(entry) }
+            }
+            Divider()
         }
-        if entry.hasSummary {
-            Button("Re-summarize", systemImage: "arrow.clockwise") { actions.summarize(entry) }
-        }
-        Divider()
         Button("Quick Look Transcript", systemImage: "eye") { actions.preview(entry) }
         Button("Reveal Transcript in Finder", systemImage: "folder") { actions.reveal(entry) }
     }
@@ -184,7 +186,7 @@ struct NotesView: View {
     /// empty.
     static func withoutSummaries(_ sections: [NoteSection]) -> [NoteSection] {
         sections.compactMap { section in
-            let entries = section.entries.filter { !$0.hasSummary }
+            let entries = section.entries.filter { !$0.hasSummary && !$0.isRecording }
             guard !entries.isEmpty else { return nil }
             return NoteSection(id: section.id, title: section.title, subtitle: section.subtitle, entries: entries)
         }
@@ -201,8 +203,10 @@ struct NoteActions {
     /// state, so it supplies this.
     let preview: (NoteEntry) -> Void
 
-    /// Open the summary when there is one, otherwise create it.
+    /// Open the summary when there is one, otherwise create it. Nothing for the
+    /// meeting being recorded: its summary would be a partial note.
     func primary(_ entry: NoteEntry) {
+        guard entry.canSummarize else { return }
         if entry.hasSummary, let note = model.noteURL(for: entry) {
             NoteOpener.openPromptingIfNeeded(
                 note: note,
@@ -398,11 +402,17 @@ private struct NoteRow: View {
         // actions have nothing to hang off.
         .accessibilityElement(children: .combine)
         .accessibilityValue(entry.summaryStatusLabel)
-        .accessibilityAction(named: entry.primaryActionLabel) { actions.primary(entry) }
-        .accessibilityAction(named: "Quick Look Transcript") { actions.preview(entry) }
-        .accessibilityAction(named: "Reveal Transcript") { actions.reveal(entry) }
-        .accessibilityAction(named: "Re-summarize") {
-            if entry.hasSummary { actions.summarize(entry) }
+        // The same actions the context menu offers: none that summarize while
+        // the meeting is being recorded, and Re-summarize only with a summary.
+        .accessibilityActions {
+            if entry.canSummarize {
+                Button(entry.primaryActionLabel) { actions.primary(entry) }
+                if entry.hasSummary {
+                    Button("Re-summarize") { actions.summarize(entry) }
+                }
+            }
+            Button("Quick Look Transcript") { actions.preview(entry) }
+            Button("Reveal Transcript") { actions.reveal(entry) }
         }
     }
 
@@ -418,7 +428,18 @@ private struct NoteRow: View {
 
     @ViewBuilder
     private var trailing: some View {
-        if isSummarizing {
+        if entry.isRecording {
+            // Red, as `CapturePillState.recording` colors the capsule's dot. Not
+            // a button: there is nothing to do with a meeting until it ends.
+            HStack(spacing: 6) {
+                PulsingDot(color: .red, pulsing: true)
+                Text("Recording")
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 8)
+            .help("Steno is recording this meeting. Summarize it after it ends.")
+        } else if isSummarizing {
             HStack(spacing: 6) {
                 ProgressView()
                     .controlSize(.small)

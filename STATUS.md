@@ -11,6 +11,8 @@ The next WebEx call (Friday 2026-11-27) is the first live run of the WebEx scree
 Before it: Steno needs Screen Recording (Settings > General shows the grant and opens the pane; an ad-hoc rebuild drops it), captions on, and captions at the bottom of the meeting window, not popped out.
 Expect speech in `~/.steno/transcripts/WebEx_*`, one name per speaker, and no chat lines.
 If the transcript is empty, read the `Last caption OCR:` line in `~/.steno/logs/webex-capture-diagnostic.txt`; it names the stage that failed (pid or frame, permission, window match, capture, or recognition).
+During the same call, run `Scripts/measure-poll.sh 60` once captions are flowing: it samples the running app and prints the capture poll's share of the main thread.
+That number decides whether the Accessibility walk moves off the main thread; with no meeting it is 0.8 percent (about 9 ms per 1.5 s poll, 2026-11-22).
 
 ## Recently shipped: WebEx captions by screen text
 
@@ -261,10 +263,8 @@ out of scope for Steno's local-only single-process model.
 
 - Zoom connected-time reset is inert on this paid account. Zoom shows `Time remaining, H:MM:SS` counting down to the meeting's own end (three reads of the 2026-10-27 morning call, 17:02Z, 17:48Z, 20:27Z, all add up to 2026-10-29 19:30Z; the afternoon call read `50:49`). `parseConnectedElapsed` assumes the free plan's 40-minute cap, so any value above 40:00 parses to 0 and no reset fires. Today the title and meeting id still split back-to-back meetings when they differ. The proposal and design are in `docs/zoom-time-remaining/`, blocked on the live readings listed in its design.
 - The Notes list shows the in-progress recording as an untitled row with a Summarize button (top row of the 2026-10-27 screenshot); summarizing it mid-call writes a partial note. Hide or label the live transcript's row.
-- `SummaryStore.index` still reads every note's frontmatter on each Notes refresh to match
-  notes to transcripts, now off the main actor. Caching that index is a larger change, deferred deliberately.
-- The AX tree walk still runs synchronously on the main actor each poll; moving it off the
-  main actor or capping node counts is a possible future performance change.
+- `SummaryStore.index` reads every note on each Notes refresh, off the main actor since B19. Not cached, by decision (2026-11-22): 243 notes take 73 ms, and a cache would have to track vault switches and notes edited in Obsidian.
+- The AX tree walk still runs synchronously on the main actor each poll. Measured with no meeting: 0.8 percent of the main thread. Moving it off the main actor waits on a reading from a live meeting (`Scripts/measure-poll.sh`); a WebEx meeting tree is about 840 nodes and an AX read on this Mac takes 0.2 to 1.1 ms, so a meeting poll could block the main thread for 0.2 to 0.9 seconds.
 
 ## History
 

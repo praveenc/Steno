@@ -44,6 +44,9 @@ struct SnapshotTests {
         )
         let recording = try await populatedModel(source: FakeMeetingSource(Array(repeating: observation, count: 50)))
         recording.engine.tick()
+        // A refresh during the meeting (Refresh, a finished summary, a relaunch)
+        // lists the transcript being written; show the list as it then looks.
+        await recording.notes.refresh()
         try snap("notes-recording", width: 1040, height: 760) { RootView(model: recording) }
         try snap("menubar-recording", width: 260, height: 300, chrome: false) { MenuBarView(model: recording) }
 

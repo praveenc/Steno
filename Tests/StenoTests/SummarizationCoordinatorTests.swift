@@ -56,6 +56,39 @@ private func onlyLogEntry(in dir: URL) throws -> SummarizationLogEntry {
 @Suite("Summarization coordinator")
 @MainActor
 struct SummarizationCoordinatorTests {
+    @Test("The transcript being recorded is never summarized, from any trigger")
+    func recordingTranscriptIsSkipped() async throws {
+        let dir = summTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let transcripts = dir.appendingPathComponent("transcripts", isDirectory: true)
+        let transcript = writeTranscript(longTranscript, in: transcripts)
+        let summaries = dir.appendingPathComponent("summaries", isDirectory: true)
+        let logs = dir.appendingPathComponent("logs", isDirectory: true)
+        let store = SummaryStore(directory: summaries)
+        var recording: URL? = transcript
+        let coordinator = makeCoordinator(
+            settings: .defaults, summariesDir: summaries, logsDir: logs
+        ) { _, _, _ in StubProvider(result: .success(sampleSummary())) }
+        // As the app wires it: backfill lists the directory, whose paths are
+        // symlink-resolved, so the match must not depend on spelling.
+        coordinator.isRecording = { url in recording.map { SummarizationCoordinator.sameFile($0, url) } ?? false }
+
+        await coordinator.summarize(url: transcript, context: ctx)
+        #expect(!store.hasSummary(forTranscript: transcript))
+        #expect(coordinator.status == .skipped(SummarizationCoordinator.recordingSkipReason))
+        let entry = try onlyLogEntry(in: logs)
+        #expect(entry.outcome == "skipped")
+        #expect(entry.detail == SummarizationCoordinator.recordingSkipReason)
+
+        await coordinator.backfill(transcriptsDirectory: transcripts)
+        #expect(!store.hasSummary(forTranscript: transcript))
+
+        // The meeting ended: the same transcript now summarizes normally.
+        recording = nil
+        await coordinator.summarize(url: transcript, context: ctx)
+        #expect(store.hasSummary(forTranscript: transcript))
+    }
+
     @Test("Success writes exactly one summary file and reports done")
     func success() async throws {
         let dir = summTempDir()

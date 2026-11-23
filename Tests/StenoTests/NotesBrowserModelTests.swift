@@ -109,6 +109,31 @@ struct NotesBrowserModelTests {
         #expect(model.entries[0].title == "Untitled meeting")
     }
 
+    @Test("The transcript being recorded is marked and carries the live title")
+    func recordingEntryIsMarked() async throws {
+        let transcripts = summTempDir()
+        let summaries = summTempDir()
+        let live = try write("Zoom_m-1_2026-07-18_09-00-00.txt", in: transcripts)
+        _ = try write("Slack_x_2026-07-17_09-00-00.txt", in: transcripts)
+        let model = NotesBrowserModel(transcriptsDirectory: transcripts, coordinator: makeCoordinator(summariesDir: summaries))
+        await model.refresh()
+
+        model.recordingProvider = { .init(url: live, title: "Q4 planning with platform leads") }
+        let marked = model.entries.filter(\.isRecording)
+        #expect(marked.map(\.transcriptURL.lastPathComponent) == [live.lastPathComponent])
+        #expect(marked.first?.title == "Q4 planning with platform leads")
+        #expect(marked.first?.primaryActionLabel == "Recording")
+
+        // An untitled live session keeps the file-derived title.
+        model.recordingProvider = { .init(url: live, title: TitleHygiene.fallback) }
+        #expect(model.entries.first { $0.isRecording }?.title == "m-1")
+
+        // The meeting ended: the row is an ordinary unsummarized meeting again.
+        model.recordingProvider = { nil }
+        #expect(!model.entries.contains { $0.isRecording })
+        #expect(model.entries.first { $0.transcriptURL.lastPathComponent == live.lastPathComponent }?.primaryActionLabel == "Summarize")
+    }
+
     @Test("noteURL resolves through the summary store")
     func noteURLResolvesThroughCoordinator() async throws {
         let transcripts = summTempDir()

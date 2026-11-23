@@ -5,10 +5,12 @@ import Observation
 /// file name and its current summary status.
 struct NoteEntry: Identifiable, Equatable, Sendable {
     let transcriptURL: URL
-    let title: String
+    var title: String
     let platform: String
     let date: Date
     let hasSummary: Bool
+    /// True for the meeting Steno is recording: it cannot be summarized yet.
+    var isRecording = false
     /// The meeting's wall-clock length when it can be derived, else nil (the
     /// start is unknown, or the transcript has no later write to bound it).
     let duration: TimeInterval?
@@ -30,8 +32,14 @@ struct NoteEntry: Identifiable, Equatable, Sendable {
     }
 
     var id: URL { transcriptURL }
-    var summaryStatusLabel: String { hasSummary ? "Summary ready" : "No summary yet" }
-    var primaryActionLabel: String { hasSummary ? "Open Summary" : "Summarize" }
+    var summaryStatusLabel: String {
+        isRecording ? "Recording" : hasSummary ? "Summary ready" : "No summary yet"
+    }
+    var primaryActionLabel: String {
+        isRecording ? "Recording" : hasSummary ? "Open Summary" : "Summarize"
+    }
+    /// Whether summarizing is offered: never while the meeting is being recorded.
+    var canSummarize: Bool { !isRecording }
 }
 
 /// One weekly group of meetings in the Notes browser. `title` is a relative
@@ -64,7 +72,29 @@ enum NoteTimeWindow: String, CaseIterable, Identifiable, Sendable {
 @MainActor
 @Observable
 final class NotesBrowserModel {
-    private(set) var entries: [NoteEntry] = []
+    /// The meeting being recorded, as the list should show it.
+    struct Recording: Equatable {
+        let url: URL
+        let title: String
+    }
+
+    /// The scanned meetings, with the one being recorded marked and titled from
+    /// its live session. Marked here rather than in the scan, so the row changes
+    /// the moment recording starts or stops, without a rescan.
+    var entries: [NoteEntry] {
+        guard let recording = recordingProvider() else { return scanned }
+        return scanned.map { entry in
+            guard SummarizationCoordinator.sameFile(entry.transcriptURL, recording.url) else { return entry }
+            var live = entry
+            live.isRecording = true
+            if TitleHygiene.isReal(recording.title) { live.title = recording.title }
+            return live
+        }
+    }
+    private var scanned: [NoteEntry] = []
+    /// The meeting being recorded, or nil. The app reads it from the capture
+    /// engine, so `entries` tracks the engine through Observation.
+    @ObservationIgnored var recordingProvider: () -> Recording? = { nil }
     /// The current notes keyed by transcript filename, refreshed from the
     /// coordinator each `refresh()`. Backs status, title, and opening.
     private var noteIndex: [String: SummaryStore.NoteRef] = [:]
@@ -100,7 +130,7 @@ final class NotesBrowserModel {
             return (notes, Self.scan(transcriptsDirectory: directory, noteIndex: notes))
         }.value
         noteIndex = notes
-        entries = scanned
+        self.scanned = scanned
     }
 
     /// Build the entry list for a transcripts directory against an already-read
@@ -316,7 +346,7 @@ extension NotesBrowserModel {
             count: entries.count,
             totalDuration: total,
             averageDuration: durations.isEmpty ? nil : total / Double(durations.count),
-            unsummarized: entries.count { !$0.hasSummary }
+            unsummarized: entries.count { !$0.hasSummary && !$0.isRecording }
         )
     }
 }

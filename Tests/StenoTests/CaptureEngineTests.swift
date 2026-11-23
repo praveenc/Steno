@@ -208,6 +208,21 @@ struct CaptureEngineTests {
         #expect(eng.activeSession == nil)
     }
 
+    @Test("recordingURL is the session's file while capturing and nil after it ends")
+    func recordingURLFollowsTheSession() throws {
+        let dir = tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let source = FakeMeetingSource([makeObs(text: "A\nB")])
+        let eng = engine(source: source, dir: dir, graceWindow: 1)
+        #expect(eng.recordingURL == nil)
+        eng.tick(now: Date(timeIntervalSinceReferenceDate: 0))
+        let url = try #require(eng.recordingURL)
+        #expect(FileManager.default.fileExists(atPath: url.path))
+        eng.finishCurrentSession()
+        #expect(eng.recordingURL == nil)
+        #expect(eng.lastSavedURL == url)
+    }
+
     @Test("Ticks drive a full session and write an ordered transcript")
     func scriptedCapture() throws {
         let dir = tempDir()

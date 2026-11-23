@@ -62,25 +62,29 @@ app bundle, not to a bare `swift run` binary. Build a signed bundle with:
 Scripts/bundle.sh            # writes ./dist/Steno.app
 ```
 
-Install it by copying `dist/Steno.app` to `/Applications`, then grant access once
-in System Settings > Privacy & Security > Accessibility. Keep exactly one installed
-bundle so the app stays a single, stable entry in that list.
+Install it by copying `dist/Steno.app` to `/Applications`, then grant Accessibility
+and Screen Recording once in System Settings > Privacy & Security. Keep exactly one
+installed bundle so the app stays a single, stable entry in each list.
 
 ## Signing and Accessibility
 
-`Scripts/bundle.sh` ad-hoc signs the bundle (`codesign --sign -`) with a fixed
-bundle identifier (`dev.steno.Steno`). An ad-hoc signature is derived from the
-binary contents, so it changes on every rebuild. macOS keys the Accessibility grant
-on the signature, which means a rebuilt bundle can lose the grant and need
-re-approval. The fixed identifier keeps the app one entry in the Accessibility list
-(rather than a new one each build), which is why we always ship a single installed
-bundle.
+macOS keys the Accessibility and Screen Recording grants on the app's designated requirement.
+An ad-hoc signature's requirement is the binary's own hash, so every rebuild would need both grants again.
+A certificate's requirement is "identifier `dev.steno.Steno`, signed by this certificate", which every rebuild still meets.
 
-For a grant that survives rebuilds, sign with a stable certificate instead of
-ad-hoc: create a self-signed code-signing certificate in Keychain Access and pass
-its name to `codesign --sign "<cert name>"`, or use an Apple Developer ID
-certificate. Either gives a constant signing identity, so the Accessibility grant
-persists across rebuilds.
+Create the signing identity once per Mac:
+
+```bash
+Scripts/make-signing-identity.sh
+```
+
+It makes a self-signed code-signing certificate, "Steno Local Signing", in the login keychain, with its private key usable by `codesign` only.
+`Scripts/bundle.sh` signs with it when it is there and falls back to ad-hoc otherwise; set `STENO_SIGNING_IDENTITY` to sign with another identity, such as an Apple Developer ID.
+After the first signed install, grant Accessibility and Screen Recording once; later rebuilds keep both.
+Switching from an ad-hoc build to a signed one is itself a new requirement, so that first grant is needed even if the ad-hoc build had one.
+
+The certificate is trusted by nothing but this setup: Gatekeeper rejects the app, which does not matter for a bundle built and run on the same Mac.
+The fixed bundle identifier keeps the app one entry in each privacy list, which is why there is only ever one installed bundle.
 
 ## Project layout
 

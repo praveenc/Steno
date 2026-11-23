@@ -73,14 +73,14 @@ never on the host. The container pins the correct identity and credentials.
 Capture reads meeting text through the macOS Accessibility API, which grants
 permission to an installed app bundle, not a bare `swift run` binary. Package a
 signed bundle with `Scripts/bundle.sh` (writes `dist/Steno.app`), copy it to
-`/Applications`, and grant access once in System Settings > Privacy & Security >
-Accessibility. Keep exactly one installed bundle.
+`/Applications`, and grant Accessibility and Screen Recording once in System
+Settings > Privacy & Security. Keep exactly one installed bundle.
 
-The script ad-hoc signs with a fixed identifier (`dev.steno.Steno`). Ad-hoc
-signatures are content-derived, so they change on rebuild and the Accessibility
-grant can drop, requiring re-approval. For a grant that survives rebuilds, sign
-with a self-signed or Developer ID certificate (see README, "Signing and
-Accessibility").
+The script signs with the "Steno Local Signing" identity in the login keychain
+(created once by `Scripts/make-signing-identity.sh`), so the Accessibility and
+Screen Recording grants survive rebuilds. Without that identity it signs ad-hoc
+and prints a warning; ad-hoc signatures change on every rebuild and drop both
+grants (see README, "Signing and Accessibility").
 
 ## Style
 

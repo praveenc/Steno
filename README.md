@@ -51,6 +51,8 @@ with a check that the path is really an Xcode. If your Xcode lives elsewhere, se
 Scripts/swift.sh test
 ```
 
+To see how much main-thread time the capture poll takes in the running app (for example during a meeting), run `Scripts/measure-poll.sh [seconds]`.
+
 ## Package as an app (.app bundle)
 
 The Accessibility permission that capture depends on is granted to an installed

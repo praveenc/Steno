@@ -1,22 +1,20 @@
 #!/usr/bin/env bash
 #
-# Package Steno as a macOS .app bundle with a fixed bundle identifier and a
-# stable ad-hoc signature, so the one-time Accessibility grant is tied to a
-# consistent identity.
+# Package Steno as a macOS .app bundle with a fixed bundle identifier, signed
+# so the Accessibility and Screen Recording grants survive a rebuild.
 #
 # Usage:
 #   Scripts/bundle.sh [output-dir]
 #
 # Default output-dir is ./dist. The result is <output-dir>/Steno.app.
 #
-# Note on stability: an ad-hoc signature ("codesign --sign -") is derived from
-# the binary contents, so the code signature changes whenever the executable is
-# rebuilt. macOS keys the Accessibility grant on that signature, so a rebuild
-# can drop the grant and require re-approval in System Settings. Using a fixed
-# bundle identifier (below) keeps the app one stable entry in the Accessibility
-# list rather than many, which is why we always ship a single installed bundle.
-# For a grant that survives rebuilds, sign with a self-signed or Developer ID
-# certificate instead of ad-hoc (see README, "Signing and Accessibility").
+# Signing: macOS keys each privacy grant on the app's designated requirement.
+# An ad-hoc signature's requirement is the binary's own hash, so every rebuild
+# needs a fresh grant. A certificate's requirement is "this identifier, signed
+# by this certificate", which every rebuild still meets. The script signs with
+# the code-signing identity named by STENO_SIGNING_IDENTITY (default "Steno
+# Local Signing", a self-signed certificate in the login keychain; see README,
+# "Signing and Accessibility"), and falls back to ad-hoc when it is not there.
 
 set -euo pipefail
 
@@ -100,10 +98,19 @@ cat > "$CONTENTS/Info.plist" <<PLIST
 </plist>
 PLIST
 
-echo "==> Signing (ad-hoc, identifier $BUNDLE_ID)"
-codesign --force --sign - --identifier "$BUNDLE_ID" "$APP_DIR"
+IDENTITY="${STENO_SIGNING_IDENTITY:-Steno Local Signing}"
+# No -v: a self-signed root is "not trusted" to the trust store, but codesign
+# signs with it all the same, and -v would hide it.
+if security find-identity -p codesigning | grep -qF "\"$IDENTITY\""; then
+    echo "==> Signing with \"$IDENTITY\" (identifier $BUNDLE_ID)"
+    codesign --force --sign "$IDENTITY" --identifier "$BUNDLE_ID" "$APP_DIR"
+else
+    echo "==> Signing ad-hoc (identifier $BUNDLE_ID); no \"$IDENTITY\" identity found"
+    echo "    Each rebuild will need Accessibility and Screen Recording granted again."
+    codesign --force --sign - --identifier "$BUNDLE_ID" "$APP_DIR"
+fi
 codesign --verify --verbose "$APP_DIR"
 
 echo "==> Done: $APP_DIR"
-echo "    Install by copying to /Applications, then grant Accessibility once in"
-echo "    System Settings > Privacy & Security > Accessibility."
+echo "    Install by copying to /Applications, then grant Accessibility and Screen"
+echo "    Recording once in System Settings > Privacy & Security."

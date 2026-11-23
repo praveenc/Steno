@@ -8,11 +8,18 @@ history see `CHANGELOG.md`.
 None. Waiting on one live check:
 
 The next WebEx call (Friday 2026-11-27) is the first live run of the WebEx screen-text caption reader (`fix-webex-caption-capture`, landed 2026-11-22).
-Before it: Steno needs Screen Recording (Settings > General shows the grant and opens the pane; an ad-hoc rebuild drops it), captions on, and captions at the bottom of the meeting window, not popped out.
+Before it: captions on, and captions at the bottom of the meeting window, not popped out. Screen Recording is granted, and since builds are signed with a stable certificate (2026-11-22) rebuilds keep it; Settings > General shows the grant.
 Expect speech in `~/.steno/transcripts/WebEx_*`, one name per speaker, and no chat lines.
 If the transcript is empty, read the `Last caption OCR:` line in `~/.steno/logs/webex-capture-diagnostic.txt`; it names the stage that failed (pid or frame, permission, window match, capture, or recognition).
 During the same call, run `Scripts/measure-poll.sh 60` once captions are flowing: it samples the running app and prints the capture poll's share of the main thread.
 That number decides whether the Accessibility walk moves off the main thread; with no meeting it is 0.8 percent (about 9 ms per 1.5 s poll, 2026-11-22).
+
+## Recently shipped: signed builds keep their permissions
+
+`Scripts/bundle.sh` signs with a self-signed certificate, "Steno Local Signing", made once by `Scripts/make-signing-identity.sh` and kept in the login keychain (private key usable by `codesign` only); without it, it signs ad-hoc and warns.
+The designated requirement is now `identifier "dev.steno.Steno" and certificate leaf = H"1072b15f..."` instead of the binary's hash, so a rebuild no longer drops Accessibility or Screen Recording.
+Verified: after one grant, two rebuilds with different binaries (CDHash `8c8b400d`, `31f07437`, `929e04ae`) each launched still watching, and a separate probe app signed with the same certificate read both Accessibility and Screen Recording as granted.
+On another Mac, run the script once and grant both permissions once.
 
 ## Recently shipped: recording row in the Notes list
 

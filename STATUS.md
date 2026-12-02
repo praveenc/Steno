@@ -5,9 +5,18 @@ history see `CHANGELOG.md`.
 
 ## Active change
 
-None. Waiting on one live check:
+`fix-slack-huddle-detection`, on branch `fix/slack-huddle-capture` (not merged). Installed 2026-12-02 10:39.
+Slack 4.53.292 titles a huddle's window after its channel, so Steno saw no huddle (missed: 2026-12-01 11:06 to 11:44).
+It now finds a huddle by its Leave Huddle button, titles it `Huddle: <name>` from the bottom bar, and reads both the Captions panel (`Transcript` list) and the overlay shown when the panel is closed.
+Also fixed: growing captions were saved as partials (858 of 2,306 saved Slack lines), and the Slack reader's tests overwrote the real `~/.steno/logs/slack-capture-diagnostic.txt` (the 2026-11-22 file was test output).
+Verified: 10 live Slack Accessibility dumps (2026-12-02 07:29 and 10:31) replayed through the fixed reader; 492 tests three times; fault injection.
+The first install (10:31) caught a live huddle and its title but no lines (overlay only), which the overlay reader fixes; the second install has not yet seen a huddle.
+Next: one huddle with captions on, panel closed, gives a `Slack_*` transcript with speakers; then archive the change and merge.
+Then: `fix/capture-poll-cost`. The idle-Zoom poll takes 18 to 21 percent of the main thread (255 ms per poll), up from 0.8 percent on 11-22; a per-poll attribute cache cut a live in-meeting Zoom poll from 275 to 71 ms in a test harness (7,911 Accessibility reads to 1,305).
 
-The next WebEx call (Friday 2026-11-27) is the first live run of the WebEx screen-text caption reader (`fix-webex-caption-capture`, landed 2026-11-22).
+Also waiting on one live check:
+
+The next WebEx call is the first live run of the WebEx screen-text caption reader (`fix-webex-caption-capture`, landed 2026-11-22); no WebEx transcript since 2026-11-20.
 Before it: captions on, and captions at the bottom of the meeting window, not popped out. Screen Recording is granted, and since builds are signed with a stable certificate (2026-11-22) rebuilds keep it; Settings > General shows the grant.
 Expect speech in `~/.steno/transcripts/WebEx_*`, one name per speaker, and no chat lines.
 If the transcript is empty, read the `Last caption OCR:` line in `~/.steno/logs/webex-capture-diagnostic.txt`; it names the stage that failed (pid or frame, permission, window match, capture, or recognition).

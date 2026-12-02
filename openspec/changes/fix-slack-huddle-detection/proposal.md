@@ -1,0 +1,39 @@
+## Why
+
+Steno missed a Slack huddle on 2026-12-01 (11:06 to 11:44, captions on): no session started, no transcript, and no diagnostic.
+The last Slack transcript is from 2026-08-24, and the Slack diagnostic was last written on 2026-11-22.
+A live read of Slack 4.53.292 during a test huddle on 2026-12-02 (07:29 to 07:30, captions on) shows why.
+The huddle window is titled after its channel (`guardrails-bedrock-content-swat - Amazon - Slack`), and the main window keeps its view title (`Slackbot (DM) - Amazon - Slack`).
+Slack's bundled code sets the old `Huddle: <channel> - <team> - Slack` title only for its older huddle window; the new multi-view window never sets it.
+`SlackMeetingSource.classify` keys on that title, so all three window titles seen during the huddle read as unrelated, and Steno reported no meeting.
+
+The captions themselves are still Accessibility text: a `Transcript` list whose items hold a name group and a text group.
+While a line grows, Slack splits its text into runs (`...this is the`, ` `, `only`); Steno joins them as `the   only`.
+The extra spaces break the accumulator's progressive-build collapse, so 858 of the 2,306 lines in the four saved Slack transcripts are stale partial copies of a later line.
+The flat parser also tests every run as a possible speaker name, so a title-cased run such as `Way I` (spoken in the test huddle) can start a false speaker line.
+
+## What Changes
+
+- A Slack window holding a `Leave Huddle` button (the huddle toolbar's, the bottom bar's, or the channel header's `Leave huddle`) is an active huddle, whatever its title.
+  The old `Huddle:` and `Huddle with` titles still win; the ambiguous-title fallback stays last.
+- The huddle title is read from the main window's bottom bar (`Huddle in ` or `Huddle with ` followed by the name) as `Huddle: <name>`, never from a window title that changes as the user browses Slack.
+- Captions are read per list item (name group, text group), and a text group's runs are joined with single spaces.
+  The flat speaker-guessing parser stays as the fallback for layouts without items, and collapses spaces too.
+- The combined `Speaker: text` fallback runs only in a window whose title names a huddle, so a huddle docked in the main window never reads chat as captions.
+- Not in this change: the compact-view caption overlay (not yet seen live), audio transcription, and the capture poll's main-thread cost (a separate fix branch).
+
+## Capabilities
+
+### New Capabilities
+
+(none)
+
+### Modified Capabilities
+
+- `meeting-capture`: the Deterministic caption extraction contract covers Slack 4.53 huddle detection by the Leave Huddle button, the bottom-bar title, per-item caption reading with joined text runs, and the combined fallback's limit to huddle-titled windows.
+
+## Impact
+
+- `Sources/StenoCore/Capture/Sources/SlackMeetingSource.swift`: `findHuddleWindow`, `readTitle`, `readCaptions`, and new pure helpers.
+- New `Tests/StenoTests/SlackHuddlePropertyTests.swift`: seeded property tests over generated Slack 4.53 trees, plus a fixture of the live read.
+- No settings, file format, permission, or other-platform change.

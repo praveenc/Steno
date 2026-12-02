@@ -55,6 +55,12 @@ Rejected: the flat parser tests each run as a possible speaker, and a growing li
 `readCaptions` runs the combined `Speaker: text` scan only when the huddle window's title classifies as `.active` or `.fallback`, which is every window it ran in before this change.
 A huddle found by its leave button may be the main window, whose chat holds lines of the same shape.
 
+### The live poll writes the diagnostic, not the reader
+
+`currentObservation` calls `SlackCaptureDiagnostics.dumpIfStale` when the reader returns no lines; `readCaptions` writes nothing.
+Alternative: inject the diagnostics file location into the reader.
+Rejected: the reader would still do file input and output, and every test would have to pass a location; Zoom and WebEx already write from `currentObservation`.
+
 ### Property tests with a seeded generator
 
 The tests generate Slack 4.53 trees and caption growth from a seeded SplitMix64 generator, so a failure names the seed that reproduces it; no package is added.

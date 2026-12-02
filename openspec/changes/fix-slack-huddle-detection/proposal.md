@@ -12,6 +12,9 @@ While a line grows, Slack splits its text into runs (`...this is the`, ` `, `onl
 The extra spaces break the accumulator's progressive-build collapse, so 858 of the 2,306 lines in the four saved Slack transcripts are stale partial copies of a later line.
 The flat parser also tests every run as a possible speaker name, so a title-cased run such as `Way I` (spoken in the test huddle) can start a false speaker line.
 
+The Slack reader also writes `~/.steno/logs/slack-capture-diagnostic.txt` itself whenever it reads no captions, so the unit tests of an empty huddle overwrite the user's real diagnostic.
+The 2026-11-22 file (`Huddle with Team`, `Some unrelated chrome`) is a test fixture, and so is the 2026-12-02 09:57 file; neither came from Slack.
+
 ## What Changes
 
 - A Slack window holding a `Leave Huddle` button (the huddle toolbar's, the bottom bar's, or the channel header's `Leave huddle`) is an active huddle, whatever its title.
@@ -20,6 +23,7 @@ The flat parser also tests every run as a possible speaker name, so a title-case
 - Captions are read per list item (name group, text group), and a text group's runs are joined with single spaces.
   The flat speaker-guessing parser stays as the fallback for layouts without items, and collapses spaces too.
 - The combined `Speaker: text` fallback runs only in a window whose title names a huddle, so a huddle docked in the main window never reads chat as captions.
+- The Slack diagnostic is written by the live poll, never by the pure reader, and dumps 25 levels deep (the transcript list sits 15 levels down).
 - Not in this change: the compact-view caption overlay (not yet seen live), audio transcription, and the capture poll's main-thread cost (a separate fix branch).
 
 ## Capabilities

@@ -79,6 +79,11 @@ captured at runtime.
 - **THEN** the observation's title is `Huddle: ` and that name, whichever window the user is
   viewing, and an empty title when no such text exists
 
+#### Scenario: Reading Slack captions writes no file
+- **WHEN** a Slack reader is given a huddle node tree with no caption content
+- **THEN** it returns no lines and writes nothing; only a live poll that finds a huddle with no
+  caption lines writes the Slack diagnostic
+
 #### Scenario: Slack transcript items are read as speaker and text
 - **WHEN** a Slack `Transcript` list holds items of a name group and a text group, and a
   growing line's text group holds several runs (older text, a lone space, newer text)

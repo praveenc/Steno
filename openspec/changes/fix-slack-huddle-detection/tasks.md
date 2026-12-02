@@ -10,6 +10,7 @@
 - [x] 2.2 `readTitle`: the old reading for an active title; else `Huddle: <name>` from a `Huddle in` or `Huddle with` static text and its next sibling in any window; else the fallback title or empty
 - [x] 2.3 `parseCaptionItems` reads name and text groups, joining runs with single spaces; `readCaptions` prefers it over the flat parser, which collapses spaces
 - [x] 2.4 The combined fallback runs only when the huddle window's title classifies as active or fallback
+- [x] 2.4a The diagnostic moves from `readCaptions` to `currentObservation`; a test fails when reading writes the file (fault-injected)
 - [x] 2.5 Old layouts read unchanged: the existing Slack fixture and parser tests pass without edits
 - [x] 2.6 Fault-inject 2.1 to 2.4 (revert each; drop the prune; drop the case fold; take the window title as the title; flat parser first; combined fallback in any window) and confirm a test catches each
 

@@ -14,6 +14,10 @@ struct SlackMeetingSource: MeetingSource {
         guard let slack = axAppRoot(bundleId: Self.bundleId),
               let window = Self.findHuddleWindow(slack) else { return nil }
         let lines = Self.readCaptions(huddleWindow: window, slackRoot: slack)
+        // A huddle with no caption lines: record the AX structure (throttled)
+        // so a recurring miss is diagnosable. Here, not in the pure reader, so
+        // tests of the reader never write to the user's ~/.steno.
+        if lines.isEmpty { SlackCaptureDiagnostics.dumpIfStale(huddleWindow: window, slackRoot: slack) }
         return MeetingObservation(
             platform: .slack,
             meetingId: "",   // Slack huddles expose no stable id; the coordinator treats "" as a continuation
@@ -151,10 +155,6 @@ struct SlackMeetingSource: MeetingSource {
             let combined = readCombinedCaptions(huddleWindow: huddleWindow)
             if !combined.isEmpty { return combined }
         }
-        // Nothing either way. Record the AX structure once (throttled) so a
-        // recurring miss is diagnosable; capture never depended on this and keeps
-        // reporting an empty huddle.
-        SlackCaptureDiagnostics.dumpIfStale(huddleWindow: huddleWindow, slackRoot: slackRoot)
         return []
     }
 

@@ -298,4 +298,30 @@ struct Slack453PropertyTests {
             #expect(SlackMeetingSource.readCaptions(huddleWindow: window, slackRoot: root).isEmpty, "seed \(seed)")
         }
     }
+
+    /// The reader used to write the Slack diagnostic itself, so every test of an
+    /// empty huddle overwrote the user's real ~/.steno/logs file (the 2026-11-22
+    /// "diagnostic" was test fixture output). Only the live poll may write it.
+    @Test("Reading captions never writes the diagnostic file")
+    func readerWritesNothing() throws {
+        let url = SlackCaptureDiagnostics.logURL()
+        let stamp = { (try? FileManager.default.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date }
+        let before = stamp()
+        // A write is throttled to once a minute by the file's own age; age it so a
+        // regression's first write cannot hide behind the throttle.
+        if before.map({ Date().timeIntervalSince($0) < SlackCaptureDiagnostics.throttleSeconds }) == true {
+            return  // written in the last minute (a live poll): the check would be blind
+        }
+        for seed in Self.seeds {
+            var rng = SplitMix64(seed: seed)
+            let channel = Self.channels.randomElement(using: &rng)!
+            let root = FakeAXNode(children: [
+                Slack453.huddleWindow(channel: channel, transcript: Bool.random(using: &rng) ? Slack453.transcript([]) : nil, wrap: Int.random(in: 0...12, using: &rng)),
+                Slack453.mainWindow(view: Self.views.randomElement(using: &rng)!, huddleChannel: channel, wrap: 4),
+            ])
+            let window = try #require(SlackMeetingSource.findHuddleWindow(root), "seed \(seed)")
+            #expect(SlackMeetingSource.readCaptions(huddleWindow: window, slackRoot: root).isEmpty, "seed \(seed)")
+        }
+        #expect(stamp() == before)
+    }
 }

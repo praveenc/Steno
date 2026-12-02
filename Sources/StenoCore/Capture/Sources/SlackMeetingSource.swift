@@ -17,7 +17,7 @@ struct SlackMeetingSource: MeetingSource {
         return MeetingObservation(
             platform: .slack,
             meetingId: "",   // Slack huddles expose no stable id; the coordinator treats "" as a continuation
-            rawTitle: Self.readTitle(window),
+            rawTitle: Self.readTitle(root: slack, huddleWindow: window),
             captions: lines
         )
     }
@@ -42,16 +42,31 @@ struct SlackMeetingSource: MeetingSource {
         return .fallback
     }
 
+    /// The active huddle's window. Evidence in order: a window titled
+    /// `Huddle:` or `Huddle with` (Slack before 4.53); a window holding a Leave
+    /// Huddle control (Slack 4.53 titles the huddle window after its channel and
+    /// the main window after the user's view, so no title names the huddle);
+    /// then an ambiguous huddle title.
     static func findHuddleWindow(_ slack: any AXNode) -> (any AXNode)? {
-        var fallback: (any AXNode)?
-        for child in slack.children {
-            switch classify(child.title) {
-            case .active: return child
-            case .fallback: fallback = fallback ?? child
-            case .reject, .unrelated: continue
-            }
-        }
-        return fallback
+        let windows = slack.children
+        if let active = windows.first(where: { classify($0.title) == .active }) { return active }
+        if let live = windows.first(where: { hasLeaveControl($0) }) { return live }
+        return windows.first { classify($0.title) == .fallback }
+    }
+
+    /// Subtrees that hold content, not huddle chrome: chat and channel lists,
+    /// the sidebar outline, the gallery table, and the menu bar. A message's own
+    /// controls must never read as the user's call, and skipping them keeps the
+    /// walk to the window chrome (about 180 of 650 nodes in an idle main window).
+    static let leaveSearchSkippedRoles: Set<String> = ["AXList", "AXOutline", "AXTable", "AXMenuBar"]
+
+    /// Whether a window holds the Leave Huddle button that Slack shows only
+    /// while the user is in a call: the huddle toolbar's and bottom bar's
+    /// `Leave Huddle`, or the channel header's `Leave huddle`.
+    static func hasLeaveControl(_ el: any AXNode, depth: Int = 0) -> Bool {
+        if el.role == "AXButton", el.desc.caseInsensitiveCompare("Leave huddle") == .orderedSame { return true }
+        guard depth < 25, !leaveSearchSkippedRoles.contains(el.role) else { return false }
+        return el.children.contains { hasLeaveControl($0, depth: depth + 1) }
     }
 
     // MARK: - Title
@@ -73,8 +88,36 @@ struct SlackMeetingSource: MeetingSource {
         return title
     }
 
-    static func readTitle(_ window: any AXNode) -> String {
-        readableTitle(fromWindowTitle: window.title)
+    /// The huddle's title. A `Huddle:` or `Huddle with` window title is read as
+    /// before. Otherwise Slack 4.53's bottom bar names the call (`Huddle in `
+    /// or `Huddle with ` then the channel or person), the same in every window
+    /// state; window titles there change as the user browses, and the
+    /// coordinator would split the call on each change. An ambiguous huddle
+    /// title is kept as the last resort, and no title becomes the safe default.
+    static func readTitle(root: any AXNode, huddleWindow: any AXNode) -> String {
+        if classify(huddleWindow.title) == .active { return readableTitle(fromWindowTitle: huddleWindow.title) }
+        for window in root.children {
+            if let name = bottomBarHuddleName(window) { return "Huddle: " + name }
+        }
+        return classify(huddleWindow.title) == .fallback ? huddleWindow.title : ""
+    }
+
+    static let bottomBarHuddleLabels: Set<String> = ["Huddle in", "Huddle with"]
+
+    /// The name after a `Huddle in` or `Huddle with` static text among its
+    /// siblings, searched outside content subtrees like the leave control.
+    static func bottomBarHuddleName(_ el: any AXNode, depth: Int = 0) -> String? {
+        guard depth < 25, !leaveSearchSkippedRoles.contains(el.role) else { return nil }
+        let kids = el.children
+        for (i, kid) in kids.enumerated() where kid.role == "AXStaticText" && i + 1 < kids.count {
+            let label = kid.valueText.trimmingCharacters(in: .whitespaces)
+            let name = kids[i + 1].valueText.trimmingCharacters(in: .whitespaces)
+            if bottomBarHuddleLabels.contains(label), kids[i + 1].role == "AXStaticText", !name.isEmpty { return name }
+        }
+        for kid in kids {
+            if let name = bottomBarHuddleName(kid, depth: depth + 1) { return name }
+        }
+        return nil
     }
 
     // MARK: - Captions
@@ -93,16 +136,21 @@ struct SlackMeetingSource: MeetingSource {
         // Primary: a labeled caption container (Transcript/Captions panel) whose
         // children are the alternating speaker/text static texts.
         if let container = findCaptionContainer(huddleWindow: huddleWindow, slackRoot: slackRoot) {
+            let items = parseCaptionItems(container)
+            if !items.isEmpty { return items }
             let lines = parseCaptions(fromStaticTexts: collectStaticTexts(container))
             if !lines.isEmpty { return lines }
         }
         // Fallback: some Slack builds render each caption as a single combined
         // "Speaker: text" static text inside an unlabeled group with no caption
         // descriptor, so the labeled search above finds nothing. Recognize those
-        // lines by shape within the huddle window only (never the main workspace
-        // window, which holds unrelated chat messages of the same shape).
-        let combined = readCombinedCaptions(huddleWindow: huddleWindow)
-        if !combined.isEmpty { return combined }
+        // lines by shape within a huddle-titled window only: a huddle found by
+        // its leave control may be the main workspace window, whose chat holds
+        // messages of the same shape.
+        if classify(huddleWindow.title) != .unrelated {
+            let combined = readCombinedCaptions(huddleWindow: huddleWindow)
+            if !combined.isEmpty { return combined }
+        }
         // Nothing either way. Record the AX structure once (throttled) so a
         // recurring miss is diagnosable; capture never depended on this and keeps
         // reporting an empty huddle.
@@ -147,6 +195,30 @@ struct SlackMeetingSource: MeetingSource {
         guard captionContainerRoles.contains(role) else { return false }
         let haystack = (desc + " " + title).lowercased()
         return captionKeywords.contains { haystack.contains($0) }
+    }
+
+    /// Slack 4.53 Transcript items: each list child, once single-child wrappers
+    /// are unwrapped, holds an avatar group, a name group, and a text group. An
+    /// item with exactly two text-bearing children reads as speaker (the first)
+    /// and text (the second, its runs joined), so a growing line split into
+    /// runs (older, " ", newer) neither gains extra spaces nor has a title-cased
+    /// run mistaken for a speaker. The header item (one text-bearing child)
+    /// reads as nothing.
+    static func parseCaptionItems(_ container: any AXNode) -> [CapturedLine] {
+        var list = container
+        while list.role != "AXList", list.children.count == 1 { list = list.children[0] }
+        return list.children.compactMap { item in
+            var node = item
+            while node.children.count == 1 { node = node.children[0] }
+            let parts = node.children.map { joinedRuns(collectStaticTexts($0)) }.filter { !$0.isEmpty }
+            guard parts.count == 2 else { return nil }
+            return CapturedLine(speaker: parts[0], text: parts[1])
+        }
+    }
+
+    /// Join text runs with single spaces, dropping whitespace-only runs.
+    static func joinedRuns(_ runs: [String]) -> String {
+        runs.joined(separator: " ").split(whereSeparator: \.isWhitespace).joined(separator: " ")
     }
 
     /// Collect non-empty AXStaticText values under a container, shallow enough
@@ -254,7 +326,7 @@ struct SlackMeetingSource: MeetingSource {
                 idx += 1
             }
             if !captionText.trimmingCharacters(in: .whitespaces).isEmpty {
-                lines.append(CapturedLine(speaker: speaker, text: captionText))
+                lines.append(CapturedLine(speaker: speaker, text: joinedRuns([captionText])))
             }
         }
         return lines

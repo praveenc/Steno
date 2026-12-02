@@ -12,7 +12,7 @@ Also fixed: growing captions were saved as partials (858 of 2,306 saved Slack li
 Verified: 10 live Slack Accessibility dumps (2026-12-02 07:29 and 10:31) replayed through the fixed reader; 492 tests three times; fault injection.
 The first install (10:31) caught a live huddle and its title but no lines (overlay only), which the overlay reader fixes; the second install has not yet seen a huddle.
 Next: one huddle with captions on, panel closed, gives a `Slack_*` transcript with speakers; then archive the change and merge.
-Then: `fix/capture-poll-cost`. The idle-Zoom poll takes 18 to 21 percent of the main thread (255 ms per poll), up from 0.8 percent on 11-22; a per-poll attribute cache cut a live in-meeting Zoom poll from 275 to 71 ms in a test harness (7,911 Accessibility reads to 1,305).
+Then: `fix/capture-poll-cost`. The idle-Zoom poll takes 18 to 21 percent of the main thread (255 ms per poll), up from 0.8 percent on 11-22; in a test harness one Zoom poll made 7,911 Accessibility reads in a meeting (275 ms) and 7,510 idle (110 ms); a per-poll attribute cache cut idle to 1,305 reads and 71 ms (not yet measured in a meeting).
 
 Also waiting on one live check:
 

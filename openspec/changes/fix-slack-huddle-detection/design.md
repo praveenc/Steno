@@ -22,7 +22,6 @@
 
 **Non-Goals:**
 
-- The compact-view caption overlay (`p-huddle_closed_captions`), whose Accessibility shape has not been read live.
 - Opening the captions panel for the user.
 - The capture poll's main-thread cost, handled on its own branch.
 
@@ -49,6 +48,15 @@ Rejected: picking it means telling the huddle window from the main window on eve
 The flat parser runs only when no item reads, and now collapses spaces in what it joins.
 Alternative: only collapse spaces in the flat parser.
 Rejected: the flat parser tests each run as a possible speaker, and a growing line's newer run is often a short title-cased phrase (`Way I` was spoken in the test huddle).
+
+### The overlay is read after the Transcript list
+
+With the Captions panel closed, Slack draws captions over the huddle in the huddle footer, 18 levels down: a group of groups, each a name, a lone `:`, and the text runs (older, " ", newer while growing); a start event is a group with one text.
+Read live on 2026-12-02 at 18:31Z with five captions from two speakers.
+`readOverlayCaptions` finds the first group, outside list, outline, table, and menu bar subtrees, whose children are all groups and at least one reads as a caption, in the huddle window and then every window; it reads each child that holds exactly one lone `:` at the second position.
+Alternative: parse it with the combined `Speaker: text` reader.
+Rejected: the name and text are separate elements, and that reader is limited to huddle-titled windows.
+The overlay fades each caption after five seconds and keeps the last few; at a 1.5 second poll each caption is seen at least three times, and a fast talker's lines can still scroll off between polls.
 
 ### The combined fallback needs a huddle-titled window
 

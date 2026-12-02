@@ -79,6 +79,13 @@ captured at runtime.
 - **THEN** the observation's title is `Huddle: ` and that name, whichever window the user is
   viewing, and an empty title when no such text exists
 
+#### Scenario: Slack 4.53 overlay captions are read with their speakers
+- **WHEN** a Slack window holds, outside any list, outline, or table, a group whose children are
+  groups, each holding a name, a lone `:`, and text runs, or a single event text
+- **THEN** the reader returns one line per caption group, in order, carrying the name as the
+  speaker and the runs joined with single spaces, skips the event groups, and uses this only when
+  no Transcript list yields lines
+
 #### Scenario: Reading Slack captions writes no file
 - **WHEN** a Slack reader is given a huddle node tree with no caption content
 - **THEN** it returns no lines and writes nothing; only a live poll that finds a huddle with no

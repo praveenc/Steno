@@ -145,6 +145,13 @@ struct SlackMeetingSource: MeetingSource {
             let lines = parseCaptions(fromStaticTexts: collectStaticTexts(container))
             if !lines.isEmpty { return lines }
         }
+        // Slack 4.53's caption overlay, shown over the huddle when the
+        // Captions panel is closed. Searched in every window: the huddle window
+        // is not always first in window order.
+        for window in [huddleWindow] + slackRoot.children {
+            let overlay = readOverlayCaptions(window)
+            if !overlay.isEmpty { return overlay }
+        }
         // Fallback: some Slack builds render each caption as a single combined
         // "Speaker: text" static text inside an unlabeled group with no caption
         // descriptor, so the labeled search above finds nothing. Recognize those
@@ -219,6 +226,40 @@ struct SlackMeetingSource: MeetingSource {
     /// Join text runs with single spaces, dropping whitespace-only runs.
     static func joinedRuns(_ runs: [String]) -> String {
         runs.joined(separator: " ").split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    }
+
+    // MARK: - Caption overlay (Slack 4.53)
+
+    /// One overlay caption: the name, a lone `:`, then the text runs (older,
+    /// " ", newer while the line grows). Seen live on 2026-12-02. A lone `:`
+    /// anywhere after the name means several captions, not one.
+    static func overlayLine(_ wrapper: any AXNode) -> CapturedLine? {
+        let texts = collectStaticTexts(wrapper)
+        guard texts.count >= 3, texts[1] == ":", !texts[2...].contains(":") else { return nil }
+        let speaker = texts[0].trimmingCharacters(in: .whitespaces)
+        let text = joinedRuns(Array(texts[2...]))
+        guard !speaker.isEmpty, !text.isEmpty else { return nil }
+        return CapturedLine(speaker: speaker, text: text)
+    }
+
+    /// The overlay: a group of groups, at least one of them a caption (others
+    /// are events such as "Captions have been turned on."). Searched outside
+    /// content subtrees, so a chat list can never match.
+    static func findOverlay(_ el: any AXNode, depth: Int = 0) -> (any AXNode)? {
+        guard depth < 30, !leaveSearchSkippedRoles.contains(el.role) else { return nil }
+        let kids = el.children
+        if el.role == "AXGroup", !kids.isEmpty, kids.allSatisfy({ $0.role == "AXGroup" }),
+           kids.contains(where: { overlayLine($0) != nil }) {
+            return el
+        }
+        for kid in kids {
+            if let found = findOverlay(kid, depth: depth + 1) { return found }
+        }
+        return nil
+    }
+
+    static func readOverlayCaptions(_ window: any AXNode) -> [CapturedLine] {
+        findOverlay(window)?.children.compactMap(overlayLine) ?? []
     }
 
     /// Collect non-empty AXStaticText values under a container, shallow enough

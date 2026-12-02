@@ -57,6 +57,20 @@ enum Slack453 {
         ])
     }
 
+    /// One overlay caption wrapper: name, a lone ":", then the text runs.
+    static func overlayCaption(speaker: String, runs: [String]) -> FakeAXNode {
+        FakeAXNode(role: "AXGroup", children: [.staticText(speaker), .staticText(":")] + runs.map(FakeAXNode.staticText))
+    }
+
+    /// An overlay event wrapper, such as the one shown when captions start.
+    static let overlayEvent = FakeAXNode(role: "AXGroup", children: [.staticText("Captions have been turned on.")])
+
+    /// The caption overlay shown over the huddle (Captions panel closed), in
+    /// the huddle footer, as read live on 2026-12-02 at 18:31Z.
+    static func overlay(_ wrappers: [FakeAXNode]) -> FakeAXNode {
+        FakeAXNode(role: "AXGroup", children: [FakeAXNode(role: "AXGroup", children: wrappers)])
+    }
+
     /// The huddle window: titled after the channel, with the gallery, the
     /// huddle toolbar's Leave Huddle, and (when captions are on) the transcript.
     static func huddleWindow(channel: String, transcript: FakeAXNode?, wrap: Int) -> FakeAXNode {
@@ -165,6 +179,26 @@ struct Slack453FixtureTests {
             Slack453.mainWindow(view: "Activity", huddleChannel: nil, wrap: 11, chat: ["A huddle happened. ", " were in the huddle for "]),
         ])
         #expect(SlackMeetingSource.findHuddleWindow(root) == nil)
+    }
+
+    @Test("The 18:31Z overlay reads every caption with its speaker")
+    func overlay() {
+        let saba = "Saba Nasserzadeh"
+        let root = FakeAXNode(children: [
+            Slack453.huddleWindow(channel: saba, transcript: Slack453.overlay([
+                Slack453.overlayCaption(speaker: saba, runs: ["I'm"]),
+                Slack453.overlayCaption(speaker: Self.me, runs: ["work on you."]),
+                Slack453.overlayCaption(speaker: saba, runs: ["already overwhelmed with."]),
+                Slack453.overlayCaption(speaker: Self.me, runs: ["Doings."]),
+                Slack453.overlayCaption(speaker: saba, runs: ["There are 5 new tools that I have to basically get accumulated this week,", " ", "so"]),
+            ]), wrap: 15),
+            Slack453.mainWindow(view: "Mohammad Shafiullah, Ryan Taylor, Saba Nasserzadeh (DM)", huddleChannel: nil, wrap: 11),
+        ])
+        let window = SlackMeetingSource.findHuddleWindow(root)
+        #expect(window?.title == "\(saba) - Amazon - Slack")
+        let lines = window.map { SlackMeetingSource.readCaptions(huddleWindow: $0, slackRoot: root) } ?? []
+        #expect(lines.map(\.speaker) == [saba, Self.me, saba, Self.me, saba])
+        #expect(lines.last?.text == "There are 5 new tools that I have to basically get accumulated this week, so")
     }
 }
 
@@ -323,5 +357,54 @@ struct Slack453PropertyTests {
             #expect(SlackMeetingSource.readCaptions(huddleWindow: window, slackRoot: root).isEmpty, "seed \(seed)")
         }
         #expect(stamp() == before)
+    }
+
+    @Test("Every overlay caption reads back in order, events skipped, whichever window is first")
+    func overlayCaptions() {
+        for seed in Self.seeds {
+            var rng = SplitMix64(seed: seed)
+            let channel = Self.channels.randomElement(using: &rng)!
+            var expected: [CapturedLine] = []
+            var wrappers: [FakeAXNode] = Bool.random(using: &rng) ? [Slack453.overlayEvent] : []
+            for _ in 0..<Int.random(in: 1...5, using: &rng) {
+                let who = Self.names.randomElement(using: &rng)!
+                let words = Self.sentence(&rng)
+                let cut = Int.random(in: 0..<words.count, using: &rng)
+                // A growing caption shows [older, " ", newer]; a finished one, one run.
+                // Slack's older run ends with the space before the newer one.
+                let runs = cut == 0 ? [words.joined(separator: " ")]
+                    : [words[..<cut].joined(separator: " ") + " ", " ", words[cut...].joined(separator: " ")]
+                wrappers.append(Slack453.overlayCaption(speaker: who, runs: runs))
+                expected.append(CapturedLine(speaker: who, text: words.joined(separator: " ")))
+            }
+            var windows = [
+                Slack453.huddleWindow(channel: channel, transcript: Slack453.overlay(wrappers), wrap: Int.random(in: 0...15, using: &rng)),
+                Slack453.mainWindow(view: Self.views.randomElement(using: &rng)!, huddleChannel: channel, wrap: Int.random(in: 0...11, using: &rng)),
+            ]
+            windows.shuffle(using: &rng)
+            let root = FakeAXNode(children: windows)
+            guard let window = SlackMeetingSource.findHuddleWindow(root) else {
+                Issue.record("seed \(seed): no huddle"); continue
+            }
+            #expect(SlackMeetingSource.readCaptions(huddleWindow: window, slackRoot: root) == expected, "seed \(seed)")
+        }
+    }
+
+    @Test("Overlay-shaped chat inside a list is never read as captions")
+    func overlayShapeInList() {
+        for seed in Self.seeds {
+            var rng = SplitMix64(seed: seed)
+            let channel = Self.channels.randomElement(using: &rng)!
+            let fakes = (1...Int.random(in: 1...4, using: &rng)).map { _ in
+                Slack453.overlayCaption(speaker: Self.names.randomElement(using: &rng)!, runs: [Self.sentence(&rng).joined(separator: " ")])
+            }
+            var main = Slack453.mainWindow(view: "\(channel) (Channel)", huddleChannel: channel, wrap: Int.random(in: 0...8, using: &rng))
+            main.kids.append(FakeAXNode(role: "AXList", children: [FakeAXNode(role: "AXGroup", children: fakes)]))
+            let root = FakeAXNode(children: [main])
+            guard let window = SlackMeetingSource.findHuddleWindow(root) else {
+                Issue.record("seed \(seed): no huddle"); continue
+            }
+            #expect(SlackMeetingSource.readCaptions(huddleWindow: window, slackRoot: root).isEmpty, "seed \(seed)")
+        }
     }
 }

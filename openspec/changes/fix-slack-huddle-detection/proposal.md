@@ -24,7 +24,9 @@ The 2026-11-22 file (`Huddle with Team`, `Some unrelated chrome`) is a test fixt
   The flat speaker-guessing parser stays as the fallback for layouts without items, and collapses spaces too.
 - The combined `Speaker: text` fallback runs only in a window whose title names a huddle, so a huddle docked in the main window never reads chat as captions.
 - The Slack diagnostic is written by the live poll, never by the pure reader, and dumps 25 levels deep (the transcript list sits 15 levels down).
-- Not in this change: the compact-view caption overlay (not yet seen live), audio transcription, and the capture poll's main-thread cost (a separate fix branch).
+- The caption overlay Slack shows over the huddle while the Captions panel is closed is read too: each caption is the name, a lone `:`, and the text runs.
+  On the first install (2026-12-02 10:31) a live huddle was detected and titled, but its captions were only in this overlay, so the transcript stayed empty.
+- Not in this change: audio transcription, and the capture poll's main-thread cost (a separate fix branch).
 
 ## Capabilities
 

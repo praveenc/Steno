@@ -20,6 +20,9 @@ public final class AppModel {
     let summarization: SummarizationSettingsModel
     let onboarding: OnboardingModel
     let notes: NotesBrowserModel
+    /// The Notes rescan started when a session with no lines discarded its
+    /// file; kept so a test can await it instead of guessing a delay.
+    @ObservationIgnored private(set) var discardRefresh: Task<Void, Never>?
 
     /// The page the main window shows. Lifted here from the shell so the
     /// sidebar's gear, the Settings menu command (declared at the Scene level,
@@ -130,6 +133,12 @@ public final class AppModel {
         engine.onTranscriptSaved = { [weak self] saved in
             guard let self else { return }
             Task { await self.handleTranscriptSaved(saved) }
+        }
+        // A session with no lines removes its empty file; rescan so its row,
+        // scanned while the meeting was live, does not outlive the file.
+        engine.onTranscriptDiscarded = { [weak self] _ in
+            guard let self else { return }
+            self.discardRefresh = Task { await self.notes.refresh() }
         }
         // A quit during a meeting (menu bar Quit, Command-Q, the Dock) must
         // finalize like a normal meeting end: sidecar, notification, and the

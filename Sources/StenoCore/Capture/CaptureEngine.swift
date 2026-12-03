@@ -34,6 +34,10 @@ final class CaptureEngine {
     /// silently stop automatic summarization while capture carried on through
     /// the menu bar item.
     var onTranscriptSaved: ((SavedTranscript) -> Void)?
+    /// Called at finalize when the session captured no lines and its empty
+    /// transcript file was removed, so the Notes list can drop the row it
+    /// scanned while the meeting was live.
+    var onTranscriptDiscarded: ((URL) -> Void)?
 
     private let source: MeetingSource
     private let store: TranscriptStore
@@ -261,6 +265,7 @@ final class CaptureEngine {
             // trigger a "too short to summarize" skip on backfill. Best-effort:
             // failure to delete never disrupts capture.
             try? store.removeIfEmpty(writer.url)
+            onTranscriptDiscarded?(writer.url)
         }
         writer = nil
         recordingURL = nil

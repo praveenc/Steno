@@ -144,3 +144,91 @@ struct CachedAXNodePropertyTests {
         #expect(repeatedTrees == Self.seeds.count)
     }
 }
+
+// While the screen is locked (seen 2026-12-03 00:20 to 05:58, macOS 26.7.3),
+// an app root lists itself as its first child, and its windows as itself. A
+// reader that descends children then walks the root again at every level up
+// to its depth cap; idle Zoom grew from 363 to 1,847 nodes, 11 of them copies
+// of the root. `AXElementNode` drops a child equal to its own element.
+@Suite("Self-referencing Accessibility roots")
+struct SelfChildTests {
+    /// A node whose first child is itself, as `AXUIElementCopyAttributeValue`
+    /// returns for a locked-screen app root.
+    final class SelfLoopRoot: AXNode {
+        let rest: [FakeAXNode]
+        init(rest: [FakeAXNode]) { self.rest = rest }
+        var role: String { "AXApplication" }
+        var desc: String { "" }
+        var title: String { "zoom.us" }
+        var valueText: String { "" }
+        func attribute(_ name: String) -> String? { nil }
+        var children: [any AXNode] { [self] + rest }
+        var windows: [any AXNode] { [self] }
+    }
+
+    @Test("A live app root never lists itself among its children")
+    func liveRootHasNoSelfChild() throws {
+        // Steno's own process is an app with a root; read it like any other.
+        let root = AXElementNode(AXUIElementCreateApplication(getpid()))
+        for child in root.children {
+            let el = try #require(child as? AXElementNode)
+            #expect(!CFEqual(el.element, root.element))
+        }
+        for window in root.windows {
+            let el = try #require(window as? AXElementNode)
+            #expect(!CFEqual(el.element, root.element))
+        }
+    }
+
+    @Test("selfFree drops only an element equal to its parent")
+    func selfFree() {
+        let parent = AXUIElementCreateApplication(getpid())
+        let other = AXUIElementCreateApplication(1)
+        let kept = AXElementNode.selfFree([parent, other, parent], parent: parent)
+        #expect(kept.count == 1)
+        #expect(CFEqual(kept[0], other))
+    }
+}
+
+@Suite("Menu bars in capture roots")
+struct CaptureRootMenuBarTests {
+    static let app = FakeAXNode(role: "AXApplication", children: [
+        FakeAXNode(role: "AXWindow", title: "Zoom Meeting"),
+        FakeAXNode(role: "AXMenuBar", children: [
+            FakeAXNode(role: "AXMenuBarItem", title: "Window", children: [
+                FakeAXNode(role: "AXMenuItem", title: "Zoom Meeting"),
+                FakeAXNode(role: "AXMenuItem", title: "Start or stop closed captions", enabled: false),
+            ])
+        ]),
+    ])
+
+    @Test("A capture root leaves out menu bars; a diagnostic root keeps them")
+    func dropsOnlyForCapture() {
+        #expect(CachedAXNode(Self.app, dropsMenuBars: true).children.map(\.role) == ["AXWindow"])
+        #expect(CachedAXNode(Self.app).children.map(\.role) == ["AXWindow", "AXMenuBar"])
+        let dump = WebexCaptureDiagnostics.render(roots: [("Cisco-Systems.Spark", CachedAXNode(Self.app))])
+        #expect(dump.contains("Start or stop closed captions"))
+    }
+
+    @Test("A menu bar nested below the root is left out too")
+    func nestedMenuBar() {
+        // While the screen is locked the root repeats as a child, so its menu
+        // bars sit a level down; the capture view must drop them there too.
+        let nested = FakeAXNode(role: "AXApplication", children: [Self.app])
+        let inner = CachedAXNode(nested, dropsMenuBars: true).children.first?.children.map(\.role)
+        #expect(inner == ["AXWindow"])
+    }
+
+    @Test("Without menu bars a capture root reads nothing beneath them")
+    func readsNothingUnderMenus() {
+        for seed in CachedAXNodePropertyTests.seeds {
+            var rng = SplitMix64(seed: seed)
+            var root = CachedAXNodePropertyTests.tree(&rng)
+            root.kids.append(Self.app.kids[1])
+            let tally = CountingAXNode.Tally()
+            _ = CachedAXNodePropertyTests.poll(CachedAXNode(CountingAXNode(root, tally: tally), dropsMenuBars: true))
+            let menuIndex = "/\(root.kids.count - 1)/"
+            #expect(!tally.reads.keys.contains { $0.hasPrefix(menuIndex) }, "seed \(seed)")
+        }
+    }
+}

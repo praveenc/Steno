@@ -72,11 +72,19 @@ struct AXElementNode: AXNode {
     var valueText: String { attribute(kAXValueAttribute) ?? "" }
 
     var children: [any AXNode] {
-        ((rawValue(kAXChildrenAttribute) as? [AXUIElement]) ?? []).map(AXElementNode.init)
+        Self.selfFree((rawValue(kAXChildrenAttribute) as? [AXUIElement]) ?? [], parent: element).map(AXElementNode.init)
     }
 
     var windows: [any AXNode] {
-        ((rawValue(kAXWindowsAttribute) as? [AXUIElement]) ?? []).map(AXElementNode.init)
+        Self.selfFree((rawValue(kAXWindowsAttribute) as? [AXUIElement]) ?? [], parent: element).map(AXElementNode.init)
+    }
+
+    /// `elements` without any equal to `parent`. While the screen is locked an
+    /// app root lists itself as a child and as its only window (macOS 26.7.3,
+    /// 2026-12-03); walked as given, each reader re-walks the root at every
+    /// level up to its depth cap.
+    static func selfFree(_ elements: [AXUIElement], parent: AXUIElement) -> [AXUIElement] {
+        elements.filter { !CFEqual($0, parent) }
     }
 
     var isEnabled: Bool {
@@ -101,10 +109,13 @@ struct AXElementNode: AXNode {
 /// The AX application root for a running app with the given bundle id, or nil.
 /// Wrapped in a fresh per-poll cache: the readers walk the same tree several
 /// times each poll, and every uncached read is a call into the meeting app.
-func axAppRoot(bundleId: String) -> CachedAXNode? {
+/// Capture roots leave out the menu bars, which no reader uses and which held
+/// 906 of an idle Zoom poll's 910 distinct reads (2026-12-03); diagnostics ask
+/// for them, since a menu item's state can be evidence (WebEx's captions toggle).
+func axAppRoot(bundleId: String, includeMenuBars: Bool = false) -> CachedAXNode? {
     NSWorkspace.shared.runningApplications
         .first { $0.bundleIdentifier == bundleId }
-        .map { CachedAXNode(AXElementNode(AXUIElementCreateApplication($0.processIdentifier))) }
+        .map { CachedAXNode(AXElementNode(AXUIElementCreateApplication($0.processIdentifier)), dropsMenuBars: !includeMenuBars) }
 }
 
 /// A node that reads each attribute and child list from the node it wraps at
@@ -114,19 +125,28 @@ func axAppRoot(bundleId: String) -> CachedAXNode? {
 /// cached value never outlives the tree it was read from.
 final class CachedAXNode: AXNode {
     private let base: any AXNode
+    private let dropsMenuBars: Bool
     private var attributes: [String: String?] = [:]
 
-    init(_ base: any AXNode) { self.base = base }
+    init(_ base: any AXNode, dropsMenuBars: Bool = false) {
+        self.base = base
+        self.dropsMenuBars = dropsMenuBars
+    }
 
     lazy var role: String = base.role
     lazy var desc: String = base.desc
     lazy var title: String = base.title
     lazy var valueText: String = base.valueText
-    lazy var children: [any AXNode] = base.children.map(CachedAXNode.init)
-    lazy var windows: [any AXNode] = base.windows.map(CachedAXNode.init)
+    lazy var children: [any AXNode] = wrap(base.children)
+    lazy var windows: [any AXNode] = wrap(base.windows)
     lazy var isEnabled: Bool = base.isEnabled
     lazy var frame: CGRect? = base.frame
     lazy var pid: pid_t? = base.pid
+
+    private func wrap(_ nodes: [any AXNode]) -> [any AXNode] {
+        let wrapped = nodes.map { CachedAXNode($0, dropsMenuBars: dropsMenuBars) }
+        return dropsMenuBars ? wrapped.filter { $0.role != kAXMenuBarRole } : wrapped
+    }
 
     func attribute(_ name: String) -> String? {
         if let cached = attributes[name] { return cached }

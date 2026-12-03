@@ -34,9 +34,9 @@ struct ZoomMeetingSource: MeetingSource {
         // fix can be based on the real structure. Best-effort and throttled; it
         // never affects capture.
         if lines.isEmpty {
-            var roots: [(bundleId: String, node: any AXNode)] = [(Self.mainBundleId, main)]
-            for bundleId in Self.captionRootBundleIds where bundleId != Self.mainBundleId {
-                if let root = axAppRoot(bundleId: bundleId) { roots.append((bundleId, root)) }
+            var roots: [(bundleId: String, node: any AXNode)] = []
+            for bundleId in Self.captionRootBundleIds {
+                if let root = axAppRoot(bundleId: bundleId, includeMenuBars: true) { roots.append((bundleId, root)) }
             }
             ZoomCaptureDiagnostics.dumpIfStale(roots: roots)
         }

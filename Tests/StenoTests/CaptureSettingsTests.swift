@@ -180,3 +180,45 @@ struct AppModelTests {
         #expect(engine.isPolling == true)
     }
 }
+
+@MainActor
+@Suite("App model and the Notes list")
+struct AppModelNotesListTests {
+    /// 2026-12-02 10:31: a Slack huddle started a session, captured no lines,
+    /// and ended. The engine removed its empty transcript, but the Notes list
+    /// had scanned the file while recording and kept an "Untitled meeting" row
+    /// for a file that no longer existed.
+    @Test("A session that ends with no lines leaves no row in the Notes list")
+    func emptySessionLeavesNoRow() async {
+        let dir = captureTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let empty = MeetingObservation(platform: .slack, meetingId: "", rawTitle: "Huddle: Saba", captions: [])
+        let engine = CaptureEngine(
+            source: FakeMeetingSource([empty, empty, nil, nil]),
+            store: TranscriptStore(directory: dir),
+            authorizer: AlwaysTrustedAuthorizer(),
+            graceWindow: 30
+        )
+        let model = AppModel(
+            engine: engine,
+            summarizer: isolatedCoordinator(),
+            capture: CaptureSettingsModel(settingsURL: nil),
+            summarization: SummarizationSettingsModel(settingsURL: nil, secrets: FakeSecrets(), environment: [:]),
+            onboarding: OnboardingModel(settingsURL: nil)
+        )
+        // Wire the app model (the saved-transcript hand-off) without its poll
+        // loop: launch auto-start is off, so the test drives every tick.
+        model.capture.startWatchingOnLaunch = false
+        model.start()
+        let t0 = Date(timeIntervalSinceReferenceDate: 9_000_000)
+        engine.tick(now: t0)
+        engine.tick(now: t0.addingTimeInterval(1.5))
+        await model.notes.refresh()   // the list scans while the huddle is live
+        #expect(model.notes.entries.count == 1)
+        engine.tick(now: t0.addingTimeInterval(3))     // gone: grace starts
+        engine.tick(now: t0.addingTimeInterval(200))   // past the grace window: ends
+        #expect(engine.activeSession == nil)
+        await model.discardRefresh?.value
+        #expect(model.notes.entries.isEmpty)
+    }
+}

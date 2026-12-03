@@ -12,7 +12,7 @@ enum SlackCaptureDiagnostics {
     /// avoids rewriting the file on every poll.
     static let throttleSeconds: TimeInterval = 60
     /// Depth and node caps keep the dump readable and small.
-    static let maxDepth = 12
+    static let maxDepth = 25
     static let maxNodes = 3000
 
     static func logURL(fileManager: FileManager = .default) -> URL {

@@ -37,10 +37,10 @@ struct FakeAXNode: AXNode {
 
     func attribute(_ name: String) -> String? {
         switch name {
-        case kAXValueAttribute as String: return valueText.isEmpty ? nil : valueText
-        case kAXTitleAttribute as String: return title.isEmpty ? nil : title
-        case kAXDescriptionAttribute as String: return desc.isEmpty ? nil : desc
-        case kAXRoleAttribute as String: return role.isEmpty ? nil : role
+        case kAXValueAttribute: return valueText.isEmpty ? nil : valueText
+        case kAXTitleAttribute: return title.isEmpty ? nil : title
+        case kAXDescriptionAttribute: return desc.isEmpty ? nil : desc
+        case kAXRoleAttribute: return role.isEmpty ? nil : role
         default: return nil
         }
     }

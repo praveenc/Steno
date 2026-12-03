@@ -78,6 +78,14 @@ While a meeting is active and Accessibility permission is granted, Steno SHALL r
 - **WHEN** a new line of caption text appears in the meeting application
 - **THEN** Steno appends exactly that line to the current session once
 
+#### Scenario: A growing caption revised by recognition is one line
+- **WHEN** a speaker's caption grows across reads and a later read re-punctuates, re-cases, or replaces some of the words an earlier read showed (for example "Woman hits yes, there we go, we hit" then "Woman hit 3 yes, there we go. We hit 3. Did we start at 3?"), both reads opening with the same word and the earlier read having at least three words, three quarters of which reappear in order at the start of the later read
+- **THEN** Steno keeps one line holding the later read, stamped with the time the first read was captured, and a later, shorter read of that line adds nothing
+
+#### Scenario: Lines with a different opening word stay separate
+- **WHEN** a speaker's next caption opens with a different word from the previous one, or either has fewer than three words, or the caption carries no speaker
+- **THEN** Steno appends it as its own line, even when the rest of its words match
+
 #### Scenario: Caption element re-read unchanged
 - **WHEN** Steno re-reads the caption element and its text has not changed
 - **THEN** Steno appends nothing to the current session
@@ -321,10 +329,42 @@ captured at runtime.
 #### Scenario: Slack captions are read from a labeled container or a combined-caption fallback
 - **WHEN** a reader is given a Slack huddle node tree whose captions are in a labeled
   Transcript or Captions container, or rendered as combined "Speaker: text" leaves in an
-  unlabeled group, including when that container lives in a window other than the huddle
-  window
+  unlabeled group of a window whose title names a huddle, including when the labeled
+  container lives in a window other than the huddle window
 - **THEN** it returns the ordered speaker and text lines, and returns no lines when the
   huddle has no caption content
+
+#### Scenario: A Slack 4.53 huddle is found by its Leave Huddle button
+- **WHEN** a reader is given Slack windows whose titles name a channel or a view rather than
+  a huddle, and one of them holds a button described `Leave Huddle` or `Leave huddle` outside
+  any list, outline, or table
+- **THEN** it reports that window as an active huddle; a window titled `Huddle:` or
+  `Huddle with` still wins, and with no such button and no huddle title it reports no meeting
+
+#### Scenario: A Slack 4.53 huddle is titled from the bottom bar
+- **WHEN** a Slack window holds a static text `Huddle in` or `Huddle with` (trimmed) followed
+  by a static text naming the channel or person, and no window title names the huddle
+- **THEN** the observation's title is `Huddle: ` and that name, whichever window the user is
+  viewing, and an empty title when no such text exists
+
+#### Scenario: Slack 4.53 overlay captions are read with their speakers
+- **WHEN** a Slack window holds, outside any list, outline, or table, a group whose children are
+  groups, each holding a name, a lone `:`, and text runs, or a single event text
+- **THEN** the reader returns one line per caption group, in order, carrying the name as the
+  speaker and the runs joined with single spaces, skips the event groups, and uses this only when
+  no Transcript list yields lines
+
+#### Scenario: Reading Slack captions writes no file
+- **WHEN** a Slack reader is given a huddle node tree with no caption content
+- **THEN** it returns no lines and writes nothing; only a live poll that finds a huddle with no
+  caption lines writes the Slack diagnostic
+
+#### Scenario: Slack transcript items are read as speaker and text
+- **WHEN** a Slack `Transcript` list holds items of a name group and a text group, and a
+  growing line's text group holds several runs (older text, a lone space, newer text)
+- **THEN** each item reads as one line carrying its name as the speaker and its runs joined
+  with single spaces as the text, the header item reads as nothing, and a run that looks like
+  a name never starts a new line
 
 #### Scenario: A lingering post-call window is not treated as an active meeting
 - **WHEN** the only matching window is a post-call or browser state (for example a Slack

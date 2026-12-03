@@ -409,3 +409,7 @@ The stats strip's No summary figure and the no-summary filter SHALL NOT count or
 - **WHEN** Steno is recording a meeting and the user views the stats strip or turns on the No summary filter
 - **THEN** the No summary figure does not count it and the filtered list does not show it
 
+#### Scenario: A session that captured nothing leaves no row
+- **WHEN** Steno was recording a meeting that ends without a single caption line, so its empty transcript file is removed
+- **THEN** the list no longer shows a row for it, without the user pressing Refresh
+

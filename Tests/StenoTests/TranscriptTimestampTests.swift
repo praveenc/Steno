@@ -15,12 +15,12 @@ struct TranscriptTimestampTests {
     // MARK: - Formatting
 
     @Test("bracket round-trips through parseLeading")
-    func bracketRoundTrip() {
+    func bracketRoundTrip() throws {
         let date = Date(timeIntervalSince1970: 1_770_000_000)
         let line = "\(TranscriptTimestamp.bracket(date)) Alice: hello"
-        let parsed = try? #require(TranscriptTimestamp.parseLeading(line))
+        let parsed = try #require(TranscriptTimestamp.parseLeading(line))
         // Second precision: the round-trip is exact to the whole second.
-        #expect(abs((parsed ?? .distantPast).timeIntervalSince(date)) < 1)
+        #expect(abs(parsed.timeIntervalSince(date)) < 1)
     }
 
     @Test("parseLeading is nil for a line with no stamp")
@@ -31,7 +31,7 @@ struct TranscriptTimestampTests {
     }
 
     @Test("span returns the first and last stamps across a transcript")
-    func spanFirstLast() {
+    func spanFirstLast() throws {
         let a = Date(timeIntervalSince1970: 1_770_000_000)
         let b = a.addingTimeInterval(1800)
         let mid = a.addingTimeInterval(600)
@@ -40,9 +40,9 @@ struct TranscriptTimestampTests {
             "\(TranscriptTimestamp.bracket(mid)) B: two",
             "\(TranscriptTimestamp.bracket(b)) A: three",
         ].joined(separator: "\n")
-        let span = try? #require(TranscriptTimestamp.span(in: transcript))
-        #expect(abs((span?.first ?? .distantPast).timeIntervalSince(a)) < 1)
-        #expect(abs((span?.last ?? .distantPast).timeIntervalSince(b)) < 1)
+        let span = try #require(TranscriptTimestamp.span(in: transcript))
+        #expect(abs(span.first.timeIntervalSince(a)) < 1)
+        #expect(abs(span.last.timeIntervalSince(b)) < 1)
     }
 
     @Test("span is nil when no line carries a stamp")

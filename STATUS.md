@@ -5,9 +5,21 @@ history see `CHANGELOG.md`.
 
 ## Active change
 
-None. Waiting on one live check:
+`fix-capture-poll-cost`, on branch `fix/capture-poll-cost` (not merged; merge later, after a Zoom meeting on its build).
+The capture poll took 18 to 33 percent of the main thread with Zoom and Slack idle (370 ms per poll with the screen locked); the branch reads each Accessibility value once per poll, skips menu bars, and drops the self-child a locked screen adds.
+On its build, installed and screen locked: 0.9 percent (11 ms per poll).
+Next: one Zoom meeting with captions on, `Scripts/measure-poll.sh 30` during it; then rebase on `main`, archive, and merge.
 
-The next WebEx call (Friday 2026-11-27) is the first live run of the WebEx screen-text caption reader (`fix-webex-caption-capture`, landed 2026-11-22).
+## Recently shipped: Slack 4.53 huddles
+
+`fix-slack-huddle-detection` (archived, merged 2026-12-03): Slack 4.53.292 titles a huddle's window after its channel, so Steno saw no huddle (missed: 2026-12-01 11:06 to 11:44).
+Steno now finds a huddle by its Leave Huddle button, titles it `Huddle: <name>` from the bottom bar, and reads the Captions panel and the overlay shown when the panel is closed.
+Also: growing captions split into runs are joined; a recognizer's revisions of a growing caption merge into one line on every platform (replayed over the saved transcripts: Zoom 54,202 to 41,615 lines, WebEx 1,229 to 844, Slack 2,313 to 1,154); an empty session leaves no Notes row; Slack tests no longer overwrite `~/.steno/logs/slack-capture-diagnostic.txt` (the 2026-11-22 file was test output).
+Live: the 2026-12-02 23:15 huddle was captured with title and speaker, but with revision duplicates; the merged build fixes those (its 45 dumps replay to three lines) and has not yet run a live huddle.
+
+Also waiting on one live check:
+
+The next WebEx call is the first live run of the WebEx screen-text caption reader (`fix-webex-caption-capture`, landed 2026-11-22); no WebEx transcript since 2026-11-20.
 Before it: captions on, and captions at the bottom of the meeting window, not popped out. Screen Recording is granted, and since builds are signed with a stable certificate (2026-11-22) rebuilds keep it; Settings > General shows the grant.
 Expect speech in `~/.steno/transcripts/WebEx_*`, one name per speaker, and no chat lines.
 If the transcript is empty, read the `Last caption OCR:` line in `~/.steno/logs/webex-capture-diagnostic.txt`; it names the stage that failed (pid or frame, permission, window match, capture, or recognition).

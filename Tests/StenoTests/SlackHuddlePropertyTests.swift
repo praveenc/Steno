@@ -371,9 +371,10 @@ struct Slack453PropertyTests {
                 let words = Self.sentence(&rng)
                 let cut = Int.random(in: 0..<words.count, using: &rng)
                 // A growing caption shows [older, " ", newer]; a finished one, one run.
-                // Slack's older run ends with the space before the newer one.
+                // A growing caption shows [older, " ", newer] (live reads: no
+                // trailing space on the older run); a finished one, one run.
                 let runs = cut == 0 ? [words.joined(separator: " ")]
-                    : [words[..<cut].joined(separator: " ") + " ", " ", words[cut...].joined(separator: " ")]
+                    : [words[..<cut].joined(separator: " "), " ", words[cut...].joined(separator: " ")]
                 wrappers.append(Slack453.overlayCaption(speaker: who, runs: runs))
                 expected.append(CapturedLine(speaker: who, text: words.joined(separator: " ")))
             }

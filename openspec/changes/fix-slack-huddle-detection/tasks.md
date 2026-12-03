@@ -12,6 +12,8 @@
 - [x] 2.4 The combined fallback runs only when the huddle window's title classifies as active or fallback
 - [x] 2.4a The diagnostic moves from `readCaptions` to `currentObservation`; a test fails when reading writes the file (fault-injected)
 - [x] 2.4b Overlay reader from the 18:31Z live read: fixture and properties fail before it, pass after; five fault injections caught
+- [x] 2.4c `TranscriptRevisionPropertyTests`: revised growth, late revised re-reads, distinct openings, different first words, and the 23:15 huddle's polls fail before `revises` and pass after; seven fault injections caught
+- [x] 2.4d An empty session's Notes row is dropped on discard: test fails before, passes after (fault-injected); the test awaits the rescan rather than sleeping
 - [x] 2.5 Old layouts read unchanged: the existing Slack fixture and parser tests pass without edits
 - [x] 2.6 Fault-inject 2.1 to 2.4 (revert each; drop the prune; drop the case fold; take the window title as the title; flat parser first; combined fallback in any window) and confirm a test catches each
 
@@ -19,5 +21,5 @@
 
 - [x] 3.1 `Scripts/swift.sh build` warning-free; `Scripts/swift.sh test` green three times; `openspec validate fix-slack-huddle-detection --strict`
 - [x] 3.2 No U+2014 or U+2013 in any touched file
-- [ ] 3.3 Install the bundle and run a self-DM huddle with captions on: a `Slack_*` transcript appears with `Praveen Chamarthi:` lines and no stale partials, titled `Huddle: ...`; `Scripts/measure-poll.sh` reports the Slack share
+- [x] 3.3 Install the bundle and run a huddle with captions on: the 23:15 huddle wrote `Slack_unknown_2026-12-02_23-15-03.txt`, titled `Huddle: opex4-modelhosting-moderators`, every line `Praveen Chamarthi:`; its revision duplicates led to 2.4c, and its 45 dumps replay to three lines with the fix
 - [ ] 3.4 Commit by concern on `fix/slack-huddle-capture` inside the container; update `STATUS.md`

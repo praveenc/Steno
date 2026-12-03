@@ -69,6 +69,24 @@ A huddle found by its leave button may be the main window, whose chat holds line
 Alternative: inject the diagnostics file location into the reader.
 Rejected: the reader would still do file input and output, and every test would have to pass a location; Zoom and WebEx already write from `currentObservation`.
 
+### A revision is a later read of the same utterance, measured in words
+
+`TranscriptAccumulator.revises(longer, shorter)` is true when both open with the same word (lowercased, punctuation trimmed), the shorter read has at least three words, the reads differ, and at least three quarters of the shorter read's words reappear in order (longest common subsequence) within the longer read's first `shorter.count + 2` words.
+It applies only to lines with a speaker: without one, the speaker's name is part of the text, so two of one person's lines open alike (the WebEx window-swap test caught this).
+A revision replaces the earlier line in place and keeps its timestamp; a later, revised, shorter read is ignored like a prefix re-read.
+Evidence: of 48,343 consecutive same-speaker pairs in the saved transcripts, 12,631 are a later read that is not a strict prefix; 9,009 of those differ only in punctuation or case, and most of the rest change words near the end; the ratio histogram has its knee at 0.75.
+Alternative: compare normalized prefixes only.
+Rejected: it misses the recognizer's word fixes (`hits` to `hit 3`), which are what the 23:15 huddle showed.
+Alternative: a lower ratio (one half).
+Rejected: at one half, two sentences that share a short opening merge (the fault injection caught it).
+Trade-off: a speaker who repeats the opening of their own previous sentence, with four or more matching words, is merged; in 496 sampled short merges the pairs read as one utterance.
+
+### An empty session refreshes the Notes list
+
+`CaptureEngine.onTranscriptDiscarded` fires when finalize removes an empty transcript, and `AppModel` rescans the Notes list.
+Alternative: never list a transcript while it is empty.
+Rejected: the live row (Recording) is useful from the first second, before any caption arrives.
+
 ### Property tests with a seeded generator
 
 The tests generate Slack 4.53 trees and caption growth from a seeded SplitMix64 generator, so a failure names the seed that reproduces it; no package is added.

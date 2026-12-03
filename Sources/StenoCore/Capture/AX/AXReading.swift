@@ -99,10 +99,41 @@ struct AXElementNode: AXNode {
 }
 
 /// The AX application root for a running app with the given bundle id, or nil.
-func axAppRoot(bundleId: String) -> AXElementNode? {
+/// Wrapped in a fresh per-poll cache: the readers walk the same tree several
+/// times each poll, and every uncached read is a call into the meeting app.
+func axAppRoot(bundleId: String) -> CachedAXNode? {
     NSWorkspace.shared.runningApplications
         .first { $0.bundleIdentifier == bundleId }
-        .map { AXElementNode(AXUIElementCreateApplication($0.processIdentifier)) }
+        .map { CachedAXNode(AXElementNode(AXUIElementCreateApplication($0.processIdentifier))) }
+}
+
+/// A node that reads each attribute and child list from the node it wraps at
+/// most once. In a live Zoom meeting (2026-12-02) one poll's readers made 7,911
+/// reads of 1,632 distinct attributes, about 275 ms on the main thread.
+/// Only valid for one poll: `axAppRoot` builds a new one each time, so a
+/// cached value never outlives the tree it was read from.
+final class CachedAXNode: AXNode {
+    private let base: any AXNode
+    private var attributes: [String: String?] = [:]
+
+    init(_ base: any AXNode) { self.base = base }
+
+    lazy var role: String = base.role
+    lazy var desc: String = base.desc
+    lazy var title: String = base.title
+    lazy var valueText: String = base.valueText
+    lazy var children: [any AXNode] = base.children.map(CachedAXNode.init)
+    lazy var windows: [any AXNode] = base.windows.map(CachedAXNode.init)
+    lazy var isEnabled: Bool = base.isEnabled
+    lazy var frame: CGRect? = base.frame
+    lazy var pid: pid_t? = base.pid
+
+    func attribute(_ name: String) -> String? {
+        if let cached = attributes[name] { return cached }
+        let value = base.attribute(name)
+        attributes[name] = value
+        return value
+    }
 }
 
 /// Depth-first search for the first node whose description contains `desc`.

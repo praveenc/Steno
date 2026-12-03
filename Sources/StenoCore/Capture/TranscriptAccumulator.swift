@@ -13,10 +13,11 @@ import Foundation
 /// 1. Exact-duplicate suppression over a BOUNDED rolling window of recent lines,
 ///    so a line that stays visible across polls is captured once, yet a short
 ///    utterance like "Yes" can legitimately recur after the window rolls.
-/// 2. Progressive-build collapse: when a new line extends a recent line from the
-///    same speaker (same prefix, longer text), the shorter partial is replaced
-///    in place rather than appended. The reverse (a shorter re-read of a line we
-///    already have in full) is ignored.
+/// 2. Progressive-build collapse: when a new line extends or revises a recent
+///    line from the same speaker (same prefix, longer text; or a later read
+///    whose earlier words were re-punctuated or corrected, see `revises`), the
+///    earlier read is replaced in place rather than appended. The reverse (a
+///    shorter re-read of a line we already have in full) is ignored.
 struct TranscriptAccumulator {
     private(set) var lines: [CapturedLine] = []
 
@@ -47,13 +48,17 @@ struct TranscriptAccumulator {
 
             let lookbackStart = max(0, lines.count - Self.progressiveLookback)
 
-            // 2. Progressive build: candidate extends a recent same-speaker
-            //    line. Keep that line's original stamp; the utterance began
-            //    then, so its start is the true moment, not this poll's.
+            // 2. Progressive build: candidate extends or revises a recent
+            //    same-speaker line. Keep that line's original stamp; the
+            //    utterance began then, so its start is the true moment.
+            //    A revision may be shorter in characters (a word replaced by a
+            //    shorter one), so it is measured in words, in `revises`.
+            //    Only for a known speaker: without one, the speaker's name is
+            //    the text's opening, and two of one person's lines would match.
             if let idx = lines[lookbackStart...].lastIndex(where: {
                 $0.speaker == speaker
-                    && text.hasPrefix($0.text)
-                    && text.count > $0.text.count
+                    && ((text.hasPrefix($0.text) && text.count > $0.text.count)
+                        || (!speaker.isEmpty && Self.revises(text, $0.text)))
             }) {
                 let started = lines[idx].timestamp ?? now
                 let grown = CapturedLine(speaker: speaker, text: text, timestamp: started)
@@ -65,7 +70,8 @@ struct TranscriptAccumulator {
 
             // 3. A shorter re-read of a line we already hold in full: ignore.
             if lines[lookbackStart...].contains(where: {
-                $0.speaker == speaker && $0.text.hasPrefix(text)
+                $0.speaker == speaker
+                    && ($0.text.hasPrefix(text) || (!speaker.isEmpty && Self.revises($0.text, text)))
             }) {
                 continue
             }
@@ -101,6 +107,43 @@ struct TranscriptAccumulator {
         let stamps = lines.compactMap(\.timestamp)
         guard let first = stamps.first, let last = stamps.last, last > first else { return nil }
         return last.timeIntervalSince(first)
+    }
+
+    // MARK: - Revision
+
+    /// Whether `longer` is a later read of the utterance `shorter` began:
+    /// recognition settles a growing caption by re-punctuating, re-casing, or
+    /// replacing earlier words, so a strict prefix test kept both reads (12,435
+    /// such pairs in the saved transcripts). True when both open with the same
+    /// word and, word for word, at least three quarters of `shorter` reappears
+    /// in order within `longer`'s first `shorter.count + 2` words. Needs three
+    /// words, so short acknowledgements never merge.
+    static func revises(_ longer: String, _ shorter: String) -> Bool {
+        let a = words(shorter), b = words(longer)
+        guard a.count >= 3, b.count >= a.count, a[0] == b[0], a != b else { return false }
+        let common = longestCommonSubsequence(a, Array(b.prefix(a.count + 2)))
+        return common * 4 >= a.count * 3
+    }
+
+    /// Lowercased words with surrounding punctuation removed; a word that is
+    /// only punctuation (a dash, an ellipsis) is dropped.
+    private static func words(_ text: String) -> [String] {
+        text.lowercased().split(whereSeparator: \.isWhitespace)
+            .map { $0.trimmingCharacters(in: .punctuationCharacters) }
+            .filter { !$0.isEmpty }
+    }
+
+    private static func longestCommonSubsequence(_ a: [String], _ b: [String]) -> Int {
+        var row = [Int](repeating: 0, count: b.count + 1)
+        for x in a {
+            var diagonal = 0
+            for (j, y) in b.enumerated() {
+                let up = row[j + 1]
+                row[j + 1] = x == y ? diagonal + 1 : max(row[j + 1], row[j])
+                diagonal = up
+            }
+        }
+        return row[b.count]
     }
 
     // MARK: - Key window

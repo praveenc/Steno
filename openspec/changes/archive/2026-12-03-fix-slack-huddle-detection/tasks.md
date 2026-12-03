@@ -22,4 +22,4 @@
 - [x] 3.1 `Scripts/swift.sh build` warning-free; `Scripts/swift.sh test` green three times; `openspec validate fix-slack-huddle-detection --strict`
 - [x] 3.2 No U+2014 or U+2013 in any touched file
 - [x] 3.3 Install the bundle and run a huddle with captions on: the 23:15 huddle wrote `Slack_unknown_2026-12-02_23-15-03.txt`, titled `Huddle: opex4-modelhosting-moderators`, every line `Praveen Chamarthi:`; its revision duplicates led to 2.4c, and its 45 dumps replay to three lines with the fix
-- [ ] 3.4 Commit by concern on `fix/slack-huddle-capture` inside the container; update `STATUS.md`
+- [x] 3.4 Commit by concern on `fix/slack-huddle-capture` inside the container; update `STATUS.md`

@@ -5,14 +5,17 @@ history see `CHANGELOG.md`.
 
 ## Active change
 
-`fix-slack-huddle-detection`, on branch `fix/slack-huddle-capture` (not merged). Installed 2026-12-02 10:39.
-Slack 4.53.292 titles a huddle's window after its channel, so Steno saw no huddle (missed: 2026-12-01 11:06 to 11:44).
-It now finds a huddle by its Leave Huddle button, titles it `Huddle: <name>` from the bottom bar, and reads both the Captions panel (`Transcript` list) and the overlay shown when the panel is closed.
-Also fixed: growing captions were saved as partials (858 of 2,306 saved Slack lines), and the Slack reader's tests overwrote the real `~/.steno/logs/slack-capture-diagnostic.txt` (the 2026-11-22 file was test output).
-Verified: 10 live Slack Accessibility dumps (2026-12-02 07:29 and 10:31) replayed through the fixed reader; 492 tests three times; fault injection.
-The first install (10:31) caught a live huddle and its title but no lines (overlay only), which the overlay reader fixes; the second install has not yet seen a huddle.
-Next: one huddle with captions on, panel closed, gives a `Slack_*` transcript with speakers; then archive the change and merge.
-Then: `fix/capture-poll-cost`. The idle-Zoom poll takes 18 to 21 percent of the main thread (255 ms per poll), up from 0.8 percent on 11-22; in a test harness one Zoom poll made 7,911 Accessibility reads in a meeting (275 ms) and 7,510 idle (110 ms); a per-poll attribute cache cut idle to 1,305 reads and 71 ms (not yet measured in a meeting).
+`fix-capture-poll-cost`, on branch `fix/capture-poll-cost` (not merged; merge later, after a Zoom meeting on its build).
+The capture poll took 18 to 33 percent of the main thread with Zoom and Slack idle (370 ms per poll with the screen locked); the branch reads each Accessibility value once per poll, skips menu bars, and drops the self-child a locked screen adds.
+On its build, installed and screen locked: 0.9 percent (11 ms per poll).
+Next: one Zoom meeting with captions on, `Scripts/measure-poll.sh 30` during it; then rebase on `main`, archive, and merge.
+
+## Recently shipped: Slack 4.53 huddles
+
+`fix-slack-huddle-detection` (archived, merged 2026-12-03): Slack 4.53.292 titles a huddle's window after its channel, so Steno saw no huddle (missed: 2026-12-01 11:06 to 11:44).
+Steno now finds a huddle by its Leave Huddle button, titles it `Huddle: <name>` from the bottom bar, and reads the Captions panel and the overlay shown when the panel is closed.
+Also: growing captions split into runs are joined; a recognizer's revisions of a growing caption merge into one line on every platform (replayed over the saved transcripts: Zoom 54,202 to 41,615 lines, WebEx 1,229 to 844, Slack 2,313 to 1,154); an empty session leaves no Notes row; Slack tests no longer overwrite `~/.steno/logs/slack-capture-diagnostic.txt` (the 2026-11-22 file was test output).
+Live: the 2026-12-02 23:15 huddle was captured with title and speaker, but with revision duplicates; the merged build fixes those (its 45 dumps replay to three lines) and has not yet run a live huddle.
 
 Also waiting on one live check:
 

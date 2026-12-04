@@ -154,8 +154,10 @@ struct NotesView: View {
             Button(entry.primaryActionLabel, systemImage: entry.hasSummary ? "doc.text" : "sparkles") {
                 actions.primary(entry)
             }
+            .disabled(!entry.hasSummary && settings.summariesOff)
             if entry.hasSummary {
                 Button("Re-summarize", systemImage: "arrow.clockwise") { actions.summarize(entry) }
+                    .disabled(settings.summariesOff)
             }
             Divider()
         }
@@ -198,7 +200,8 @@ struct NoteActions {
     let preview: (NoteEntry) -> Void
 
     /// Open the summary when there is one, otherwise create it. Nothing for the
-    /// meeting being recorded: its summary would be a partial note.
+    /// meeting being recorded: its summary would be a partial note. With
+    /// summaries off, Return still reaches the pipeline, which says why.
     func primary(_ entry: NoteEntry) {
         guard entry.canSummarize else { return }
         if entry.hasSummary, let note = model.noteURL(for: entry) {
@@ -413,11 +416,14 @@ private struct NoteRow: View {
         .accessibilityElement(children: .combine)
         .accessibilityValue(entry.summaryStatusLabel)
         // The same actions the context menu offers: none that summarize while
-        // the meeting is being recorded, and Re-summarize only with a summary.
+        // the meeting is being recorded or summaries are off, and Re-summarize
+        // only with a summary.
         .accessibilityActions {
             if entry.canSummarize {
-                Button(entry.primaryActionLabel) { actions.primary(entry) }
-                if entry.hasSummary {
+                if entry.hasSummary || !actions.settings.summariesOff {
+                    Button(entry.primaryActionLabel) { actions.primary(entry) }
+                }
+                if entry.hasSummary && !actions.settings.summariesOff {
                     Button("Re-summarize") { actions.summarize(entry) }
                 }
             }
@@ -470,7 +476,8 @@ private struct NoteRow: View {
             }
             .buttonStyle(.bordered)
             .controlSize(.small)
-            .help("Summarize this meeting (Return)")
+            .disabled(actions.settings.summariesOff)
+            .help(actions.settings.summariesOff ? SummarizationSettingsModel.offHelp : "Summarize this meeting (Return)")
         }
     }
 }
@@ -525,7 +532,8 @@ private struct SummaryPillStyle: ButtonStyle {
 }
 
 /// Banners above the list, shown only for states that need the user: missing
-/// Accessibility access, and a summary that failed or has no provider. Progress
+/// Accessibility access, a summary that failed or has no provider, and a
+/// Summarize press while summaries are off. Progress
 /// and success show on the meeting's row instead, so a finished run leaves no bar
 /// behind.
 private struct NotesBanners: View {
@@ -558,6 +566,21 @@ private struct NotesBanners: View {
                     ) {
                         dismissButton
                     }
+                case .skipped(SummarizationCoordinator.offSkipReason):
+                    // Return on a meeting with no summary still reaches the
+                    // pipeline while off; say why nothing happened.
+                    Banner(
+                        title: SummarizationCoordinator.offSkipReason,
+                        message: "Turn them on in Settings to summarize meetings.",
+                        systemImage: "sparkles",
+                        tint: .secondary
+                    ) {
+                        Button("Open Settings\u{2026}") {
+                            app.settingsCategory = .general
+                            app.surface = .settings
+                        }
+                        dismissButton
+                    }
                 case .notConfigured:
                     Banner(
                         title: "Summaries need a provider",
@@ -586,7 +609,7 @@ private struct NotesBanners: View {
         if app.engine.phase == .needsPermission { return true }
         guard status != dismissed else { return false }
         switch status {
-        case .failed, .notConfigured: return true
+        case .failed, .notConfigured, .skipped(SummarizationCoordinator.offSkipReason): return true
         default: return false
         }
     }

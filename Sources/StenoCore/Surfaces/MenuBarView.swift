@@ -69,7 +69,8 @@ public struct MenuBarView: View {
             MenuBarButton("Summarize Last Transcript", systemImage: "sparkles") {
                 model.summarizeLastTranscript()
             }
-            .disabled(engine.lastSaved == nil)
+            .disabled(engine.lastSaved == nil || model.summarization.summariesOff)
+            .help(model.summarization.summariesOff ? SummarizationSettingsModel.offHelp : "Summarize the last transcript")
             MenuBarButton("Show Transcripts Folder", systemImage: "folder") {
                 revealTranscriptsFolder()
             }

@@ -406,6 +406,8 @@ struct CaptureDetailPopover: View {
                 Button("Summarize") { model.summarizeLastTranscript() }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
+                    .disabled(model.summarization.summariesOff)
+                    .help(model.summarization.summariesOff ? SummarizationSettingsModel.offHelp : "Summarize the last transcript")
                 Button("Reveal") { revealLastTranscript() }
                     .buttonStyle(.bordered)
                     .controlSize(.small)

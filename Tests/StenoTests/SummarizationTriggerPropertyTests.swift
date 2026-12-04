@@ -74,6 +74,39 @@ struct SummarizationTriggerPropertyTests {
         }
     }
 
+    @Test("A Summarize press while off says why and logs one skipped line")
+    func offSaysWhy() async throws {
+        for seed in Self.seeds {
+            var rng = SplitMix64(seed: seed)
+            let dir = summTempDir()
+            defer { try? FileManager.default.removeItem(at: dir) }
+            let urls = try Self.transcripts(Int.random(in: 1...4, using: &rng), in: dir.appendingPathComponent("t"), rng: &rng)
+            let url = urls.randomElement(using: &rng)!
+            let coordinator = Self.coordinator(Self.settings(.off), dir: dir)
+
+            await coordinator.summarize(url: url, context: .fromTranscript(url))
+
+            #expect(coordinator.status == .skipped(SummarizationCoordinator.offSkipReason), "seed \(seed)")
+            let lines = Self.logLines(in: dir)
+            #expect(lines.count == 1, "seed \(seed) lines \(lines.count)")
+            let entry = try JSONDecoder.iso8601.decode(SummarizationLogEntry.self, from: Data((lines.first ?? "{}").utf8))
+            #expect(entry.outcome == "skipped", "seed \(seed)")
+            #expect(entry.detail == SummarizationCoordinator.offSkipReason, "seed \(seed)")
+            #expect(!SummaryStore(directory: dir.appendingPathComponent("notes")).hasSummary(forTranscript: url), "seed \(seed)")
+        }
+    }
+
+    @Test("Summarize controls are disabled exactly when the mode is Off")
+    func controlsFollowMode() {
+        let model = SummarizationSettingsModel(settingsURL: nil, secrets: FakeSecrets(), environment: [:])
+        var rng = SplitMix64(seed: 7)
+        for _ in 0..<60 {
+            let mode = SummarizationSettingsModel.SummarizationMode.allCases.randomElement(using: &rng)!
+            model.mode = mode
+            #expect(model.summariesOff == (mode == .off), "\(mode.rawValue)")
+        }
+    }
+
     @Test("Backfill runs once per app model, however often the window reopens")
     func backfillOncePerLaunch() async throws {
         for seed in Self.seeds.prefix(15) {
@@ -105,5 +138,13 @@ struct SummarizationTriggerPropertyTests {
             let lines = Self.logLines(in: dir).count
             #expect(lines == count, "seed \(seed) reopens \(reopens) lines \(lines) of \(count)")
         }
+    }
+}
+
+private extension JSONDecoder {
+    static var iso8601: JSONDecoder {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return decoder
     }
 }

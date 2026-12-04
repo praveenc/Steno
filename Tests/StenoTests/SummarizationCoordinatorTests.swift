@@ -152,7 +152,7 @@ struct SummarizationCoordinatorTests {
         #expect(note.title == "Weekly sync")
     }
 
-    @Test("Disabled configuration writes nothing and stays idle")
+    @Test("Disabled configuration writes nothing and says summaries are off")
     func disabled() async throws {
         let dir = summTempDir()
         defer { try? FileManager.default.removeItem(at: dir) }
@@ -168,7 +168,7 @@ struct SummarizationCoordinatorTests {
         await coordinator.summarize(url: transcript, context: ctx)
 
         #expect(!SummaryStore(directory: summaries).hasSummary(forTranscript: transcript))
-        #expect(coordinator.status == .idle)
+        #expect(coordinator.status == .skipped(SummarizationCoordinator.offSkipReason))
     }
 
     @Test("No resolvable key reports not-configured and writes nothing")

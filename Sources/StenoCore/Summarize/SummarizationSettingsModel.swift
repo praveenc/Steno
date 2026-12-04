@@ -99,6 +99,12 @@ final class SummarizationSettingsModel {
         }
     }
 
+    /// Whether summarization is off. The one switch every Summarize control
+    /// reads to disable itself; opening an existing note stays available.
+    var summariesOff: Bool { mode == .off }
+    /// The help text a disabled Summarize control shows.
+    static let offHelp = "Summaries are off. Turn them on in Settings."
+
     // MARK: - Notes storage
 
     /// The configured Obsidian vault path for notes, or nil when notes are kept

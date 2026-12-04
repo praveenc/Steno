@@ -49,6 +49,9 @@ final class SummarizationCoordinator {
     /// partial note, so every trigger is refused in `runPipeline`.
     var isRecording: (URL) -> Bool = { _ in false }
     static let recordingSkipReason = "Meeting is still being recorded"
+    /// Why a run did nothing with summarization off, shown and logged so a
+    /// Summarize press is never silently ignored.
+    static let offSkipReason = "Summaries are off"
 
     /// Whether two file URLs name the same file. A directory listing returns
     /// symlink-resolved paths (`/private/var/...`), and the writer's URL may not
@@ -142,7 +145,6 @@ final class SummarizationCoordinator {
 
     private func runPipeline(url: URL, context: MeetingContext) async {
         let settings = settingsProvider()
-        guard settings.enabled else { return }
 
         // Append one best-effort log line for a terminal outcome. Never throws;
         // logging must not block or break summarization or capture.
@@ -160,6 +162,12 @@ final class SummarizationCoordinator {
                 ),
                 directory: logsDirectory()
             )
+        }
+
+        guard settings.enabled else {
+            status = .skipped(Self.offSkipReason)
+            log("skipped", detail: Self.offSkipReason)
+            return
         }
 
         guard !isRecording(url) else {

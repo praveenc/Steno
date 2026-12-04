@@ -99,6 +99,29 @@ final class NotesBrowserModel {
     /// coordinator each `refresh()`. Backs status, title, and opening.
     private var noteIndex: [String: SummaryStore.NoteRef] = [:]
 
+    /// Which meetings the list shows: every one, or only those with no summary.
+    /// The stats strip's Meetings and No summary figures choose it; the figures
+    /// themselves always count the whole selection.
+    enum ListScope: Equatable {
+        case all, noSummary
+
+        /// The sections this scope lists, dropping weeks it leaves empty.
+        func apply(to sections: [NoteSection]) -> [NoteSection] {
+            guard self == .noSummary else { return sections }
+            return sections.compactMap { section in
+                let entries = section.entries.filter { !$0.hasSummary && !$0.isRecording }
+                guard !entries.isEmpty else { return nil }
+                return NoteSection(id: section.id, title: section.title, subtitle: section.subtitle, entries: entries)
+            }
+        }
+    }
+
+    var listScope = ListScope.all
+
+    /// A sidebar choice (All Meetings, This Week, This Month) is a fresh look
+    /// at that window, so it shows every meeting in it.
+    func libraryWindowChanged() { listScope = .all }
+
     let coordinator: SummarizationCoordinator
     private let transcriptsDirectory: URL
 

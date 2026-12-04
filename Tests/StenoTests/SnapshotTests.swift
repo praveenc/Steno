@@ -66,6 +66,11 @@ struct SnapshotTests {
         try snap("menubar-no-captions", width: 260, height: 300, chrome: false) { MenuBarView(model: noCaptions) }
 
         let watching = try await populatedModel()
+        // The list scope pair: Meetings selected by default, No summary when chosen.
+        try snap("notes-scope-all", width: 1040, height: 760) { RootView(model: watching) }
+        watching.notes.listScope = .noSummary
+        try snap("notes-scope-no-summary", width: 1040, height: 760) { RootView(model: watching) }
+        watching.notes.listScope = .all
         try snap("menubar-watching", width: 260, height: 300, chrome: false) { MenuBarView(model: watching) }
         try snap("popover-watching", width: 340, height: 200, chrome: false) { CaptureDetailPopover(model: watching) }
     }

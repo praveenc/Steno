@@ -14,8 +14,6 @@ struct NotesView: View {
     let window: NoteTimeWindow
     let searchText: String
     @State private var selection: NoteEntry.ID?
-    /// Narrows the list to meetings with no summary, from the stats strip.
-    @State private var unsummarizedOnly = false
     /// The transcript shown in Quick Look, or nil when the panel is closed.
     @State private var previewURL: URL?
 
@@ -28,18 +26,18 @@ struct NotesView: View {
         // the section list, each meeting's section, and the count cannot disagree
         // when a render lands near a calendar week boundary.
         let matching = model.sections(matching: searchText, window: window, now: .now)
-        let sections = unsummarizedOnly ? Self.withoutSummaries(matching) : matching
+        let sections = model.listScope.apply(to: matching)
         let shown = sections.reduce(0) { $0 + $1.entries.count }
         return Group {
             if model.entries.isEmpty {
                 emptyState
             } else {
                 VStack(spacing: 0) {
-                    // Stats for the library item and search, before the No
-                    // summary filter, so the numbers hold still while it toggles.
+                    // Stats for the library item and search, before the scope,
+                    // so the numbers hold still while it changes.
                     StatsStrip(
                         stats: NotesBrowserModel.stats(for: matching.flatMap(\.entries)),
-                        unsummarizedOnly: $unsummarizedOnly
+                        scope: Bindable(model).listScope
                     )
                     .padding(.horizontal, 16)
                     .padding(.top, 8)
@@ -133,13 +131,13 @@ struct NotesView: View {
     private var noResults: some View {
         if !searchText.isEmpty {
             ContentUnavailableView.search(text: searchText)
-        } else if unsummarizedOnly {
+        } else if model.listScope == .noSummary {
             ContentUnavailableView {
                 Label("Every meeting has a summary", systemImage: "checkmark.circle")
             } description: {
                 Text("Nothing \(window.libraryTitle.lowercased()) is waiting for a summary.")
             } actions: {
-                Button("Show All Meetings") { unsummarizedOnly = false }
+                Button("Show All Meetings") { model.listScope = .all }
             }
         } else {
             ContentUnavailableView {
@@ -179,17 +177,13 @@ struct NotesView: View {
 
     /// The window subtitle: the shown count, and the filter when it is on.
     private func subtitle(_ count: Int) -> String {
-        unsummarizedOnly ? "\(meetingCount(count)) with no summary" : meetingCount(count)
+        model.listScope == .noSummary ? "\(meetingCount(count)) with no summary" : meetingCount(count)
     }
 
     /// The sections with only their unsummarized meetings, dropping weeks left
     /// empty.
     static func withoutSummaries(_ sections: [NoteSection]) -> [NoteSection] {
-        sections.compactMap { section in
-            let entries = section.entries.filter { !$0.hasSummary && !$0.isRecording }
-            guard !entries.isEmpty else { return nil }
-            return NoteSection(id: section.id, title: section.title, subtitle: section.subtitle, entries: entries)
-        }
+        NotesBrowserModel.ListScope.noSummary.apply(to: sections)
     }
 }
 
@@ -232,15 +226,22 @@ struct NoteActions {
 
 /// A compact row of headline numbers: meetings, total and average time, and
 /// how many still need a summary. Each tile carries a soft tint and a tinted
-/// symbol for identity; the numbers and labels stay in text colors. No summary
-/// is a toggle that narrows the list to those meetings.
+/// symbol for identity; the numbers and labels stay in text colors. Meetings
+/// and No summary are one choice of list: the selected one is highlighted, and
+/// clicking either shows its meetings.
 private struct StatsStrip: View {
     let stats: NoteStats
-    @Binding var unsummarizedOnly: Bool
+    @Binding var scope: NotesBrowserModel.ListScope
 
     var body: some View {
         HStack(spacing: 8) {
-            StatTile(label: "Meetings", systemImage: "person.2.fill", value: "\(stats.count)", tint: .blue)
+            StatTile(
+                label: "Meetings",
+                systemImage: "person.2.fill",
+                value: "\(stats.count)",
+                tint: .blue,
+                selection: ScopeSelection(scope: $scope, value: .all, help: "Show all meetings")
+            )
             StatTile(label: "Total time", systemImage: "clock.fill", value: duration(stats.totalDuration), tint: .indigo)
             StatTile(
                 label: "Average",
@@ -253,7 +254,7 @@ private struct StatsStrip: View {
                 systemImage: "sparkles",
                 value: "\(stats.unsummarized)",
                 tint: .orange,
-                isOn: $unsummarizedOnly
+                selection: ScopeSelection(scope: $scope, value: .noSummary, help: "Show only meetings with no summary")
             )
         }
     }
@@ -263,26 +264,35 @@ private struct StatsStrip: View {
     }
 }
 
-/// One stat. With an `isOn` binding it is a toggle button: hover lifts its tint,
-/// and while on it is tinted more strongly, outlined, and shows a clear mark.
+/// A stat tile's place in the list scope choice: which scope it selects.
+private struct ScopeSelection {
+    @Binding var scope: NotesBrowserModel.ListScope
+    let value: NotesBrowserModel.ListScope
+    let help: String
+    var isSelected: Bool { scope == value }
+}
+
+/// One stat. With a `selection` it is one of the list scope buttons, like a
+/// segment: hover lifts its tint, and while selected it is tinted more strongly
+/// and outlined. Clicking it selects its scope; it never turns itself off.
 private struct StatTile: View {
     let label: String
     let systemImage: String
     let value: String
     let tint: Color
-    var isOn: Binding<Bool>?
+    var selection: ScopeSelection?
     @State private var hovering = false
 
     var body: some View {
-        if let isOn {
-            Button { isOn.wrappedValue.toggle() } label: { face(on: isOn.wrappedValue) }
+        if let selection {
+            Button { selection.scope = selection.value } label: { face(on: selection.isSelected) }
                 .buttonStyle(.plain)
                 .onHover { hovering = $0 }
-                .help(isOn.wrappedValue ? "Show all meetings" : "Show only meetings with no summary")
+                .help(selection.help)
                 .accessibilityLabel(label)
                 .accessibilityValue(value)
-                .accessibilityAddTraits(isOn.wrappedValue ? .isSelected : [])
-                .accessibilityHint("Shows only meetings with no summary")
+                .accessibilityAddTraits(selection.isSelected ? .isSelected : [])
+                .accessibilityHint(selection.help)
         } else {
             face(on: false)
                 .accessibilityElement(children: .ignore)
@@ -309,10 +319,10 @@ private struct StatTile: View {
                     .lineLimit(1)
             }
             Spacer(minLength: 0)
-            if isOn != nil {
-                Image(systemName: on ? "xmark.circle.fill" : "line.3.horizontal.decrease")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(on ? AnyShapeStyle(tint) : AnyShapeStyle(.tertiary))
+            if on {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(tint)
                     .accessibilityHidden(true)
             }
         }

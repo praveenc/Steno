@@ -55,7 +55,7 @@ The Settings surface SHALL show which key source is active (Keychain, a named en
 - **THEN** Settings indicates no key is configured
 
 ### Requirement: Summarization controls
-The Settings surface SHALL let the user choose how summaries are produced through a single control offering three modes: off (never summarize), manual (summarize only on demand from the meeting list), and automatic (summarize every meeting when it ends). The choice SHALL persist to the settings file as the underlying enablement and automatic-on-end values.
+The Settings surface SHALL let the user choose how summaries are produced through a single control offering three modes: off (never summarize), manual (summarize only on demand from the meeting list), and automatic (summarize every meeting when it ends). The choice SHALL persist to the settings file as the underlying enablement and automatic-on-end values. When loading changes a stored value (such as moving a provider's previous default model to the current one), Steno SHALL write the settings file at launch, so the file says what Steno uses; a file that does not decode SHALL be left as it is, since loading it turns summarization off and keeps it for inspection.
 
 #### Scenario: Toggling enablement persists
 - **WHEN** the user toggles summarization off and the settings are reloaded
@@ -76,6 +76,14 @@ The Settings surface SHALL let the user choose how summaries are produced throug
 #### Scenario: Automatic mode summarizes on session end
 - **WHEN** the user selects the automatic mode and the settings are reloaded
 - **THEN** summarization is recorded as enabled and automatic summarization on session end is recorded as enabled
+
+#### Scenario: A migrated model is written back
+- **WHEN** Steno launches with a settings file whose model is a provider's previous default
+- **THEN** the file holds the current default model that Settings shows and summaries use
+
+#### Scenario: A damaged settings file is kept
+- **WHEN** Steno launches with a summarization settings file that does not decode
+- **THEN** summarization is off and the file is left byte for byte as it was
 
 ### Requirement: Read-only provider configuration display
 The Settings surface SHALL display the active endpoint and reasoning effort as read-only values, so the user can see how summaries will be produced while endpoint and authentication editing remain deferred. The model identifier is editable, covered by the editable model requirement.

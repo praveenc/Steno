@@ -1,7 +1,7 @@
 ## Context
 
 - The filter was `@State unsummarizedOnly` in `NotesView`, toggled only by the No summary tile; the Meetings tile was a non-interactive `StatTile`, and the sidebar binding changed the window but not the filter.
-- Accessibility run against the installed build on 2026-12-04: press No summary, then the Meetings tile (role `AXUnknown`, no press action): the window title stayed `All Meetings – 12 meetings with no summary`; choosing All Meetings left it too.
+- Accessibility run against the installed build on 2026-12-04: press No summary, then the Meetings tile (role `AXUnknown`, no press action): the window subtitle stayed `12 meetings with no summary`; choosing All Meetings left it too.
 
 ## Goals / Non-Goals
 

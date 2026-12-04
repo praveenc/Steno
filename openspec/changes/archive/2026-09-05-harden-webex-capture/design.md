@@ -68,3 +68,7 @@ None. No data format, file location, settings, or provider change. Rollback is a
 ## Open Questions
 
 - Do the four target bundle identifiers and the three caption layouts still match current WebEx? Not answered here by design; the diagnostics this change adds are what will answer it from a real meeting.
+
+## Notes moved from STATUS.md (2026-12-04)
+
+Field-tested for several days on a live WebEx: capture works once closed captions are on in the meeting.

@@ -108,3 +108,7 @@ rather than a blind depth or bundle-id change.
 
 Pure capture-logic change plus a local diagnostic; no data or settings migration. Rebuild and
 reinstall the bundle for the running app to pick it up.
+
+## Notes moved from STATUS.md (2026-12-04)
+
+Known gap: `readTitle` returns "Untitled meeting" more often than it should; hardening it would let the title-change signal carry more load.

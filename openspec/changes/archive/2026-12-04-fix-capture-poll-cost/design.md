@@ -45,3 +45,8 @@ Rejected: every walk would need it; the root is the only self-reference seen.
 
 - [A future meeting app puts a needed marker under its menu bar] → That reader would miss it; the diagnostics still dump menu bars, so the next miss shows where it went.
 - [The cache holds a node's values for the whole poll] → A value that changes mid-poll is read once, as with a single walk; polls are 1.5 seconds apart.
+
+## Notes moved from STATUS.md (2026-12-04)
+
+STATUS.md summarized the cost before this change as 18 to 33 percent of the main thread with Zoom and Slack idle, and 370 ms per poll with the screen locked; the proposal's figures are the measured ones.
+Sizing for moving the walk off the main thread (2026-11-22): a WebEx meeting tree is about 840 nodes and one AX read on this Mac takes 0.2 to 1.1 ms, so a meeting poll could block the main thread for 0.2 to 0.9 seconds.

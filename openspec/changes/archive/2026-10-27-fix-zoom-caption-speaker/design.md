@@ -37,3 +37,7 @@ Rejected: no dump shows the old layout with two static texts, so changing its ru
 
 - [A future layout puts something other than the speaker first, such as a timestamp] → The first static text would land in the speaker field and appear as `HH:MM: text`; the transcript keeps the caption, and the next diagnostic shows the shape. The 7.2.2 dump has no such element.
 - [A caption cell split into two text runs] → The first run would read as the speaker. Not observed: all seven live cells had exactly two static texts with the name first.
+
+## Notes moved from STATUS.md (2026-12-04)
+
+Confirmed live after install: every Zoom caption line in `~/.steno/transcripts` from 2026-11-02 to 2026-11-20 has a speaker (40 transcripts, 9,201 lines, rechecked 2026-12-04), which settles task 3.4.

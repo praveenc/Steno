@@ -56,3 +56,8 @@ merging two real meetings, which is common.
 ## Migration / Rollout
 
 Pure capture-logic refinement; no data or settings migration. Rebuild and reinstall the bundle.
+
+## Notes moved from STATUS.md (2026-12-04)
+
+Repair done outside the code: `Zoom_unknown_2026-08-07_07-30-21.txt` was split into the 1:1 (07:30) and the group meeting (08:31) at the true boundary (the first speaker ends 08:29:40, the next starts 08:31:30).
+The two parts concatenated match the original's SHA-256; the backup is in `~/.steno/merge-recovery-backup-2026-08-07/`.

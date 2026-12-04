@@ -140,3 +140,7 @@ Rollback is a normal source revert because no persisted data or configuration ch
 
 None.
 The restrained native direction, preserved information architecture, visual-only boundary, and reference interpretation are fixed by this design.
+
+## Notes moved from STATUS.md (2026-12-04)
+
+Verified: the 175 KB transcript that failed at 180 seconds completed through the signed installed app in 263 seconds and wrote its note.

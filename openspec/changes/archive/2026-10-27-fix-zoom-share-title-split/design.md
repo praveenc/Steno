@@ -61,3 +61,8 @@ Existing sidecars keep their stored titles; `MeetingContext` checks stored title
 - The 2026-10-27 meeting showed `Time remaining, 50:27:26`, not the free plan's 40-minute countdown or `My connected time`, so `parseConnectedElapsed` returned `max(0, 2400 - 181646) = 0` on every poll and the connected-time reset could not fire.
   Back-to-back untitled Zoom meetings that show such a countdown would merge; whether it is account-wide or per-meeting is not known (the 2026-10-22 `FS SBR` meetings did split on a timer reset).
   A countdown with an unknown cap needs its own rule (for example, a reset is the remaining time jumping up), so it is a separate change.
+
+## Notes moved from STATUS.md (2026-12-04)
+
+Repair done outside the code: the 37 split transcripts from 2026-10-26 and 2026-10-27 were merged into 4 and re-summarized.
+The originals and their 37 notes are in `~/.steno/split-repair-backup-2026-10-27/`.

@@ -28,6 +28,7 @@ final class SpyNotifier: CaptureNotifying, @unchecked Sendable {
     func transcriptSaved(title: String, lineCount: Int, fileURL: URL) {
         saved.append((title: title, count: lineCount))
     }
+    func captionsMissing(title: String, platform: String) {}
 }
 
 private func makeObs(

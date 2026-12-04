@@ -70,7 +70,7 @@ struct SessionCoordinator {
     private var lastConnectedElapsed: Int?
 
     init(
-        graceWindow: TimeInterval = 60,
+        graceWindow: TimeInterval = 15,
         processRunningGrace: TimeInterval = 90,
         connectedResetDrop: Int = 60,
         connectedResetMinPrior: Int = 120

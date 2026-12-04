@@ -21,15 +21,15 @@ final class ToggleAuthorizer: AccessibilityAuthorizing, @unchecked Sendable {
 struct CaptureSettingsTests {
     @Test("Clamps the grace window into the allowed range")
     func clampsGrace() {
-        #expect(CaptureSettings(startWatchingOnLaunch: true, graceWindowSeconds: 5).graceWindowSeconds == 30)
+        #expect(CaptureSettings(startWatchingOnLaunch: true, graceWindowSeconds: 5).graceWindowSeconds == 15)
         #expect(CaptureSettings(startWatchingOnLaunch: true, graceWindowSeconds: 500).graceWindowSeconds == 180)
         #expect(CaptureSettings(startWatchingOnLaunch: true, graceWindowSeconds: 75).graceWindowSeconds == 75)
     }
 
-    @Test("Defaults are watch-on-launch with a 60 second grace window")
+    @Test("Defaults are watch-on-launch with a 15 second grace window")
     func defaults() {
         #expect(CaptureSettings.defaults.startWatchingOnLaunch == true)
-        #expect(CaptureSettings.defaults.graceWindowSeconds == 60)
+        #expect(CaptureSettings.defaults.graceWindowSeconds == 15)
     }
 
     @Test("Round trips through save and load")
@@ -78,12 +78,12 @@ struct AppModelTests {
     @Test("Starts watching on launch when enabled and permitted")
     func autoStartsWhenPermitted() {
         let engine = makeEngine(trusted: true)
-        let capture = CaptureSettingsModel(settingsURL: nil)   // defaults: on, 60
+        let capture = CaptureSettingsModel(settingsURL: nil)   // defaults: on, 15
         let model = makeAppModel(engine: engine, capture: capture)
         model.start()
         defer { engine.stopPolling() }
         #expect(engine.isPolling == true)
-        #expect(engine.graceWindowSeconds == 60)
+        #expect(engine.graceWindowSeconds == 15)
     }
 
     @Test("Does not watch on launch when auto-start is off")
@@ -112,11 +112,11 @@ struct AppModelTests {
     @Test("A grace window change after launch applies to the live engine")
     func liveGraceChange() {
         let engine = makeEngine(trusted: true)
-        let capture = CaptureSettingsModel(settingsURL: nil)   // grace 60
+        let capture = CaptureSettingsModel(settingsURL: nil)   // grace 15
         let model = makeAppModel(engine: engine, capture: capture)
         model.start()
         defer { engine.stopPolling() }
-        #expect(engine.graceWindowSeconds == 60)
+        #expect(engine.graceWindowSeconds == 15)
         capture.graceWindowSeconds = 120
         #expect(engine.graceWindowSeconds == 120)
     }
@@ -220,5 +220,68 @@ struct AppModelNotesListTests {
         #expect(engine.activeSession == nil)
         await model.discardRefresh?.value
         #expect(model.notes.entries.isEmpty)
+    }
+}
+
+// 2026-12-04: the Settings stepper stopped at 30 seconds (the floor), so the
+// wait after a meeting could not go below it. The wait is now 15 to 180
+// seconds in 15 second steps, defaulting to 15.
+@Suite("Grace window range (properties)")
+struct GraceWindowRangeTests {
+    @Test("The default wait is 15 seconds, and the floor is 15")
+    func defaultAndFloor() {
+        #expect(CaptureSettings.defaults.graceWindowSeconds == 15)
+        #expect(CaptureSettings.minGraceSeconds == 15)
+        #expect(CaptureSettings.graceStepSeconds == 15)
+        #expect(SessionCoordinator().graceWindow == 15)
+    }
+
+    @Test("Any stored value clamps into 15 to 180 and lands on a 15 second step")
+    func clampsToStep() {
+        var rng = SplitMix64(seed: 42)
+        for _ in 0..<2000 {
+            let raw = Int.random(in: -100...1000, using: &rng)
+            let v = CaptureSettings(startWatchingOnLaunch: true, graceWindowSeconds: raw).graceWindowSeconds
+            #expect((15...180).contains(v), "\(raw) -> \(v)")
+            #expect(v % 15 == 0, "\(raw) -> \(v)")
+            if (15...180).contains(raw), raw % 15 == 0 { #expect(v == raw) }
+        }
+    }
+
+    @MainActor
+    @Test("Stepping down from any value reaches 15 and stays there")
+    func stepsDown() {
+        for start in stride(from: 15, through: 180, by: 15) {
+            let model = CaptureSettingsModel(settingsURL: nil)
+            model.graceWindowSeconds = start
+            for _ in 0..<20 { model.graceWindowSeconds -= CaptureSettings.graceStepSeconds }
+            #expect(model.graceWindowSeconds == 15, "from \(start)")
+        }
+    }
+}
+
+// The old floor was 30, so a stored 30 most likely means "as short as it would
+// go". A settings file without a version moves that one value to the new
+// floor, once; any other stored value, and any versioned file, is kept.
+@Suite("Grace window migration")
+struct GraceWindowMigrationTests {
+    private func load(_ json: String) throws -> CaptureSettings {
+        try JSONDecoder().decode(CaptureSettings.self, from: Data(json.utf8))
+    }
+
+    @Test("An unversioned 30 becomes 15; other values are kept")
+    func migratesOldFloor() throws {
+        #expect(try load(#"{"graceWindowSeconds":30,"startWatchingOnLaunch":true}"#).graceWindowSeconds == 15)
+        for v in [45, 60, 90, 180] {
+            #expect(try load(#"{"graceWindowSeconds":\#(v),"startWatchingOnLaunch":true}"#).graceWindowSeconds == v)
+        }
+    }
+
+    @Test("A saved file is versioned, so a chosen 30 stays 30")
+    func versionedKeeps30() throws {
+        let saved = CaptureSettings(startWatchingOnLaunch: true, graceWindowSeconds: 30)
+        let data = try JSONEncoder().encode(saved)
+        #expect(String(decoding: data, as: UTF8.self).contains("\"version\""))
+        #expect(try JSONDecoder().decode(CaptureSettings.self, from: data).graceWindowSeconds == 30)
     }
 }

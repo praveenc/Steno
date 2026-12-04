@@ -54,6 +54,16 @@ final class CaptureEngine {
     /// Where transcript files are written, for reveal-in-Finder affordances.
     var transcriptsDirectory: URL { store.directory }
 
+    /// How long a live meeting may show no captions before Steno says so.
+    /// Captions usually appear within seconds of someone speaking; a meeting
+    /// still silent at this point most likely has them off (2026-12-03: a
+    /// two-minute Slack huddle with captions off left no transcript and no hint).
+    static let noCaptionsAfter: TimeInterval = 15
+    /// True while the active meeting has been live for `noCaptionsAfter` seconds
+    /// without one caption line.
+    private(set) var captionsMissing = false
+    private var warnedNoCaptions = false
+
     /// The transcript file of the meeting being recorded, or nil between
     /// meetings. The list labels it and the summarizer refuses it, because a
     /// summary of a meeting still in progress is a partial note.
@@ -64,7 +74,7 @@ final class CaptureEngine {
         store: TranscriptStore,
         authorizer: AccessibilityAuthorizing,
         notifier: CaptureNotifying = SilentCaptureNotifier(),
-        graceWindow: TimeInterval = 60,
+        graceWindow: TimeInterval = 15,
         pollInterval: TimeInterval = 1.5,
         calendar: Calendar = .current
     ) {
@@ -188,6 +198,7 @@ final class CaptureEngine {
             activeSession = session
             phase = .capturing
             ingest(observation, now: now)
+            checkCaptions(session, now: now)
         case .ended:
             finalize()
             phase = .idle
@@ -214,8 +225,21 @@ final class CaptureEngine {
         }
         activeSession = session
         phase = .capturing
+        captionsMissing = false
+        warnedNoCaptions = false
         notifier.recordingStarted(title: session.title, platform: session.platform.displayName)
         ingest(observation, now: now)
+    }
+
+    /// Flag, and notify once per meeting, a live meeting with no captions yet.
+    private func checkCaptions(_ session: CaptureSession, now: Date) {
+        guard accumulator.lines.isEmpty else { captionsMissing = false; return }
+        guard now.timeIntervalSince(session.startedAt) >= Self.noCaptionsAfter else { return }
+        captionsMissing = true
+        if !warnedNoCaptions {
+            warnedNoCaptions = true
+            notifier.captionsMissing(title: session.title, platform: session.platform.displayName)
+        }
     }
 
     private func ingest(_ observation: MeetingObservation?, now: Date = Date()) {
@@ -270,5 +294,6 @@ final class CaptureEngine {
         writer = nil
         recordingURL = nil
         activeSession = nil
+        captionsMissing = false
     }
 }

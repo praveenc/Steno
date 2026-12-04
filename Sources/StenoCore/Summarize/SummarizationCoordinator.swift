@@ -87,9 +87,11 @@ final class SummarizationCoordinator {
     }
 
     /// Summarize saved transcripts that have no note yet. Ordered by name so the
-    /// run is deterministic.
+    /// run is deterministic. Automatic mode only: Manual means on demand, so a
+    /// launch must not summarize without a user action.
     func backfill(transcriptsDirectory: URL, fileManager: FileManager = .default) async {
-        guard settingsProvider().enabled else { return }
+        let settings = settingsProvider()
+        guard settings.enabled, settings.automaticOnEnd else { return }
         guard let entries = try? fileManager.contentsOfDirectory(
             at: transcriptsDirectory,
             includingPropertiesForKeys: nil

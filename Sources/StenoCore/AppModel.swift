@@ -67,6 +67,9 @@ public final class AppModel {
     public var menuBarSymbol: String { captureState.menuBarSymbol }
 
     @ObservationIgnored private var didStart = false
+    /// Backfill runs once per process. Its caller is the main window's task,
+    /// which runs again each time the window reopens from the menu bar.
+    @ObservationIgnored private var didBackfill = false
     /// Keeps the quit observer registered for the life of the process; nothing
     /// removes it, since the model lives until the app exits.
     @ObservationIgnored private var terminationObserver: NSObjectProtocol?
@@ -219,8 +222,11 @@ public final class AppModel {
         )
     }
 
-    /// Summarize saved transcripts that still lack a summary.
+    /// Summarize saved transcripts that still lack a summary, once per launch.
+    /// Independent of `start()`, since the window's task can run first.
     func backfill() async {
+        guard !didBackfill else { return }
+        didBackfill = true
         await summarizer.backfill(transcriptsDirectory: engine.transcriptsDirectory)
     }
 }

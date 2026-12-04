@@ -47,6 +47,15 @@ enum ProviderFamily: String, Codable, Sendable, CaseIterable {
         }
     }
 
+    /// Whether this family's request carries `reasoningEffort`, so Settings shows
+    /// the Reasoning row only where the value has an effect.
+    var sendsReasoningEffort: Bool {
+        switch self {
+        case .openAICompatible: true
+        case .anthropicMessages, .bedrockRuntimeSigV4, .kiroCLI: false
+        }
+    }
+
     /// The label shown in the provider picker and the Active Provider family
     /// row: the provider name, then how it authenticates.
     var displayName: String {

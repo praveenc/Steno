@@ -268,7 +268,11 @@ struct SettingsView: View {
                             .help(summarization.settings.endpointBaseURL.absoluteString)
                     }
                 }
-                LabeledContent("Reasoning", value: summarization.settings.reasoningEffort.displayName)
+                // The configured family, not the picker's: a hidden OpenAI-compatible
+                // setup reads as Bedrock in the picker but does send the effort.
+                if summarization.settings.providerFamily.sendsReasoningEffort {
+                    LabeledContent("Reasoning", value: summarization.settings.reasoningEffort.displayName)
+                }
             }
         }
     }

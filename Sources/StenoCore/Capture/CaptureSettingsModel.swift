@@ -16,6 +16,10 @@ final class CaptureSettingsModel {
     /// live session coordinator without a relaunch. The app wires this on launch.
     @ObservationIgnored var onGraceWindowChange: ((TimeInterval) -> Void)?
 
+    /// Called after a change the user made is saved, with the time, so the
+    /// Settings page can confirm it. Not called for the write-back at load.
+    @ObservationIgnored var onSaved: ((Date) -> Void)?
+
     /// Called when the watch-on-launch toggle changes, so the app can start or
     /// stop watching live. The app wires this on launch.
     @ObservationIgnored var onStartWatchingChange: ((Bool) -> Void)?
@@ -29,7 +33,7 @@ final class CaptureSettingsModel {
             // step); write that back now rather than at the next change.
             if FileManager.default.fileExists(atPath: url.path),
                (try? Data(contentsOf: url)) != (try? settings.encoded()) {
-                persist()
+                write()
             }
         } else {
             self.settings = .defaults
@@ -57,7 +61,13 @@ final class CaptureSettingsModel {
         }
     }
 
+    /// Save a change the user made, and say so.
     private func persist() {
+        write()
+        onSaved?(Date())
+    }
+
+    private func write() {
         guard let url = settingsURL else { return }
         try? settings.save(to: url)
     }

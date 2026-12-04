@@ -41,6 +41,14 @@ struct SettingsPage: View {
             .pickerStyle(.segmented)
             .labelsHidden()
             .fixedSize()
+            // "Saved" beside the section picker, so one place confirms a
+            // change on every tab, outside the scrolling form.
+            .overlay(alignment: .trailing) {
+                SavedBadge(indicator: model.saved)
+                    .fixedSize()
+                    .offset(x: 12)
+                    .alignmentGuide(.trailing) { $0[.leading] }
+            }
             .padding(.top, 12)
             .padding(.bottom, 4)
 

@@ -48,6 +48,10 @@ final class SummarizationSettingsModel {
     private let secrets: SecretStore
     private let environment: [String: String]
 
+    /// Called after a change the user made is saved, with the time, so the
+    /// Settings page can confirm it. Not called for the write-back at load.
+    @ObservationIgnored var onSaved: ((Date) -> Void)?
+
     init(
         settingsURL: URL? = try? SummarizationSettings.defaultURL(),
         secrets: SecretStore = KeychainSecretStore(),
@@ -64,7 +68,7 @@ final class SummarizationSettingsModel {
             if let data = try? Data(contentsOf: url),
                (try? JSONDecoder().decode(SummarizationSettings.self, from: data)) != nil,
                data != (try? settings.encoded()) {
-                persist()
+                write()
             }
         } else {
             self.settings = .defaults
@@ -339,7 +343,13 @@ final class SummarizationSettingsModel {
         return trimmed
     }
 
+    /// Save a change the user made, and say so.
     private func persist() {
+        write()
+        onSaved?(Date())
+    }
+
+    private func write() {
         guard let url = settingsURL else { return }
         try? settings.save(to: url)
     }

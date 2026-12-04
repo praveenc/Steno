@@ -83,6 +83,10 @@ struct SnapshotTests {
             model.settingsCategory = category
             try snap("settings-\(category.rawValue)", width: 1040, height: 760) { RootView(model: model) }
         }
+        // A change just made: the "Saved" mark beside the section picker.
+        model.settingsCategory = .general
+        model.saved.noteChange(at: .now)
+        try snap("settings-general-saved", width: 1040, height: 760) { RootView(model: model) }
         model.settingsCategory = .provider
         model.summarization.selectProvider(.anthropicMessages)
         try snap("settings-provider-anthropic", width: 1040, height: 760) { RootView(model: model) }

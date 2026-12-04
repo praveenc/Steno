@@ -20,6 +20,8 @@ public final class AppModel {
     let summarization: SummarizationSettingsModel
     let onboarding: OnboardingModel
     let notes: NotesBrowserModel
+    /// The Settings page's "Saved" mark, set by any settings change.
+    let saved = SavedIndicator()
     /// The Notes rescan started when a session with no lines discarded its
     /// file; kept so a test can await it instead of guessing a delay.
     @ObservationIgnored private(set) var discardRefresh: Task<Void, Never>?
@@ -108,6 +110,11 @@ public final class AppModel {
             guard let engine, let url = engine.recordingURL else { return nil }
             return .init(url: url, title: engine.activeSession?.title ?? "")
         }
+        // Any saved settings change shows "Saved" on the Settings page. Wired
+        // here so a change made during onboarding marks it too.
+        let saved = self.saved
+        capture.onSaved = { saved.noteChange(at: $0) }
+        summarization.onSaved = { saved.noteChange(at: $0) }
     }
 
     /// One-time launch wiring: prepare notifications, apply the configured grace

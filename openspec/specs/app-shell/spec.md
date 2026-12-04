@@ -69,11 +69,15 @@ Because Steno keeps running with its menu bar item after the main window is clos
 - **THEN** a "Settings…" item is shown in its conventional place with the Command+, shortcut
 
 ### Requirement: Menu bar status item
-Steno SHALL present an always-present macOS menu bar item while the app is running. The menu bar icon SHALL reflect the current capture state (needs permission, not watching, watching, or recording). The item SHALL open a panel showing the current capture status, and while recording the active meeting's title and a running elapsed time, along with quick actions to open the main Steno window, summarize the last saved transcript, reveal the transcripts folder, open Settings, and quit Steno. While a meeting is recording the panel SHALL also offer Stop Recording, which ends the session exactly like a natural meeting end, and while Accessibility permission is missing it SHALL offer a grant action. The menu bar item SHALL NOT offer a manual capture start control. The app SHALL keep its dock icon and main window; the menu bar item is additive.
+Steno SHALL present an always-present macOS menu bar item while the app is running. The menu bar icon SHALL reflect the current capture state (needs permission, not watching, watching, recording, or no captions). The item SHALL open a panel showing the current capture status, and while recording the active meeting's title and a running elapsed time, along with quick actions to open the main Steno window, summarize the last saved transcript, reveal the transcripts folder, open Settings, and quit Steno. While a meeting is recording the panel SHALL also offer Stop Recording, which ends the session exactly like a natural meeting end, and while Accessibility permission is missing it SHALL offer a grant action. The menu bar item SHALL NOT offer a manual capture start control. The app SHALL keep its dock icon and main window; the menu bar item is additive.
 
 #### Scenario: Menu bar icon reflects the capture state
 - **WHEN** Steno is watching for a meeting
 - **THEN** the menu bar icon shows the watching state, and it shows a recording state while a meeting is being captured
+
+#### Scenario: Menu bar icon shows a meeting with no captions
+- **WHEN** a meeting has been live for 15 seconds without a single caption line
+- **THEN** the menu bar icon shows the No captions state (the `captions.bubble` symbol), the panel's status reads No captions over "Turn on captions in" and the platform's name, and both return to the recording state when the first caption line arrives
 
 #### Scenario: Menu bar popover shows status and actions
 - **WHEN** the user opens the menu bar item

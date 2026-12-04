@@ -53,7 +53,7 @@ final class SummarizationSettingsModel {
     @ObservationIgnored var onSaved: ((Date) -> Void)?
 
     init(
-        settingsURL: URL? = try? SummarizationSettings.defaultURL(),
+        settingsURL: URL? = SummarizationSettings.defaultURL(),
         secrets: SecretStore = KeychainSecretStore(),
         environment: [String: String] = ProcessInfo.processInfo.environment
     ) {

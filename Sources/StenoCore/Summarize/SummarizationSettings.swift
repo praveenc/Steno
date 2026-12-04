@@ -167,7 +167,7 @@ struct SummarizationSettings: Codable, Sendable, Equatable {
     }
 
     /// Default settings file location.
-    static func defaultURL(fileManager: FileManager = .default) throws -> URL {
+    static func defaultURL(fileManager: FileManager = .default) -> URL {
         StenoPaths.baseDirectory(fileManager: fileManager)
             .appendingPathComponent("summarization-settings.json")
     }

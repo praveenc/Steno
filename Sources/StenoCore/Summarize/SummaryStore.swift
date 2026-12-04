@@ -15,7 +15,7 @@ struct SummaryStore: Sendable {
     init(directory: URL) { self.directory = directory }
 
     /// Default location: ~/.steno/summaries
-    static func defaultDirectory(fileManager: FileManager = .default) throws -> URL {
+    static func defaultDirectory(fileManager: FileManager = .default) -> URL {
         StenoPaths.baseDirectory(fileManager: fileManager)
             .appendingPathComponent("summaries", isDirectory: true)
     }

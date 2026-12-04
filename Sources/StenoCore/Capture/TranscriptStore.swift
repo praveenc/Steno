@@ -7,7 +7,7 @@ struct TranscriptStore {
     init(directory: URL) { self.directory = directory }
 
     /// Default location: ~/.steno/transcripts
-    static func defaultDirectory(fileManager: FileManager = .default) throws -> URL {
+    static func defaultDirectory(fileManager: FileManager = .default) -> URL {
         StenoPaths.baseDirectory(fileManager: fileManager)
             .appendingPathComponent("transcripts", isDirectory: true)
     }

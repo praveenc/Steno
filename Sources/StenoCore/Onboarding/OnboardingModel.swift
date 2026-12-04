@@ -31,7 +31,7 @@ final class OnboardingModel {
     private(set) var state: OnboardingState
     private let settingsURL: URL?
 
-    init(settingsURL: URL? = try? OnboardingState.defaultURL()) {
+    init(settingsURL: URL? = OnboardingState.defaultURL()) {
         self.settingsURL = settingsURL
         let loaded: OnboardingState
         if let url = settingsURL {

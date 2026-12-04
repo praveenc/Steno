@@ -24,7 +24,7 @@ final class CaptureSettingsModel {
     /// stop watching live. The app wires this on launch.
     @ObservationIgnored var onStartWatchingChange: ((Bool) -> Void)?
 
-    init(settingsURL: URL? = try? CaptureSettings.defaultURL()) {
+    init(settingsURL: URL? = CaptureSettings.defaultURL()) {
         self.settingsURL = settingsURL
         if let url = settingsURL {
             self.settings = CaptureSettings.load(from: url)

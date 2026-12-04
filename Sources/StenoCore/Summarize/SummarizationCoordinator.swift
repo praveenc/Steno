@@ -292,26 +292,20 @@ final class SummarizationCoordinator {
         if let path = settings.summariesDirectoryPath, !path.isEmpty {
             return URL(fileURLWithPath: path, isDirectory: true)
         }
-        return (try? SummaryStore.defaultDirectory())
-            ?? URL(fileURLWithPath: NSTemporaryDirectory())
-                .appendingPathComponent("Steno/summaries", isDirectory: true)
+        return SummaryStore.defaultDirectory()
     }
 
     /// Wire production dependencies: settings loaded from disk, Keychain and
     /// environment key resolution, URLSession transport, and a notes directory
     /// resolved live from settings (honoring a configured vault or override).
     static func makeDefault() -> SummarizationCoordinator {
-        let settingsURL = try? SummarizationSettings.defaultURL()
+        let settingsURL = SummarizationSettings.defaultURL()
         return SummarizationCoordinator(
-            settingsProvider: {
-                guard let url = settingsURL else { return .defaults }
-                return SummarizationSettings.load(from: url)
-            },
+            settingsProvider: { SummarizationSettings.load(from: settingsURL) },
             keyResolver: KeyResolver(),
             transport: URLSessionTransport(),
             notesDirectory: {
-                let settings = settingsURL.map { SummarizationSettings.load(from: $0) } ?? .defaults
-                return resolveNotesDirectory(settings)
+                resolveNotesDirectory(SummarizationSettings.load(from: settingsURL))
             }
         )
     }

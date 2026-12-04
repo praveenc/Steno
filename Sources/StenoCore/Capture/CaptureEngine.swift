@@ -92,9 +92,7 @@ final class CaptureEngine {
     /// default capture directory, the system Accessibility authorizer, and the
     /// system notifier.
     static func makeDefault() -> CaptureEngine {
-        let dir = (try? TranscriptStore.defaultDirectory())
-            ?? URL(fileURLWithPath: NSTemporaryDirectory())
-                .appendingPathComponent("Steno/transcripts", isDirectory: true)
+        let dir = TranscriptStore.defaultDirectory()
         return CaptureEngine(
             source: CompositeMeetingSource(),
             store: TranscriptStore(directory: dir),

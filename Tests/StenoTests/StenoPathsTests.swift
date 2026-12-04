@@ -15,21 +15,21 @@ struct StenoPathsTests {
     }
 
     @Test("Every default data path resolves under the .steno base directory")
-    func resolversUnderBase() throws {
+    func resolversUnderBase() {
         let base = StenoPaths.baseDirectory().path
-        #expect(try TranscriptStore.defaultDirectory().path.hasPrefix(base))
-        #expect(try SummaryStore.defaultDirectory().path.hasPrefix(base))
-        #expect(try SummarizationSettings.defaultURL().path.hasPrefix(base))
-        #expect(try CaptureSettings.defaultURL().path.hasPrefix(base))
-        #expect(try OnboardingState.defaultURL().path.hasPrefix(base))
+        #expect(TranscriptStore.defaultDirectory().path.hasPrefix(base))
+        #expect(SummaryStore.defaultDirectory().path.hasPrefix(base))
+        #expect(SummarizationSettings.defaultURL().path.hasPrefix(base))
+        #expect(CaptureSettings.defaultURL().path.hasPrefix(base))
+        #expect(OnboardingState.defaultURL().path.hasPrefix(base))
     }
 
     @Test("Defaults keep their expected file and folder names")
-    func expectedLeafNames() throws {
-        #expect(try TranscriptStore.defaultDirectory().lastPathComponent == "transcripts")
-        #expect(try SummaryStore.defaultDirectory().lastPathComponent == "summaries")
-        #expect(try SummarizationSettings.defaultURL().lastPathComponent == "summarization-settings.json")
-        #expect(try CaptureSettings.defaultURL().lastPathComponent == "capture-settings.json")
-        #expect(try OnboardingState.defaultURL().lastPathComponent == "onboarding.json")
+    func expectedLeafNames() {
+        #expect(TranscriptStore.defaultDirectory().lastPathComponent == "transcripts")
+        #expect(SummaryStore.defaultDirectory().lastPathComponent == "summaries")
+        #expect(SummarizationSettings.defaultURL().lastPathComponent == "summarization-settings.json")
+        #expect(CaptureSettings.defaultURL().lastPathComponent == "capture-settings.json")
+        #expect(OnboardingState.defaultURL().lastPathComponent == "onboarding.json")
     }
 }

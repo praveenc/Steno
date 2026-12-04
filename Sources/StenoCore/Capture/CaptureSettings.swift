@@ -67,14 +67,14 @@ struct CaptureSettings: Codable, Sendable, Equatable {
     }
 
     /// Default settings file location, next to the summarization settings file.
-    static func defaultURL(fileManager: FileManager = .default) throws -> URL {
+    static func defaultURL(fileManager: FileManager = .default) -> URL {
         StenoPaths.baseDirectory(fileManager: fileManager)
             .appendingPathComponent("capture-settings.json")
     }
 
     /// Load settings from `url`, or return defaults when the file is missing or
     /// unreadable. Never throws for a missing file: defaults are the contract.
-    static func load(from url: URL, fileManager: FileManager = .default) -> CaptureSettings {
+    static func load(from url: URL) -> CaptureSettings {
         guard let data = try? Data(contentsOf: url) else { return .defaults }
         guard let decoded = try? JSONDecoder().decode(CaptureSettings.self, from: data) else {
             return .defaults

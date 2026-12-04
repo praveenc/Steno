@@ -10,6 +10,13 @@ The capture poll took 18 to 33 percent of the main thread with Zoom and Slack id
 On its build, installed and screen locked: 0.9 percent (11 ms per poll).
 Next: one Zoom meeting with captions on, `Scripts/measure-poll.sh 30` during it; then rebase on `main`, archive, and merge.
 
+## Recently shipped: no-captions warning and a 15 second wait
+
+`warn-when-captions-off` (archived, merged 2026-12-04): a 2026-12-03 Slack huddle (11:57 to 11:59) left no transcript because captions were never turned on (Slack's log has no `rooms.startTranscription` that day), and Steno only reads captions.
+A meeting live for 15 seconds with no caption line now shows `No captions` in the capture status and posts one notification naming the platform.
+The wait after captions stop defaults to 15 seconds and steps 15 to 180 by 15; a settings file from before this change storing 30 (the old floor) loads as 15 once.
+Installed 2026-12-04 09:28: Settings reads 15 seconds. Not yet seen live: a meeting with captions off (captions stay on for now; capture without captions is a later change).
+
 ## Recently shipped: Slack 4.53 huddles
 
 `fix-slack-huddle-detection` (archived, merged 2026-12-03): Slack 4.53.292 titles a huddle's window after its channel, so Steno saw no huddle (missed: 2026-12-01 11:06 to 11:44).

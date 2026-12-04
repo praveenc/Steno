@@ -14,5 +14,5 @@
 
 - [x] 3.1 `Scripts/swift.sh build` warning-free; `Scripts/swift.sh test` green three times; `openspec validate fix-no-summary-filter-exit --strict`
 - [x] 3.2 No U+2014 or U+2013 in any touched file
-- [ ] 3.3 Accessibility run against the installed fix: No summary, then Meetings, shows all; No summary, then a sidebar item, shows all
-- [ ] 3.4 Commit on `fix/no-summary-filter`, merge to `main`, archive
+- [x] 3.3 Accessibility run against the installed fix (2026-12-04 09:50): No summary, then Meetings, back to 267 meetings in 3 of 3 rounds; No summary, then This Week, shows `This Week, 12 meetings`; No summary, then All Meetings, shows 267
+- [x] 3.4 Commit on `fix/no-summary-filter`, merge to `main`, archive

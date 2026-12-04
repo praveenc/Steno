@@ -54,7 +54,8 @@ public final class AppModel {
         CapturePillState.derive(
             phase: engine.phase,
             isPolling: engine.isPolling,
-            session: engine.activeSession
+            session: engine.activeSession,
+            captionsMissing: engine.captionsMissing
         )
     }
 

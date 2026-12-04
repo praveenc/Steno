@@ -9,18 +9,22 @@ enum CapturePillState: Equatable {
     case notWatching
     case watching
     case recording(title: String, startedAt: Date)
+    /// A live meeting with no captions yet: Steno is capturing nothing.
+    case noCaptions(title: String, platform: String)
 
     static func derive(
         phase: CaptureEngine.Phase,
         isPolling: Bool,
-        session: CaptureSession?
+        session: CaptureSession?,
+        captionsMissing: Bool = false
     ) -> CapturePillState {
         switch phase {
         case .needsPermission:
             return .needsPermission
         case .capturing:
-            if let session { return .recording(title: session.title, startedAt: session.startedAt) }
-            return .watching
+            guard let session else { return .watching }
+            if captionsMissing { return .noCaptions(title: session.title, platform: session.platform.displayName) }
+            return .recording(title: session.title, startedAt: session.startedAt)
         case .idle:
             return isPolling ? .watching : .notWatching
         }
@@ -32,6 +36,7 @@ enum CapturePillState: Equatable {
         case .notWatching: "Not watching"
         case .watching: "Watching"
         case .recording: "Recording"
+        case .noCaptions: "No captions"
         }
     }
 
@@ -51,13 +56,14 @@ enum CapturePillState: Equatable {
         case .notWatching: .gray
         case .watching: .green
         case .recording: .red
+        case .noCaptions: .orange
         }
     }
 
     var pulses: Bool {
         switch self {
         case .watching, .recording: true
-        case .needsPermission, .notWatching: false
+        case .needsPermission, .notWatching, .noCaptions: false
         }
     }
 
@@ -67,6 +73,7 @@ enum CapturePillState: Equatable {
         case .notWatching: "Not watching. Click for details."
         case .watching: "Watching for a meeting. Click for details."
         case .recording(let title, _): "Recording \(title). Click for details."
+        case .noCaptions(let title, let platform): "No captions in \(title). Turn on captions in \(platform) so Steno can capture it."
         }
     }
 
@@ -77,6 +84,7 @@ enum CapturePillState: Equatable {
         case .notWatching: "Automatic watching is off"
         case .watching: "Zoom, WebEx, or Slack meetings are captured automatically"
         case .recording: ""
+        case .noCaptions(_, let platform): "Turn on captions in \(platform)"
         }
     }
 
@@ -86,6 +94,7 @@ enum CapturePillState: Equatable {
         case .notWatching: "pause.circle"
         case .watching: "dot.radiowaves.left.and.right"
         case .recording: "record.circle.fill"
+        case .noCaptions: "captions.bubble"
         }
     }
 
@@ -207,6 +216,9 @@ struct CaptureStatusCapsule: View {
                 .symbolEffect(.pulse, isActive: !reduceMotion)
         case .needsPermission:
             Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundStyle(.orange)
+        case .noCaptions:
+            Image(systemName: state.systemImage)
                 .foregroundStyle(.orange)
         case .notWatching:
             Image(systemName: "pause.circle")

@@ -55,6 +55,16 @@ struct SnapshotTests {
         locked.engine.refreshPermission()
         try snap("notes-permission", width: 1040, height: 760) { RootView(model: locked) }
 
+        // A Slack huddle with captions off (2026-12-03): past 15 seconds with no
+        // caption line the capsule and menu bar say so.
+        let silent = MeetingObservation(platform: .slack, meetingId: "", rawTitle: "Huddle: Saba Nasserzadeh", captions: [])
+        let noCaptions = try await populatedModel(source: FakeMeetingSource(Array(repeating: silent, count: 50)))
+        let start = Date()
+        noCaptions.engine.tick(now: start)
+        noCaptions.engine.tick(now: start.addingTimeInterval(16))
+        try snap("notes-no-captions", width: 1040, height: 760) { RootView(model: noCaptions) }
+        try snap("menubar-no-captions", width: 260, height: 300, chrome: false) { MenuBarView(model: noCaptions) }
+
         let watching = try await populatedModel()
         try snap("menubar-watching", width: 260, height: 300, chrome: false) { MenuBarView(model: watching) }
         try snap("popover-watching", width: 340, height: 200, chrome: false) { CaptureDetailPopover(model: watching) }

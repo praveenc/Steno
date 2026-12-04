@@ -117,7 +117,7 @@ struct SettingsView: View {
             } header: {
                 Text("Capture")
             } footer: {
-                Text("Watching from launch means an active meeting is never missed. The wait keeps a quick reconnect in one transcript. WebEx captions are read from the meeting window, which needs Screen Recording; rebuilding Steno can drop it.")
+                Text("Watching from launch means an active meeting is never missed. Steno reads captions, so turn them on in each meeting; if a meeting has none, the status says so. The wait keeps a quick reconnect in one transcript. WebEx captions are read from the meeting window, which needs Screen Recording; rebuilding Steno can drop it.")
             }
             // Re-read when Steno comes back from System Settings, where the user grants it.
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in

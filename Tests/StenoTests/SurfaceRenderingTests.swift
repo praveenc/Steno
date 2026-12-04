@@ -250,7 +250,8 @@ struct SurfaceRenderingTests {
             .needsPermission,
             .notWatching,
             .watching,
-            .recording(title: "Weekly sync", startedAt: Date(timeIntervalSinceReferenceDate: 0))
+            .recording(title: "Weekly sync", startedAt: Date(timeIntervalSinceReferenceDate: 0)),
+            .noCaptions(title: "Huddle: Saba Nasserzadeh", platform: "Slack")
         ]
         for state in states {
             expectRenders(

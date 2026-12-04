@@ -194,8 +194,13 @@ struct SummarizationSettings: Codable, Sendable, Equatable {
             at: url.deletingLastPathComponent(),
             withIntermediateDirectories: true
         )
+        try encoded().write(to: url, options: .atomic)
+    }
+
+    /// The file's exact bytes for these settings.
+    func encoded() throws -> Data {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        try encoder.encode(self).write(to: url, options: .atomic)
+        return try encoder.encode(self)
     }
 }

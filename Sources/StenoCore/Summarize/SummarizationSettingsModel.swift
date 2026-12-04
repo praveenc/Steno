@@ -58,6 +58,14 @@ final class SummarizationSettingsModel {
         self.environment = environment
         if let url = settingsURL {
             self.settings = SummarizationSettings.load(from: url)
+            // What the file says must be what Steno uses: write back a value
+            // load changed (the default-model bump). A file that does not
+            // decode is left as is; load keeps it for inspection.
+            if let data = try? Data(contentsOf: url),
+               (try? JSONDecoder().decode(SummarizationSettings.self, from: data)) != nil,
+               data != (try? settings.encoded()) {
+                persist()
+            }
         } else {
             self.settings = .defaults
         }

@@ -24,6 +24,13 @@ final class CaptureSettingsModel {
         self.settingsURL = settingsURL
         if let url = settingsURL {
             self.settings = CaptureSettings.load(from: url)
+            // What the file says must be what Steno uses. Loading can change a
+            // value (the one-time move of an old 30, clamping, rounding to a
+            // step); write that back now rather than at the next change.
+            if FileManager.default.fileExists(atPath: url.path),
+               (try? Data(contentsOf: url)) != (try? settings.encoded()) {
+                persist()
+            }
         } else {
             self.settings = .defaults
         }

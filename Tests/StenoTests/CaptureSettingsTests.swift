@@ -285,3 +285,76 @@ struct GraceWindowMigrationTests {
         #expect(try JSONDecoder().decode(CaptureSettings.self, from: data).graceWindowSeconds == 30)
     }
 }
+
+// 2026-12-04: after the one-time move of a stored 30 to 15, Settings showed
+// and used 15 while ~/.steno/capture-settings.json still said 30, because the
+// file was only written on a change. What a settings file says must be what
+// Steno uses: loading a file that decodes to anything else rewrites it.
+@MainActor
+@Suite("Capture settings file matches the app (properties)")
+struct CaptureSettingsFileSyncTests {
+    private func tempFile() -> URL {
+        URL(fileURLWithPath: NSTemporaryDirectory())
+            .appendingPathComponent("StenoSettingsSync-\(UUID().uuidString)")
+            .appendingPathComponent("capture-settings.json")
+    }
+
+    private func write(_ json: String, to url: URL) throws {
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(json.utf8).write(to: url)
+    }
+
+    @Test("After launch the file decodes to exactly what the app uses")
+    func fileMatchesAfterLoad() throws {
+        var rng = SplitMix64(seed: 7)
+        for _ in 0..<300 {
+            let url = tempFile()
+            defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+            // Old and odd files: unversioned or versioned, any wait, a missing key.
+            let seconds = Int.random(in: -30...400, using: &rng)
+            var fields = [#""graceWindowSeconds":\#(seconds)"#]
+            if Bool.random(using: &rng) { fields.append(#""startWatchingOnLaunch":\#(Bool.random(using: &rng))"#) }
+            if Bool.random(using: &rng) { fields.append(#""version":2"#) }
+            try write("{" + fields.shuffled(using: &rng).joined(separator: ",") + "}", to: url)
+
+            let model = CaptureSettingsModel(settingsURL: url)
+            let onDisk = CaptureSettings.load(from: url)
+            #expect(onDisk == model.settings, "file \(fields)")
+            #expect(model.graceWindowSeconds == onDisk.graceWindowSeconds, "file \(fields)")
+        }
+    }
+
+    @Test("The 2026-12-04 file: 30, unversioned, becomes 15 on disk")
+    func ownersFile() throws {
+        let url = tempFile()
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        try write(#"{"graceWindowSeconds":30,"startWatchingOnLaunch":true}"#, to: url)
+        let model = CaptureSettingsModel(settingsURL: url)
+        #expect(model.graceWindowSeconds == 15)
+        let text = try String(contentsOf: url, encoding: .utf8)
+        #expect(text.contains(#""graceWindowSeconds" : 15"#))
+        #expect(text.contains(#""version" : 2"#))
+    }
+
+    @Test("A file already in sync is not rewritten")
+    func inSyncUntouched() throws {
+        let url = tempFile()
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        try CaptureSettings(startWatchingOnLaunch: true, graceWindowSeconds: 45).save(to: url)
+        let before = try FileManager.default.attributesOfItem(atPath: url.path)[.modificationDate] as? Date
+        Thread.sleep(forTimeInterval: 1.1)
+        _ = CaptureSettingsModel(settingsURL: url)
+        let after = try FileManager.default.attributesOfItem(atPath: url.path)[.modificationDate] as? Date
+        #expect(before == after)
+    }
+
+    @Test("A missing file stays missing until the user changes a setting")
+    func missingStaysMissing() {
+        let url = tempFile()
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        let model = CaptureSettingsModel(settingsURL: url)
+        #expect(!FileManager.default.fileExists(atPath: url.path))
+        model.graceWindowSeconds = 30
+        #expect(CaptureSettings.load(from: url).graceWindowSeconds == 30)
+    }
+}

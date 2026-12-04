@@ -423,3 +423,54 @@ struct SummarizationSettingsModelTests {
         ])
     }
 }
+
+// Same contract as capture settings: after launch the file says what Steno
+// uses. The previous-default model bump ran in memory only, so an untouched
+// "claude-sonnet-4.6" kept reading as such on disk while Steno used the new
+// default. A damaged file is left as is: load falls back to summarization off
+// and keeps the file for inspection, so rewriting it would destroy evidence.
+@MainActor
+@Suite("Summarization settings file matches the app")
+struct SummarizationSettingsFileSyncTests {
+    private func tempFile() -> URL {
+        URL(fileURLWithPath: NSTemporaryDirectory())
+            .appendingPathComponent("StenoSummSync-\(UUID().uuidString)")
+            .appendingPathComponent("summarization-settings.json")
+    }
+
+    @Test("A migrated model is written back")
+    func migratedModelWritten() throws {
+        let url = tempFile()
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(#"{"enabled":true,"providerFamily":"kiroCLI","model":"\#(KiroCLIProvider.previousDefaultModel)"}"#.utf8).write(to: url)
+        let model = SummarizationSettingsModel(settingsURL: url, secrets: FakeSecrets(), environment: [:])
+        #expect(model.settings.model == KiroCLIProvider.defaultModel)
+        #expect(SummarizationSettings.load(from: url) == model.settings)
+        #expect(try String(contentsOf: url, encoding: .utf8).contains(KiroCLIProvider.defaultModel))
+    }
+
+    @Test("A damaged file is left untouched")
+    func damagedUntouched() throws {
+        let url = tempFile()
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let garbage = Data("{not json".utf8)
+        try garbage.write(to: url)
+        let model = SummarizationSettingsModel(settingsURL: url, secrets: FakeSecrets(), environment: [:])
+        #expect(model.settings.enabled == false)
+        #expect(try Data(contentsOf: url) == garbage)
+    }
+
+    @Test("A file in sync and a missing file are not written")
+    func noNeedlessWrite() throws {
+        let url = tempFile()
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        _ = SummarizationSettingsModel(settingsURL: url, secrets: FakeSecrets(), environment: [:])
+        #expect(!FileManager.default.fileExists(atPath: url.path))
+        try SummarizationSettings.defaults.save(to: url)
+        let before = try Data(contentsOf: url)
+        _ = SummarizationSettingsModel(settingsURL: url, secrets: FakeSecrets(), environment: [:])
+        #expect(try Data(contentsOf: url) == before)
+    }
+}

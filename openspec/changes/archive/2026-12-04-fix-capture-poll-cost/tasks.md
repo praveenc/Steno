@@ -15,5 +15,5 @@
 - [x] 3.1 `Scripts/swift.sh build` warning-free; `Scripts/swift.sh test` green three times; `openspec validate fix-capture-poll-cost --strict`
 - [x] 3.2 No U+2014 or U+2013 in any touched file
 - [x] 3.3 Harness against live Zoom and Slack, screen locked: poll median 929 to 1,007 ms before, 4 ms after; the Slack fixtures and the 23:15 huddle replay unchanged
-- [ ] 3.4 Install, then `Scripts/measure-poll.sh 30` with Zoom and Slack idle and once in a Zoom meeting with captions on: a few percent of the main thread
+- [x] 3.4 Installed 2026-12-04 09:47 with Zoom and Slack open and idle, screen unlocked: `Scripts/measure-poll.sh 30` reads 2.2 percent (28 ms per poll), against 10.8 percent (136 ms) for the build without this change on 2026-12-03. Merged at the owner's request before an in-meeting reading; the first Zoom meeting on this build is that check
 - [x] 3.5 Commit by concern on `fix/capture-poll-cost` inside the container

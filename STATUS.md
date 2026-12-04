@@ -5,10 +5,22 @@ history see `CHANGELOG.md`.
 
 ## Active change
 
-`fix-capture-poll-cost`, on branch `fix/capture-poll-cost` (not merged; merge later, after a Zoom meeting on its build).
-The capture poll took 18 to 33 percent of the main thread with Zoom and Slack idle (370 ms per poll with the screen locked); the branch reads each Accessibility value once per poll, skips menu bars, and drops the self-child a locked screen adds.
-On its build, installed and screen locked: 0.9 percent (11 ms per poll).
-Next: one Zoom meeting with captions on, `Scripts/measure-poll.sh 30` during it; then rebase on `main`, archive, and merge.
+None. Waiting on live checks:
+
+The first Zoom meeting on the 2026-12-04 build is the first in-meeting run of `fix-capture-poll-cost` (merged before one, at the owner's request).
+Expect a normal `Zoom_*` transcript with speakers; run `Scripts/measure-poll.sh 30` during it, expecting a few percent of the main thread.
+If captions go missing in that meeting, the capture roots' menu-bar skip is the first suspect (`axAppRoot(bundleId:includeMenuBars:)`).
+
+## Recently shipped: capture poll cost
+
+`fix-capture-poll-cost` (archived, merged 2026-12-04): the poll took 18 to 33 percent of the main thread with Zoom and Slack idle (370 ms per poll with the screen locked).
+It now reads each Accessibility value once per poll, skips menu bars for capture (the diagnostics keep them), and drops the self-child a locked screen adds.
+Installed, Zoom and Slack open and idle, unlocked: 2.2 percent (28 ms per poll), from 10.8 percent (136 ms).
+
+## Recently shipped: No summary filter exit
+
+`fix-no-summary-filter-exit` (archived, merged 2026-12-04): with No summary on, the Meetings figure and the sidebar did nothing, leaving a small x as the only way back.
+Meetings and No summary are now one choice of list, and a Library choice shows every meeting; checked through Accessibility in the installed app.
 
 ## Recently shipped: no-captions warning and a 15 second wait
 

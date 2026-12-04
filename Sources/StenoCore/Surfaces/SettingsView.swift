@@ -139,6 +139,11 @@ struct SettingsView: View {
                     }
                 }
                 .pickerStyle(.radioGroup)
+                LabeledContent("Summaries are written by") {
+                    Text(SummarizerLine.writer(for: summarization.settings))
+                        .foregroundStyle(summarization.settings.enabled ? .primary : .secondary)
+                        .textSelection(.enabled)
+                }
             } header: {
                 Text("Summaries")
             } footer: {

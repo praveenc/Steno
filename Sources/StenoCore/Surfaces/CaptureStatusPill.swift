@@ -322,6 +322,12 @@ struct CaptureDetailPopover: View {
                 SummarizationStatusView(status: model.summarizer.status) { reveal($0) }
             }
 
+            // What a summary of this or the next meeting would come from.
+            Label(SummarizerLine.text(for: model.summarization.settings), systemImage: "sparkles")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+
             if let error = engine.lastError {
                 Label(error, systemImage: "exclamationmark.triangle")
                     .font(.subheadline)

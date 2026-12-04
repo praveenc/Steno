@@ -13,9 +13,9 @@ struct CaptureSettings: Codable, Sendable, Equatable {
 
     /// Bounds for the grace window, in seconds. The floor keeps a quick
     /// mid-meeting reconnect inside one transcript; the ceiling bounds how long a
-    /// finished meeting waits before its transcript finalizes. The step is the
-    /// stepper increment the settings UI uses.
-    static let minGraceSeconds = 30
+    /// finished meeting waits before its transcript finalizes. Values sit on the
+    /// settings stepper's 15 second steps.
+    static let minGraceSeconds = 15
     static let maxGraceSeconds = 180
     static let graceStepSeconds = 15
 
@@ -24,18 +24,25 @@ struct CaptureSettings: Codable, Sendable, Equatable {
         self.graceWindowSeconds = CaptureSettings.clampGrace(graceWindowSeconds)
     }
 
-    /// Watch on launch, with a 60 second grace window.
+    /// Watch on launch, with a 15 second grace window.
     static var defaults: CaptureSettings {
-        CaptureSettings(startWatchingOnLaunch: true, graceWindowSeconds: 60)
+        CaptureSettings(startWatchingOnLaunch: true, graceWindowSeconds: 15)
     }
 
+    /// Into range, rounded to the nearest step (a stored 75 from an older
+    /// build stays 75; 70 becomes 75), so the stepper always moves in steps.
     static func clampGrace(_ value: Int) -> Int {
-        min(max(value, minGraceSeconds), maxGraceSeconds)
+        let stepped = Int((Double(value) / Double(graceStepSeconds)).rounded()) * graceStepSeconds
+        return min(max(stepped, minGraceSeconds), maxGraceSeconds)
     }
 
     enum CodingKeys: String, CodingKey {
-        case startWatchingOnLaunch, graceWindowSeconds
+        case version, startWatchingOnLaunch, graceWindowSeconds
     }
+
+    /// Settings file format. Version 2 (2026-12-04) lowered the grace floor
+    /// from 30 to 15 seconds; files written before carry no version.
+    static let currentVersion = 2
 
     // Decode leniently against defaults so a partial or older settings file still
     // loads with every field populated, and clamp the grace window into range.
@@ -43,8 +50,20 @@ struct CaptureSettings: Codable, Sendable, Equatable {
         let d = CaptureSettings.defaults
         let c = try decoder.container(keyedBy: CodingKeys.self)
         startWatchingOnLaunch = (try? c.decode(Bool.self, forKey: .startWatchingOnLaunch)) ?? d.startWatchingOnLaunch
-        let seconds = (try? c.decode(Int.self, forKey: .graceWindowSeconds)) ?? d.graceWindowSeconds
+        var seconds = (try? c.decode(Int.self, forKey: .graceWindowSeconds)) ?? d.graceWindowSeconds
+        // An unversioned 30 was the old floor, "as short as it went": move it
+        // to the new floor. The next save writes a version, so this runs once.
+        if (try? c.decode(Int.self, forKey: .version)) == nil, seconds == 30 {
+            seconds = Self.minGraceSeconds
+        }
         graceWindowSeconds = CaptureSettings.clampGrace(seconds)
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(Self.currentVersion, forKey: .version)
+        try c.encode(startWatchingOnLaunch, forKey: .startWatchingOnLaunch)
+        try c.encode(graceWindowSeconds, forKey: .graceWindowSeconds)
     }
 
     /// Default settings file location, next to the summarization settings file.

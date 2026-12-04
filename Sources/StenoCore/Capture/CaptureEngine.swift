@@ -64,7 +64,7 @@ final class CaptureEngine {
         store: TranscriptStore,
         authorizer: AccessibilityAuthorizing,
         notifier: CaptureNotifying = SilentCaptureNotifier(),
-        graceWindow: TimeInterval = 60,
+        graceWindow: TimeInterval = 15,
         pollInterval: TimeInterval = 1.5,
         calendar: Calendar = .current
     ) {

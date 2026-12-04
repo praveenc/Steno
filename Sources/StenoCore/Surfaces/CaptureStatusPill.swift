@@ -251,36 +251,46 @@ struct StatusGlyph: View {
     }
 }
 
-/// A small live-state dot with an outward halo. Reduce Motion leaves the solid
-/// dot in place and suppresses the continuous halo.
+/// A small live-state dot with an outward halo. The halo is drawn from the
+/// clock (`TimelineView`), not from animated state: a `.repeatForever`
+/// animation started in `onAppear` also caught the toolbar's own layout change
+/// on appear, so the dot kept sliding in from outside its capsule (2026-12-04).
+/// The dot itself never moves. Reduce Motion shows the solid dot only.
 struct PulsingDot: View {
     let color: Color
     let pulsing: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var expanded = false
+
+    /// One halo cycle, in seconds.
+    static let period: TimeInterval = 1.2
+
+    /// The halo at time `t`: scale from 1 to 2 and opacity from 1 to 0 over
+    /// each period, eased out.
+    static func halo(at t: TimeInterval) -> (scale: Double, opacity: Double) {
+        let phase = t.truncatingRemainder(dividingBy: period) / period
+        let eased = 1 - (1 - phase) * (1 - phase)
+        return (1 + eased, 1 - eased)
+    }
 
     var body: some View {
         ZStack {
             if pulsing && !reduceMotion {
-                Circle()
-                    .stroke(color.opacity(0.45), lineWidth: 1.5)
-                    .frame(width: 7, height: 7)
-                    .scaleEffect(expanded ? 2 : 1)
-                    .opacity(expanded ? 0 : 1)
+                TimelineView(.animation) { context in
+                    let h = Self.halo(at: context.date.timeIntervalSinceReferenceDate)
+                    Circle()
+                        .stroke(color.opacity(0.45), lineWidth: 1.5)
+                        .frame(width: 7, height: 7)
+                        .scaleEffect(h.scale)
+                        .opacity(h.opacity)
+                }
             }
             Circle()
                 .fill(color)
                 .frame(width: 7, height: 7)
         }
-        .animation(
-            pulsing && !reduceMotion
-                ? .easeOut(duration: 1.2).repeatForever(autoreverses: false)
-                : .default,
-            value: expanded
-        )
-        .onAppear { expanded = pulsing && !reduceMotion }
-        .onChange(of: pulsing) { _, now in expanded = now && !reduceMotion }
-        .onChange(of: reduceMotion) { _, now in expanded = pulsing && !now }
+        // The halo grows to twice the dot; reserve that space so it never
+        // shifts the capsule's text or spills past its edge.
+        .frame(width: 14, height: 14)
         .accessibilityHidden(true)
     }
 }

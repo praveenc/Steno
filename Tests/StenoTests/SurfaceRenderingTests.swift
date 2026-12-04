@@ -322,3 +322,44 @@ struct SurfaceRenderingTests {
         }
     }
 }
+
+// 2026-12-04: the toolbar's "Watching for meetings" dot slid in from outside
+// its capsule. PulsingDot drove its halo with `.repeatForever` on an @State
+// flag set in onAppear, so the toolbar's own layout change on appear joined
+// that endless animation and the dot kept arriving from its first position.
+// The halo now derives from the clock, not from animated state.
+@MainActor
+@Suite("Pulsing dot (properties)")
+struct PulsingDotTests {
+    @Test("The halo is a pure function of time: centered, growing, fading, periodic")
+    func haloFromClock() {
+        var rng = SplitMix64(seed: 11)
+        for _ in 0..<500 {
+            let t = Double.random(in: 0...10_000, using: &rng)
+            let h = PulsingDot.halo(at: t)
+            #expect((1...2).contains(h.scale), "t \(t)")
+            #expect((0...1).contains(h.opacity), "t \(t)")
+            let later = PulsingDot.halo(at: t + PulsingDot.period)
+            #expect(abs(later.scale - h.scale) < 1e-9 && abs(later.opacity - h.opacity) < 1e-9, "t \(t)")
+        }
+        // Each period starts at the dot and ends twice its size, fully faded.
+        let start = PulsingDot.halo(at: 0), end = PulsingDot.halo(at: PulsingDot.period - 1e-9)
+        #expect(start.scale == 1 && start.opacity == 1)
+        #expect(end.scale > 1.99 && end.opacity < 0.01)
+        // Within one period the halo only grows and only fades.
+        var last = PulsingDot.halo(at: 0)
+        for step in 1..<100 {
+            let h = PulsingDot.halo(at: PulsingDot.period * Double(step) / 100)
+            #expect(h.scale >= last.scale && h.opacity <= last.opacity)
+            last = h
+        }
+    }
+
+    @Test("The dot uses no state-driven animation")
+    func noAnimatedState() {
+        // A Mirror of the view lists its stored properties; an @State flag that
+        // an animation could carry layout through would show up here.
+        let labels = Mirror(reflecting: PulsingDot(color: .green, pulsing: true)).children.compactMap(\.label)
+        #expect(!labels.contains { $0.contains("expanded") }, "\(labels)")
+    }
+}

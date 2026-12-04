@@ -5,11 +5,22 @@ history see `CHANGELOG.md`.
 
 ## Active change
 
-None. Waiting on live checks:
+None. `main` at `d1a7b1e` is installed in `/Applications` (byte-identical build, 2026-12-04 10:40); 535 tests pass; no open OpenSpec changes; no branches but `main`.
 
-The first Zoom meeting on the 2026-12-04 build is the first in-meeting run of `fix-capture-poll-cost` (merged before one, at the owner's request).
-Expect a normal `Zoom_*` transcript with speakers; run `Scripts/measure-poll.sh 30` during it, expecting a few percent of the main thread.
-If captions go missing in that meeting, the capture roots' menu-bar skip is the first suspect (`axAppRoot(bundleId:includeMenuBars:)`).
+Waiting on live checks:
+
+- The first Zoom meeting on this build is the first in-meeting run of `fix-capture-poll-cost` (merged before one, at the owner's request).
+  Expect a normal `Zoom_*` transcript with speakers; run `Scripts/measure-poll.sh 30` during it, expecting a few percent of the main thread.
+  If captions go missing, the capture roots' menu-bar skip is the first suspect (`axAppRoot(bundleId:includeMenuBars:)`).
+- The first Slack huddle on this build is the first live run of the caption-revision merge (`TranscriptAccumulator.revises`); captions must be on.
+- Not seen live yet: the capture popover's "Summarizing with ..." line (snapshot only) and the still watching dot (tests only).
+
+Deferred by the owner: capturing a meeting with captions off (audio transcription with SpeechAnalyzer; no speaker names, needs Microphone permission), as its own change.
+
+## Recently shipped: Settings feedback and the summarizer line
+
+`settings-feedback-and-summarizer-line` (archived, merged 2026-12-04): a "Saved" mark beside the Settings section picker for two seconds after any change (settings never post notifications); "Summaries are written by" in Settings > General and "Summarizing with ..." in the capture popover; the watching dot's halo drawn from the clock, so the dot no longer slides in from outside the capsule.
+`sync-settings-file-on-load` (archived, merged 2026-12-04): a settings value changed on load (the one-time 30 to 15 move, a model bump) is written back at launch, so the file always says what Steno uses.
 
 ## Recently shipped: capture poll cost
 

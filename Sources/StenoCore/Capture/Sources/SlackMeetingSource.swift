@@ -3,10 +3,11 @@ import ApplicationServices
 /// Reads an active Slack huddle through Accessibility. Distilled from
 /// NoteBuddy's Slack capture engine.
 ///
-/// Captions only exist in Slack's AX tree while the user has the
-/// Transcript/Captions panel open; Steno never synthesizes presses to open it
-/// (too fragile on Slack's Electron UI), so a huddle with the panel closed
-/// simply captures no lines.
+/// Captions are read from Slack's Transcript/Captions panel when it is open,
+/// and otherwise from the caption overlay Slack 4.53 shows over the huddle
+/// (`readOverlayCaptions`). Steno never synthesizes presses to turn captions
+/// on (too fragile on Slack's Electron UI), so a huddle with captions off
+/// captures no lines.
 struct SlackMeetingSource: MeetingSource {
     static let bundleId = "com.tinyspeck.slackmacgap"
 

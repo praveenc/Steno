@@ -5,10 +5,12 @@ import Foundation
 /// NoteBuddy's WebEx capture engine.
 ///
 /// WebEx hosts the meeting window in one of several processes depending on
-/// version, and renders captions in one of three layouts. We attach to whichever
-/// process currently hosts an in-meeting window, then read captions from the
-/// best available source: the structured "Captions" panel, the unified-hub
-/// AXCell rows, or (only when neither panel is open) the floating overlay.
+/// version, and renders captions in one of three AX layouts or, from 46.9, as
+/// pixels with no AX text. We attach to whichever process currently hosts an
+/// in-meeting window, then read captions from the best available source: the
+/// structured "Captions" panel, the unified-hub AXCell rows, and when neither is
+/// present, either OCR of the meeting window (`WebexCaptionOCR`, when the
+/// button-only caption window exists) or the floating overlay.
 struct WebexMeetingSource: MeetingSource {
     static let bundleIds = [
         "com.webex.meetingmanager",

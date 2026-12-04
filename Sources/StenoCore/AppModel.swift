@@ -67,8 +67,8 @@ public final class AppModel {
     public var menuBarSymbol: String { captureState.menuBarSymbol }
 
     @ObservationIgnored private var didStart = false
-    /// Keeps the quit observer registered for the life of the process; removed
-    /// only by a test that wants to tear a model down cleanly.
+    /// Keeps the quit observer registered for the life of the process; nothing
+    /// removes it, since the model lives until the app exits.
     @ObservationIgnored private var terminationObserver: NSObjectProtocol?
 
     /// The app entry point creates the shared model with no arguments; the

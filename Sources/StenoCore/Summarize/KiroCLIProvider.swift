@@ -5,8 +5,8 @@ import Foundation
 /// Authentication is owned entirely by kiro-cli's own login (a Builder ID or an
 /// internal sign-in), so Steno stores no secret for this provider. Steno builds
 /// the same summarization prompt the HTTP providers use, runs
-/// `kiro-cli chat --no-interactive --agent steno-summarizer --model <alias> --trust-tools= "<prompt>"`,
-/// strips the terminal control sequences kiro-cli prints, and decodes the
+/// `kiro-cli chat --no-interactive --agent steno-summarizer --model <alias> --trust-tools=`
+/// with the prompt on stdin, strips the terminal control sequences kiro-cli prints, and decodes the
 /// resulting Markdown note into the shared `MeetingSummary`.
 ///
 /// The summarization prompt inlines the full transcript as text, and Steno reads

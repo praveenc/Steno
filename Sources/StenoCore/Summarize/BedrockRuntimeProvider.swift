@@ -7,9 +7,9 @@ import Foundation
 /// Bedrock's invoke envelope (content is an array of typed blocks, and the
 /// model version is carried as `anthropic_version`). Credentials are resolved
 /// at call time from the environment, a static profile, or a credential_process
-/// such as isengardcli, so no long-lived key is stored. This is the default
-/// provider because kiro-cli style developer identity is not portable to a
-/// pure-Swift app and the Bedrock API key path is not available here.
+/// such as isengardcli, so no long-lived key is stored. It is the default
+/// provider family (`SummarizationSettings.defaults`); Anthropic and kiro-cli
+/// are the other choices in `ProviderFamily.selectable`.
 struct BedrockRuntimeProvider: SummarizationProvider {
     let endpointBaseURL: URL
     let model: String

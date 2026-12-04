@@ -82,6 +82,7 @@ public struct RootView: View {
                 guard let newValue else { return }
                 window = newValue
                 model.surface = .notes
+                model.notes.libraryWindowChanged()
             }
         )
     }

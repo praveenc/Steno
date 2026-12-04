@@ -31,7 +31,7 @@ struct WebexMeetingSource: MeetingSource {
         if !Self.hasStructuredCaptions(root) {
             var roots: [(bundleId: String, node: any AXNode)] = []
             for bid in Self.bundleIds {
-                if let r = axAppRoot(bundleId: bid) { roots.append((bid, r)) }
+                if let r = axAppRoot(bundleId: bid, includeMenuBars: true) { roots.append((bid, r)) }
             }
             WebexCaptureDiagnostics.dumpIfStale(roots: roots, chosenWindowTitle: window.title)
         }

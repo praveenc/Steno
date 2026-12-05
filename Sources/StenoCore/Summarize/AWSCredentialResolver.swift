@@ -18,6 +18,9 @@ struct AWSCredentialResolver: AWSCredentialProviding {
     let environment: [String: String]
     let configURL: URL
     let credentialsURL: URL
+    /// The home whose `~/.toolbox/bin` and `~/.local/bin` a bare
+    /// credential_process command is looked up in.
+    let homeDirectory: URL
     let runProcess: @Sendable (String, [String]) async throws -> Data
 
     init(
@@ -25,12 +28,14 @@ struct AWSCredentialResolver: AWSCredentialProviding {
         environment: [String: String] = ProcessInfo.processInfo.environment,
         configURL: URL = AWSCredentialResolver.defaultConfigURL,
         credentialsURL: URL = AWSCredentialResolver.defaultCredentialsURL,
+        homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
         runProcess: @escaping @Sendable (String, [String]) async throws -> Data = AWSCredentialResolver.runProcessDefault
     ) {
         self.profile = profile
         self.environment = environment
         self.configURL = configURL
         self.credentialsURL = credentialsURL
+        self.homeDirectory = homeDirectory
         self.runProcess = runProcess
     }
 
@@ -157,8 +162,17 @@ struct AWSCredentialResolver: AWSCredentialProviding {
 
     private func runCredentialProcess(_ command: String) async throws -> AWSCredentials {
         let parts = AWSCredentialResolver.tokenize(command)
-        guard let executable = parts.first else {
+        guard let command = parts.first else {
             throw SummarizationError.notConfigured("Empty credential_process command")
+        }
+        // Like the AWS CLI, a bare name is looked up on PATH; a name with a
+        // slash is a path and is used as is.
+        guard let executable = command.contains("/") ? command
+            : AWSCredentialResolver.findOnPath(command, path: environment["PATH"], home: homeDirectory) else {
+            throw SummarizationError.notConfigured(
+                "AWS credential_process command \"\(command)\" was not found on PATH. "
+                + "Use its full path in the profile."
+            )
         }
         let arguments = Array(parts.dropFirst())
         let data: Data
@@ -170,6 +184,25 @@ struct AWSCredentialResolver: AWSCredentialProviding {
             throw SummarizationError.noAccess("AWS credential_process failed: \(error.localizedDescription)")
         }
         return try AWSCredentialResolver.parseCredentialProcessOutput(data)
+    }
+
+    /// The first executable file named `name` in the `path` dirs, then in the
+    /// standard install dirs, which matter because an app launched from Finder
+    /// gets a minimal PATH that omits Homebrew and per-user tool dirs.
+    static func findOnPath(_ name: String, path: String?, home: URL) -> String? {
+        let standard = ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"]
+            + [".toolbox/bin", ".local/bin"].map { home.appendingPathComponent($0).path }
+        let dirs = (path ?? "").split(separator: ":").map(String.init) + standard
+        let fileManager = FileManager.default
+        for dir in dirs where !dir.isEmpty {
+            let candidate = (dir as NSString).appendingPathComponent(name)
+            var isDirectory: ObjCBool = false
+            if fileManager.fileExists(atPath: candidate, isDirectory: &isDirectory), !isDirectory.boolValue,
+               fileManager.isExecutableFile(atPath: candidate) {
+                return candidate
+            }
+        }
+        return nil
     }
 
     static func parseCredentialProcessOutput(_ data: Data) throws -> AWSCredentials {

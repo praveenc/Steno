@@ -89,7 +89,8 @@ enum WebexCaptionOCR {
     /// Cyrillic look-alikes ("\u{041D}e" for "He"), and a first letter or two cut
     /// off at the strip's edge. `TranscriptAccumulator` collapses a growing
     /// caption only within one speaker, so each spelling split it into a new
-    /// line. This maps every spelling to the first one seen for that person.
+    /// line. This maps every spelling to the first one seen for that person
+    /// in the current meeting.
     struct SpeakerNames {
         private var byKey: [String: String] = [:]
 
@@ -159,18 +160,57 @@ enum WebexCaptionOCR {
         return image.cropping(to: CGRect(x: 0, y: image.height - height, width: image.width, height: height))
     }
 
-    /// Latest OCR result and the capture-task bookkeeping, behind one lock.
-    /// The reader is called synchronously on the main actor each poll while
-    /// capture and OCR are async and slow, so the poll returns the newest
-    /// finished result and only kicks off a new capture when none is running.
+    /// The capture-task bookkeeping and latest result, clock-free so tests can
+    /// drive it with a fake clock and fake results. The reader is called
+    /// synchronously on the main actor each poll while capture and OCR are
+    /// async and slow, so a poll returns the newest finished result and only
+    /// starts a new capture when none is running.
+    struct Reads {
+        private(set) var inFlight = false
+        private var lastStart = Date.distantPast
+        private var completedAt = Date.distantPast
+        private var lines: [CapturedLine] = []
+        private var names = SpeakerNames()
+        private var meetingStart = Date.distantPast
+
+        /// One poll at `now`: the latest result while fresh, and the start time
+        /// of the capture to run now, if one should start.
+        mutating func poll(now: Date) -> (lines: [CapturedLine], start: Date?) {
+            let start = !inFlight && now.timeIntervalSince(lastStart) >= minPollInterval
+            if start { inFlight = true; lastStart = now }
+            let fresh = now.timeIntervalSince(completedAt) <= maxResultAge
+            return (fresh ? lines : [], start ? now : nil)
+        }
+
+        /// The capture started at `startedAt` finished at `now` with `result`.
+        /// A capture started before the current meeting only frees the gate:
+        /// its lines and spellings belong to the previous meeting. Kept lines
+        /// are stamped with the capture's start, so the engine can drop a
+        /// result read before its session began.
+        mutating func finish(_ result: [CapturedLine], startedAt: Date, now: Date) {
+            inFlight = false
+            guard startedAt >= meetingStart else { return }
+            completedAt = now
+            lines = names.apply(result).map {
+                CapturedLine(speaker: $0.speaker, text: $0.text, timestamp: startedAt)
+            }
+        }
+
+        /// A meeting began at `start`: forget the last result and the speaker
+        /// spellings. The gate (`inFlight`, `lastStart`) is kept so captures
+        /// never overlap across the boundary.
+        mutating func reset(meetingStart start: Date) {
+            meetingStart = start
+            completedAt = .distantPast
+            lines = []
+            names = SpeakerNames()
+        }
+    }
+
     private struct State {
         var requestedAccess = false
-        var inFlight = false
-        var lastStart = Date.distantPast
-        var completedAt = Date.distantPast
-        var lines: [CapturedLine] = []
         var lastOutcome = "not run"
-        var names = SpeakerNames()
+        var reads = Reads()
     }
     private static let state = Mutex(State())
 
@@ -204,25 +244,18 @@ enum WebexCaptionOCR {
             record("Screen Recording not granted")
             return []
         }
-        let now = Date()
-        let (start, lines) = state.withLock { s -> (Bool, [CapturedLine]) in
-            let start = !s.inFlight && now.timeIntervalSince(s.lastStart) >= minPollInterval
-            if start { s.inFlight = true; s.lastStart = now }
-            let fresh = now.timeIntervalSince(s.completedAt) <= maxResultAge
-            return (start, fresh ? s.lines : [])
-        }
-        if start {
+        let (lines, start) = state.withLock { $0.reads.poll(now: Date()) }
+        if let start {
             Task.detached(priority: .utility) {
                 let result = await capture(pid: pid, frame: frame)
-                state.withLock { s in
-                    s.inFlight = false
-                    s.completedAt = Date()
-                    s.lines = s.names.apply(result)
-                }
+                state.withLock { $0.reads.finish(result, startedAt: start, now: Date()) }
             }
         }
         return lines
     }
+
+    /// A meeting began at `start`: see `Reads.reset`.
+    static func resetMeeting(startedAt start: Date) { state.withLock { $0.reads.reset(meetingStart: start) } }
 
     /// Capture ONLY the meeting window (so overlapping windows are excluded),
     /// crop its caption strip, and recognise the text. The window is located by

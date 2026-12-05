@@ -1,3 +1,5 @@
+import Foundation
+
 /// Probes each platform source in order and returns the first active meeting.
 /// Zoom is checked first (most common), then WebEx, then Slack. Only one
 /// meeting is captured at a time; the SessionCoordinator handles switching if
@@ -30,5 +32,9 @@ struct CompositeMeetingSource: MeetingSource {
 
     func dumpDiagnostics(for platform: MeetingPlatform) {
         for source in sources { source.dumpDiagnostics(for: platform) }
+    }
+
+    func resetMeetingState(startedAt: Date) {
+        for source in sources { source.resetMeetingState(startedAt: startedAt) }
     }
 }

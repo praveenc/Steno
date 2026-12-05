@@ -211,6 +211,7 @@ final class CaptureEngine {
     private func beginSession(_ session: CaptureSession, with observation: MeetingObservation?, now: Date) {
         accumulator = TranscriptAccumulator()
         capturedLineCount = 0
+        source.resetMeetingState(startedAt: session.startedAt)
         do {
             writer = try store.makeWriter(for: session, calendar: calendar)
             recordingURL = writer?.url
@@ -242,7 +243,11 @@ final class CaptureEngine {
     }
 
     private func ingest(_ observation: MeetingObservation?, now: Date = Date()) {
-        guard let captions = observation?.captions, !captions.isEmpty else { return }
+        // A line stamped by its reader (the WebEx OCR stamps the capture's
+        // start) before this session began was read during the previous meeting.
+        let startedAt = activeSession?.startedAt ?? .distantPast
+        guard let captions = observation?.captions.filter({ ($0.timestamp ?? now) >= startedAt }),
+              !captions.isEmpty else { return }
         let changed = accumulator.ingest(visible: captions, now: now)
         guard !changed.isEmpty else { return }
         capturedLineCount = accumulator.lines.count

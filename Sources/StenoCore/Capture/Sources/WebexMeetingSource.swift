@@ -51,6 +51,8 @@ struct WebexMeetingSource: MeetingSource {
         dump({ Self.bundleIds.compactMap { id in appRoot(id, true).map { (id, $0) } } }, window.title)
     }
 
+    func resetMeetingState(startedAt: Date) { WebexCaptionOCR.resetMeeting(startedAt: startedAt) }
+
     // MARK: - Detection
 
     /// The app root and in-meeting window for the first WebEx process that

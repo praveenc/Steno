@@ -74,6 +74,11 @@ protocol MeetingSource {
     /// read no caption from any path. The engine calls it at most once per
     /// meeting; a source answers only for its own platform.
     func dumpDiagnostics(for platform: MeetingPlatform)
+
+    /// A capture session began at `startedAt`: forget anything a source carries from one
+    /// read to the next (the WebEx OCR's speaker spellings and last result),
+    /// so nothing from the previous meeting reaches this one.
+    func resetMeetingState(startedAt: Date)
 }
 
 extension MeetingSource {
@@ -82,4 +87,6 @@ extension MeetingSource {
     func isCaptureProcessRunning(for platform: MeetingPlatform) -> Bool { false }
 
     func dumpDiagnostics(for platform: MeetingPlatform) {}
+
+    func resetMeetingState(startedAt: Date) {}
 }

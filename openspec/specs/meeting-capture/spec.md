@@ -72,7 +72,7 @@ For an active meeting, Steno SHALL derive a stable meeting identifier and a huma
 - **THEN** the same session continues and its transcript is recorded under the topic
 
 ### Requirement: Live transcript capture
-While a meeting is active and Accessibility permission is granted, Steno SHALL read the meeting's live caption or transcript text from the Accessibility tree on a debounced interval and SHALL append only newly appeared text to the current session, without duplicating text already captured. Meeting-information rows the application shows in the same window (for example "Access Code: ...", "Host: ...", "Meeting number: ...") SHALL NOT be read as caption text. Messages in the meeting's chat panel SHALL NOT be read as caption text. When WebEx shows captions with no caption text exposed through Accessibility (WebEx 46.9, recognized by its button-only caption-controls window), Steno SHALL read the captions from the on-screen text of the bottom strip of the meeting window, only after the structured Accessibility caption readers have found nothing, only from that window, and only with the macOS Screen Recording permission, which Steno SHALL request at most once per launch; while that controls window is present, Steno SHALL NOT read free-form "Name: text" values from the Accessibility tree as captions. Without that permission Steno SHALL capture nothing from that window and SHALL otherwise behave as if the fallback did not exist.
+While a meeting is active and Accessibility permission is granted, Steno SHALL read the meeting's live caption or transcript text from the Accessibility tree on a debounced interval and SHALL append only newly appeared text to the current session, without duplicating text already captured. Meeting-information rows the application shows in the same window (for example "Access Code: ...", "Host: ...", "Meeting number: ...") SHALL NOT be read as caption text. Messages in the meeting's chat panel SHALL NOT be read as caption text. When WebEx shows captions with no caption text exposed through Accessibility (WebEx 46.9, recognized by its button-only caption-controls window), Steno SHALL read the captions from the on-screen text of the bottom strip of the meeting window, only after the structured Accessibility caption readers have found nothing, only from that window, and only with the macOS Screen Recording permission, which Steno SHALL request at most once per launch; while that controls window is present, Steno SHALL NOT read free-form "Name: text" values from the Accessibility tree as captions. Without that permission Steno SHALL capture nothing from that window and SHALL otherwise behave as if the fallback did not exist. The screen-text fallback SHALL keep its speaker spellings and its last result per meeting, SHALL NOT add to a meeting text it read before that meeting began, and SHALL read the strip on every poll while no earlier read is still running, with at most one read running at a time.
 Each poll SHALL read each Accessibility value of the meeting application at most once, SHALL NOT read beneath the application's menu bars except for a diagnostic dump, and SHALL NOT descend into an element listed as its own child or window.
 
 #### Scenario: New caption line appears
@@ -109,7 +109,15 @@ Each poll SHALL read each Accessibility value of the meeting application at most
 
 #### Scenario: One speaker keeps one name across screen-text misreads
 - **WHEN** screen-text reads of one person's growing caption spell the truncated name differently, for example "Ben Schiborr(He...", "Ben Schiborr (He..", or with a Cyrillic "Н" for "H"
-- **THEN** Steno files every read under the first spelling it saw for that person since it started, so the caption still collapses into one line
+- **THEN** Steno files every read under the first spelling it saw for that person in the current meeting, so the caption still collapses into one line
+
+#### Scenario: Screen-text state does not carry into the next meeting
+- **WHEN** a WebEx meeting read through the screen-text fallback ends and another meeting begins within seconds
+- **THEN** the new meeting's speakers are named from the spellings read in the new meeting only, and no line read during the earlier meeting, including one from a screen read still running when the new meeting began, is added to the new meeting
+
+#### Scenario: The screen-text fallback reads on every poll
+- **WHEN** the screen-text fallback is in use and polls arrive about every 1.5 seconds, each up to 0.2 seconds early or late, and each read finishes before the next poll
+- **THEN** every poll starts a screen read, and no two reads run at once
 
 #### Scenario: The screen-text fallback without Screen Recording
 - **WHEN** the caption-controls window is present and Screen Recording is not granted

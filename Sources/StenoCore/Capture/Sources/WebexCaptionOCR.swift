@@ -142,6 +142,10 @@ enum WebexCaptionOCR {
     /// Minimum seconds between two captures. Matches the engine's poll period,
     /// so at most one screenshot plus OCR runs per poll.
     static let minPollInterval: TimeInterval = 1.5
+    /// How early a poll may run and still capture. The poll loop sleeps 1.5 s
+    /// after each tick, so ticks drift by tenths of a second; gating at exactly
+    /// the period skipped every capture whose poll ran early (one per 3 s).
+    static let pollJitterTolerance: TimeInterval = 0.25
     /// A result older than this is stale (the capture task is wedged or the
     /// panel is gone) and is reported as no captions rather than replayed.
     static let maxResultAge: TimeInterval = 5
@@ -176,7 +180,7 @@ enum WebexCaptionOCR {
         /// One poll at `now`: the latest result while fresh, and the start time
         /// of the capture to run now, if one should start.
         mutating func poll(now: Date) -> (lines: [CapturedLine], start: Date?) {
-            let start = !inFlight && now.timeIntervalSince(lastStart) >= minPollInterval
+            let start = !inFlight && now.timeIntervalSince(lastStart) >= minPollInterval - pollJitterTolerance
             if start { inFlight = true; lastStart = now }
             let fresh = now.timeIntervalSince(completedAt) <= maxResultAge
             return (fresh ? lines : [], start ? now : nil)

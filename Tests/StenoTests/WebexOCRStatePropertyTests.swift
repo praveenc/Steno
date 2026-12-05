@@ -4,7 +4,9 @@ import Testing
 
 // 2026-12-04 audit: the WebEx OCR kept one process-wide speaker-name map and
 // last result, so meeting A's spellings and a result up to 5 s old reached
-// meeting B. These drive `WebexCaptionOCR.Reads` with a fake clock and fake OCR results.
+// meeting B. Its capture gate equalled the 1.5 s poll period, so a poll
+// that ran a little early skipped its capture (one capture per 3 s). These
+// drive `WebexCaptionOCR.Reads` with a fake clock and fake OCR results.
 
 @Suite("WebEx OCR state per meeting")
 struct WebexOCRStatePropertyTests {
@@ -81,6 +83,30 @@ struct WebexOCRStatePropertyTests {
                 reads.poll(now: done.addingTimeInterval(Double(k) * 1.5)).lines
             }
             #expect(!out.contains { $0.text == "said in A" }, "seed \(seed)")
+        }
+    }
+
+    // 2026-12-04 bug: with the gate equal to the poll period, an early poll skipped its capture.
+    @Test("Polls jittered 0.2 s around 1.5 s each start a capture, never overlapping")
+    func gateToleratesJitter() {
+        for seed in Self.seeds {
+            var rng = SplitMix64(seed: seed)
+            var reads = WebexCaptionOCR.Reads()
+            var now = Date(timeIntervalSinceReferenceDate: 3_000_000)
+            var starts: [Date] = []
+            for _ in 0..<40 {
+                if let began = reads.poll(now: now).start {
+                    starts.append(began)
+                    // A second poll while this capture runs must not start another.
+                    #expect(reads.poll(now: now.addingTimeInterval(0.1)).start == nil, "seed \(seed)")
+                    reads.finish([], startedAt: began, now: now.addingTimeInterval(Double.random(in: 0.2...1.0, using: &rng)))
+                }
+                now = now.addingTimeInterval(1.5 + Double.random(in: -0.2...0.2, using: &rng))
+            }
+            #expect(starts.count == 40, "seed \(seed): \(starts.count) captures in 40 polls")
+            // The rate stays bounded: captures are at least the gate apart.
+            let gaps = zip(starts.dropFirst(), starts).map { $0.timeIntervalSince($1) }
+            #expect(gaps.allSatisfy { $0 >= WebexCaptionOCR.minPollInterval - WebexCaptionOCR.pollJitterTolerance }, "seed \(seed): \(gaps.min() ?? 0)")
         }
     }
 }

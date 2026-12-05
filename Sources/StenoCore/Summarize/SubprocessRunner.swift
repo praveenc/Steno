@@ -48,7 +48,8 @@ enum SubprocessRunner {
     /// return stdout. When `input` is set it is written to the child's stdin,
     /// which carries any size, unlike an argument (capped by ARG_MAX). Throws
     /// `timeoutError` if the child does not exit within `timeout`; throws
-    /// `failure(status, stderr)` on a nonzero exit.
+    /// `failure(status, stderr)` on a nonzero exit. `onStderrDrained` is called
+    /// when the stderr reader ends, so a test can prove no reader stays blocked.
     static func run(
         executable: String,
         arguments: [String],
@@ -56,7 +57,8 @@ enum SubprocessRunner {
         input: Data? = nil,
         timeout: TimeInterval = defaultTimeout,
         timeoutError: @escaping @Sendable (TimeInterval) -> Error,
-        failure: @escaping FailureBuilder
+        failure: @escaping FailureBuilder,
+        onStderrDrained: (@Sendable () -> Void)? = nil
     ) async throws -> Data {
         try await withCheckedThrowingContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
@@ -77,11 +79,19 @@ enum SubprocessRunner {
                 DispatchQueue.global(qos: .utility).async {
                     errorBox.data = errPipe.fileHandleForReading.readDataToEndOfFile()
                     group.leave()
+                    onStderrDrained?()
                 }
 
                 do {
                     try process.run()
                 } catch {
+                    // A launched Process closes the child's pipe ends in Steno;
+                    // a failed launch does not, so the stderr reader would wait
+                    // forever on a write end only Steno holds. Close them here.
+                    try? errPipe.fileHandleForWriting.close()
+                    try? outPipe.fileHandleForWriting.close()
+                    try? inPipe?.fileHandleForReading.close()
+                    group.wait()
                     continuation.resume(throwing: error)
                     return
                 }

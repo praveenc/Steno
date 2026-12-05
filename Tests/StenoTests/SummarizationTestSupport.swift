@@ -95,7 +95,8 @@ func summTempDir() -> URL {
 
 /// A coordinator over a temporary directory, with summarization off and no
 /// network, so a test that builds an `AppModel` never reads the user's
-/// `~/.steno` settings or writes notes or logs there.
+/// `~/.steno` settings or writes notes or logs there. An `AppModel` replaces
+/// its settings with the Settings model it is given.
 @MainActor
 func isolatedCoordinator(directory: URL = summTempDir()) -> SummarizationCoordinator {
     SummarizationCoordinator(
@@ -106,8 +107,11 @@ func isolatedCoordinator(directory: URL = summTempDir()) -> SummarizationCoordin
         },
         keyResolver: KeyResolver(environment: [:], secrets: FakeSecrets()),
         transport: FakeTransport(json: sampleSummaryJSON),
-        notesDirectory: { directory },
-        logsDirectory: { directory.appendingPathComponent("logs", isDirectory: true) }
+        notesDirectory: { _ in directory },
+        logsDirectory: { directory.appendingPathComponent("logs", isDirectory: true) },
+        // Never the real provider: an `AppModel`'s Settings model can turn
+        // summarization on, and the Bedrock default would read AWS credentials.
+        providerFactory: { _, _, _ in StubProvider(result: .failure(.network("isolated"))) }
     )
 }
 

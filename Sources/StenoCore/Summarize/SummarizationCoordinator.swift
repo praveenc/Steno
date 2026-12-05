@@ -26,16 +26,20 @@ final class SummarizationCoordinator {
 
     private(set) var status: Status = .idle
 
-    private let settingsProvider: () -> SummarizationSettings
+    /// Where the settings come from. `AppModel` wires it to the Settings model,
+    /// so the summarizer and the Settings page share one in-memory value.
+    var settingsProvider: () -> SummarizationSettings
     private let keyResolver: KeyResolver
     private let transport: HTTPTransport
-    private let notesDirectory: () -> URL
+    private let notesDirectory: (SummarizationSettings) -> URL
     private let logsDirectory: () -> URL
     private let providerFactory: (SummarizationSettings, String, HTTPTransport) -> SummarizationProvider
 
-    /// A fresh store over the current notes directory. Resolved per use so a
-    /// vault change is picked up without recreating the coordinator.
-    private var store: SummaryStore { SummaryStore(directory: notesDirectory()) }
+    /// A fresh store over the notes directory for `settings`. Resolved per use
+    /// so a vault change is picked up without recreating the coordinator.
+    private func store(_ settings: SummarizationSettings) -> SummaryStore {
+        SummaryStore(directory: notesDirectory(settings))
+    }
 
     private struct Job { let url: URL; let context: MeetingContext }
     private var pending: [Job] = []
@@ -64,7 +68,7 @@ final class SummarizationCoordinator {
         settingsProvider: @escaping () -> SummarizationSettings,
         keyResolver: KeyResolver,
         transport: HTTPTransport,
-        notesDirectory: @escaping () -> URL,
+        notesDirectory: @escaping (SummarizationSettings) -> URL = SummarizationCoordinator.resolveNotesDirectory,
         logsDirectory: @escaping () -> URL = { SummarizationLog.defaultDirectory() },
         providerFactory: @escaping (SummarizationSettings, String, HTTPTransport) -> SummarizationProvider = SummarizationCoordinator.defaultProviderFactory
     ) {
@@ -104,7 +108,7 @@ final class SummarizationCoordinator {
             .sorted { $0.lastPathComponent < $1.lastPathComponent }
         // One index pass; the transcripts we act on are all distinct, so a note
         // written mid-loop never needs to reappear in this snapshot.
-        let notes = store.index(fileManager: fileManager)
+        let notes = store(settings).index(fileManager: fileManager)
         for transcript in transcripts where notes[transcript.lastPathComponent] == nil {
             await summarize(url: transcript, context: .fromTranscript(transcript))
         }
@@ -135,15 +139,16 @@ final class SummarizationCoordinator {
     // MARK: - Status queries
 
     /// The store over the current notes directory, for the browser to index off
-    /// the main actor. Resolving it reads only the settings file; `index()`
-    /// reads every note.
+    /// the main actor. Resolving it reads only the settings; `index()` reads
+    /// every note.
     func notesStore() -> SummaryStore {
-        store
+        store(settingsProvider())
     }
 
     // MARK: - Pipeline (best-effort)
 
     private func runPipeline(url: URL, context: MeetingContext) async {
+        // One snapshot per run, so a change made mid-run cannot mix values.
         let settings = settingsProvider()
 
         // Append one best-effort log line for a terminal outcome. Never throws;
@@ -215,7 +220,7 @@ final class SummarizationCoordinator {
             if TitleHygiene.isReal(context.title) {
                 summary.title = context.title
             }
-            let output = try store.write(
+            let output = try store(settings).write(
                 summary: summary,
                 forTranscript: url,
                 date: context.date,
@@ -307,16 +312,15 @@ final class SummarizationCoordinator {
 
     /// Wire production dependencies: settings loaded from disk, Keychain and
     /// environment key resolution, URLSession transport, and a notes directory
-    /// resolved live from settings (honoring a configured vault or override).
+    /// resolved from each run's settings (honoring a configured vault or
+    /// override). The disk read keeps a standalone coordinator usable; the app
+    /// replaces it with its Settings model in `AppModel.init`.
     static func makeDefault() -> SummarizationCoordinator {
         let settingsURL = SummarizationSettings.defaultURL()
         return SummarizationCoordinator(
             settingsProvider: { SummarizationSettings.load(from: settingsURL) },
             keyResolver: KeyResolver(),
-            transport: URLSessionTransport(),
-            notesDirectory: {
-                resolveNotesDirectory(SummarizationSettings.load(from: settingsURL))
-            }
+            transport: URLSessionTransport()
         )
     }
 }

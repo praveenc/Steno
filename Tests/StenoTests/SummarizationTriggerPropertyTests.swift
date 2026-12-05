@@ -28,7 +28,7 @@ struct SummarizationTriggerPropertyTests {
             settingsProvider: { settings },
             keyResolver: KeyResolver(environment: [:], secrets: FakeSecrets()),
             transport: FakeTransport(json: "{}"),
-            notesDirectory: { dir.appendingPathComponent("notes", isDirectory: true) },
+            notesDirectory: { _ in dir.appendingPathComponent("notes", isDirectory: true) },
             logsDirectory: { dir.appendingPathComponent("logs", isDirectory: true) },
             providerFactory: { _, _, _ in
                 StubProvider(result: .success(MeetingSummary(title: "t", overview: "o")))

@@ -36,7 +36,7 @@ private func makeCoordinator(
         settingsProvider: { settings },
         keyResolver: KeyResolver(environment: env, secrets: FakeSecrets(values: [:])),
         transport: FakeTransport(json: "{}"),
-        notesDirectory: { summariesDir },
+        notesDirectory: { _ in summariesDir },
         logsDirectory: { logsDir },
         providerFactory: providerFactory
     )
@@ -401,7 +401,7 @@ struct SummarizationCoordinatorTests {
             settingsProvider: { settings },
             keyResolver: KeyResolver(environment: [:], secrets: secrets),
             transport: transport,
-            notesDirectory: { summaries },
+            notesDirectory: { _ in summaries },
             logsDirectory: { logs }
         )
 
@@ -457,7 +457,7 @@ struct SummarizationCoordinatorTests {
             settingsProvider: { settings },
             keyResolver: KeyResolver(environment: [:], secrets: secrets),
             transport: FakeTransport(json: "{}"),
-            notesDirectory: { summaries },
+            notesDirectory: { _ in summaries },
             logsDirectory: { logs }
         )
 

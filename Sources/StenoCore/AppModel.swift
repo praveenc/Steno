@@ -105,6 +105,9 @@ public final class AppModel {
         // partial note. Wired here, not in `start()`, because backfill can run
         // before `start()`. Reading the engine inside the closures keeps both
         // current, and the list's read is tracked by Observation.
+        // The summarizer reads the Settings page's in-memory settings, so the
+        // two never disagree (the file can be edited outside the app).
+        summarizer.settingsProvider = { summarization.settings }
         summarizer.isRecording = { [weak engine] url in
             guard let live = engine?.recordingURL else { return false }
             return SummarizationCoordinator.sameFile(live, url)

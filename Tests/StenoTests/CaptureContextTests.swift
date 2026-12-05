@@ -50,12 +50,15 @@ struct CaptureContextTests {
             settingsProvider: { .defaults },
             keyResolver: KeyResolver(environment: [:], secrets: FakeSecrets(values: [:])),
             transport: FakeTransport(json: "{}"),
-            notesDirectory: { summariesDir },
+            notesDirectory: { _ in summariesDir },
             logsDirectory: { summariesDir.appendingPathComponent("logs") }
         ) { _, _, _ in
             StubProvider(result: .success(MeetingSummary(title: "AI title", overview: "x")))
         }
-        let model = AppModel(engine: engine, summarizer: coordinator, capture: watchingOff())
+        // The app model hands its Settings model to the summarizer; a model with
+        // no file keeps the defaults (automatic) and never reads ~/.steno.
+        let model = AppModel(engine: engine, summarizer: coordinator, capture: watchingOff(),
+                             summarization: settings(.automatic), onboarding: OnboardingModel(settingsURL: nil))
         // The hand-off is wired in start(), on the process-lifetime model, so it
         // survives the main window closing. Drive it through that wiring rather
         // than calling the handler directly.
@@ -104,10 +107,11 @@ struct CaptureContextTests {
             settingsProvider: { var s = SummarizationSettings.defaults; s.enabled = false; return s },
             keyResolver: KeyResolver(environment: [:], secrets: FakeSecrets(values: [:])),
             transport: FakeTransport(json: "{}"),
-            notesDirectory: { summariesDir },
+            notesDirectory: { _ in summariesDir },
             logsDirectory: { summariesDir.appendingPathComponent("logs") }
         )
-        let model = AppModel(engine: engine, summarizer: coordinator, capture: watchingOff())
+        let model = AppModel(engine: engine, summarizer: coordinator, capture: watchingOff(),
+                             summarization: settings(.off), onboarding: OnboardingModel(settingsURL: nil))
         model.start()
         // Observe the hand-off beside the model's own wiring, so the test sees
         // what the summarizer would have been given.
@@ -132,6 +136,12 @@ struct CaptureContextTests {
 
     /// A capture settings model with automatic watching off, so `AppModel.start()`
     /// wires everything but starts no poll timer; the tests drive `tick` by hand.
+    private func settings(_ mode: SummarizationSettingsModel.SummarizationMode) -> SummarizationSettingsModel {
+        let model = SummarizationSettingsModel(settingsURL: nil, secrets: FakeSecrets(), environment: [:])
+        model.mode = mode
+        return model
+    }
+
     private func watchingOff() -> CaptureSettingsModel {
         let capture = CaptureSettingsModel(settingsURL: nil)
         capture.startWatchingOnLaunch = false

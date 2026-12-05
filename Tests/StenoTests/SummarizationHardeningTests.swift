@@ -206,7 +206,7 @@ struct SummarizationDedupTests {
             settingsProvider: { .defaults },
             keyResolver: KeyResolver(environment: ["AWS_BEARER_TOKEN_BEDROCK": "tok"], secrets: FakeSecrets(values: [:])),
             transport: FakeTransport(json: "{}"),
-            notesDirectory: { summaries },
+            notesDirectory: { _ in summaries },
             logsDirectory: { summaries.appendingPathComponent("logs") }
         ) { _, _, _ in
             TrackingProvider(tracker: tracker, summary: MeetingSummary(title: "Weekly sync", overview: "x"))

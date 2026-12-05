@@ -84,12 +84,12 @@ struct SurfaceRenderingTests {
             environment: [:]
         )
         // The coordinator reads what the settings model holds, as the app's
-        // reads the file the settings model writes, so a mode set here applies.
+        // does, so a mode set here applies.
         let coordinator = SummarizationCoordinator(
             settingsProvider: { summarization.settings },
             keyResolver: KeyResolver(environment: [:], secrets: FakeSecrets()),
             transport: FakeTransport(json: sampleSummaryJSON),
-            notesDirectory: { summaries },
+            notesDirectory: { _ in summaries },
             // Keep the log inside the temp directory. Without this the default
             // resolves to the real ~/.steno/logs and the test writes into the
             // user's data.

@@ -13,7 +13,7 @@ struct NotesBrowserModelTests {
             settingsProvider: { .defaults },
             keyResolver: KeyResolver(environment: [:], secrets: FakeSecrets()),
             transport: FakeTransport(json: sampleSummaryJSON),
-            notesDirectory: { summariesDir },
+            notesDirectory: { _ in summariesDir },
             // Keep the log inside the temp directory. Without this the default
             // resolves to the real ~/.steno/logs and the test writes into the
             // user's data.

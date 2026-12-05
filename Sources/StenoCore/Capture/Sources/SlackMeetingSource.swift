@@ -11,20 +11,30 @@ import ApplicationServices
 struct SlackMeetingSource: MeetingSource {
     static let bundleId = "com.tinyspeck.slackmacgap"
 
+    /// The Slack app root, built fresh per call like `axAppRoot`, and the
+    /// diagnostic writer. Tests pass an in-memory tree and a recorder.
+    var appRoot: () -> (any AXNode)? = { axAppRoot(bundleId: SlackMeetingSource.bundleId) }
+    var dump: (_ huddleWindow: any AXNode, _ slackRoot: any AXNode) -> Void = {
+        SlackCaptureDiagnostics.dumpIfStale(huddleWindow: $0, slackRoot: $1)
+    }
+
     func currentObservation() -> MeetingObservation? {
-        guard let slack = axAppRoot(bundleId: Self.bundleId),
+        guard let slack = appRoot(),
               let window = Self.findHuddleWindow(slack) else { return nil }
-        let lines = Self.readCaptions(huddleWindow: window, slackRoot: slack)
-        // A huddle with no caption lines: record the AX structure (throttled)
-        // so a recurring miss is diagnosable. Here, not in the pure reader, so
-        // tests of the reader never write to the user's ~/.steno.
-        if lines.isEmpty { SlackCaptureDiagnostics.dumpIfStale(huddleWindow: window, slackRoot: slack) }
         return MeetingObservation(
             platform: .slack,
             meetingId: "",   // Slack huddles expose no stable id; the coordinator treats "" as a continuation
             rawTitle: Self.readTitle(root: slack, huddleWindow: window),
-            captions: lines
+            captions: Self.readCaptions(huddleWindow: window, slackRoot: slack)
         )
+    }
+
+    /// A huddle in which capture read no caption line: record the AX structure
+    /// so a recurring miss is diagnosable. Here, not in the pure reader, so
+    /// tests of the reader never write to the user's ~/.steno.
+    func dumpDiagnostics(for platform: MeetingPlatform) {
+        guard platform == .slack, let slack = appRoot(), let window = Self.findHuddleWindow(slack) else { return }
+        dump(window, slack)
     }
 
     // MARK: - Huddle window detection

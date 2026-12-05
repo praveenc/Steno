@@ -92,10 +92,17 @@ protocol MeetingSource {
     /// asked for the platform of the active session: another platform's idle
     /// application must not keep a finished session open.
     func isCaptureProcessRunning(for platform: MeetingPlatform) -> Bool
+
+    /// Record `platform`'s Accessibility tree for a meeting in which capture
+    /// read no caption from any path. The engine calls it at most once per
+    /// meeting; a source answers only for its own platform.
+    func dumpDiagnostics(for platform: MeetingPlatform)
 }
 
 extension MeetingSource {
     /// Sources with no separate capture process (fakes, non-Zoom platforms)
     /// report false, preserving the short grace-window behavior.
     func isCaptureProcessRunning(for platform: MeetingPlatform) -> Bool { false }
+
+    func dumpDiagnostics(for platform: MeetingPlatform) {}
 }

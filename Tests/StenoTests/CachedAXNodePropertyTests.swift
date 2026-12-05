@@ -69,10 +69,7 @@ struct CachedAXNodePropertyTests {
             ["\(SlackMeetingSource.readCaptions(huddleWindow: w, slackRoot: root))",
              SlackMeetingSource.readTitle(root: root, huddleWindow: w)]
         } ?? ["no huddle"]
-        let webex = [
-            "\(WebexMeetingSource.readAllCaptions(root, ocr: { _ in [] }))",
-            "\(WebexMeetingSource.readAllCaptions(root, ocr: { _ in [] }))",   // the diagnostic check re-reads
-        ]
+        let webex = ["\(WebexMeetingSource.readAllCaptions(root, ocr: { _ in [] }))"]
         return (zoom + slack + webex).joined(separator: "\n")
     }
 

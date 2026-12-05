@@ -19,40 +19,45 @@ struct WebexMeetingSource: MeetingSource {
         "com.cisco.webex.Cisco-WebEx-Start",
     ]
 
+    /// The app root for a bundle id, built fresh per call like `axAppRoot`,
+    /// the caption-strip OCR, and the diagnostic writer. Tests pass an
+    /// in-memory tree and recorders.
+    var appRoot: (_ bundleId: String, _ includeMenuBars: Bool) -> (any AXNode)? = {
+        axAppRoot(bundleId: $0, includeMenuBars: $1)
+    }
+    var ocr: (any AXNode) -> [CapturedLine] = WebexCaptionOCR.liveRead
+    var dump: (_ roots: () -> [(bundleId: String, node: any AXNode)], _ chosenWindowTitle: String?) -> Void = {
+        WebexCaptureDiagnostics.dumpIfStale(roots: $0, chosenWindowTitle: $1)
+    }
+
     func currentObservation() -> MeetingObservation? {
-        guard let (root, window) = Self.findMeeting() else { return nil }
-        let lines = Self.readAllCaptions(root, meetingWindow: window)
-        // A meeting window was found but neither structured caption layout (the
-        // Captions panel group or the hub cells) was: the layout may differ from
-        // the ones the readers know, or captions may be off in the meeting.
-        // Record the AX tree so a fix can be based on the real structure. Keyed
-        // on the structured readers, not on `lines`, because the overlay reader
-        // matches any "Name: text" value and a stray chat line used to suppress
-        // the dump in exactly the meeting that needed it. Best-effort and
-        // throttled; it never affects capture.
-        if !Self.hasStructuredCaptions(root) {
-            var roots: [(bundleId: String, node: any AXNode)] = []
-            for bid in Self.bundleIds {
-                if let r = axAppRoot(bundleId: bid, includeMenuBars: true) { roots.append((bid, r)) }
-            }
-            WebexCaptureDiagnostics.dumpIfStale(roots: roots, chosenWindowTitle: window.title)
-        }
+        guard let (root, window) = Self.findMeeting(appRoot: appRoot) else { return nil }
         return MeetingObservation(
             platform: .webex,
             meetingId: "",   // read-only path exposes no stable id; coordinator treats "" as a continuation
             rawTitle: Self.readTitle(window),
-            captions: lines,
+            captions: Self.readAllCaptions(root, meetingWindow: window, ocr: ocr),
             connectedElapsed: Self.readCallDuration(window)
         )
+    }
+
+    /// A meeting window was found but no reader, OCR included, read a caption
+    /// in it: the layout may differ from the ones the readers know, or captions
+    /// may be off. Record the AX tree, menu bars included, so a fix can be based
+    /// on the real structure; the roots are built only when the dump will be
+    /// written. Best-effort; it never affects capture.
+    func dumpDiagnostics(for platform: MeetingPlatform) {
+        guard platform == .webex, let (_, window) = Self.findMeeting(appRoot: appRoot) else { return }
+        dump({ Self.bundleIds.compactMap { id in appRoot(id, true).map { (id, $0) } } }, window.title)
     }
 
     // MARK: - Detection
 
     /// The app root and in-meeting window for the first WebEx process that
     /// currently hosts a meeting window, or nil.
-    static func findMeeting() -> (root: any AXNode, window: any AXNode)? {
+    static func findMeeting(appRoot: (String, Bool) -> (any AXNode)?) -> (root: any AXNode, window: any AXNode)? {
         for bid in bundleIds {
-            guard let root = axAppRoot(bundleId: bid) else { continue }
+            guard let root = appRoot(bid, false) else { continue }
             if let window = findMeetingWindow(root) { return (root, window) }
         }
         return nil
@@ -151,12 +156,6 @@ struct WebexMeetingSource: MeetingSource {
     }
 
     // MARK: - Captions (panel > hub cells > floating overlay)
-
-    /// Whether either structured caption layout is present with content. The
-    /// overlay reader is shape-matched and excluded on purpose.
-    static func hasStructuredCaptions(_ root: any AXNode) -> Bool {
-        !readPanelCaptions(root).isEmpty || !readHubCellCaptions(root).isEmpty
-    }
 
     /// Panel, then hub cells, then either the overlay or, when the button-only
     /// 46.9 caption window exists, OCR of the meeting window: an AX-exposing

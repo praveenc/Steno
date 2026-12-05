@@ -230,6 +230,8 @@ final class CaptureEngine {
     }
 
     /// Flag, and notify once per meeting, a live meeting with no captions yet.
+    /// The same moment records the source's diagnostic dump: nothing was read
+    /// from any path, and it happens once per meeting rather than every poll.
     private func checkCaptions(_ session: CaptureSession, now: Date) {
         guard accumulator.lines.isEmpty else { captionsMissing = false; return }
         guard now.timeIntervalSince(session.startedAt) >= Self.noCaptionsAfter else { return }
@@ -237,6 +239,7 @@ final class CaptureEngine {
         if !warnedNoCaptions {
             warnedNoCaptions = true
             notifier.captionsMissing(title: session.title, platform: session.platform.displayName)
+            source.dumpDiagnostics(for: session.platform)
         }
     }
 

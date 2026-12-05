@@ -570,27 +570,6 @@ struct WebexReaderFixtureTests {
         #expect(!on.contains("enabled=false"))
     }
 
-    @Test("A stray chat line does not suppress the diagnostic")
-    func structuredCaptionsGateTheDump() {
-        // The overlay reader matches any "Name: text" value. A chat message in
-        // the window is not a caption layout, so the dump must still be due.
-        let chatOnly = FakeAXNode(role: "AXApplication", children: [
-            FakeAXNode(role: "AXWindow", title: "AWS: FS - Bedrock sync", children: [
-                FakeAXNode(role: "AXButton", title: "Leave meeting"),
-                FakeAXNode(role: "AXStaticText", value: "Ruchi Agrawal: brb"),
-            ])
-        ])
-        #expect(!WebexMeetingSource.readAllCaptions(chatOnly).isEmpty)
-        #expect(!WebexMeetingSource.hasStructuredCaptions(chatOnly))
-
-        let withHub = FakeAXNode(role: "AXApplication", children: [
-            FakeAXNode(role: "AXWindow", children: [
-                FakeAXNode(role: "AXCell", desc: "At 03:57, JP Ruiz (AWS), I understand. Row 41 of 43"),
-            ])
-        ])
-        #expect(WebexMeetingSource.hasStructuredCaptions(withHub))
-    }
-
     /// The 2026-10-09 WebEx 46.9 tree: the captions panel is its own small
     /// window whose only children are two buttons, beside the meeting window,
     /// which also holds a closed-captions button but carries the call timer.
@@ -676,7 +655,6 @@ struct WebexChatExclusionTests {
     func chatNotCaptured() {
         let root = meetingWindow([chatPanel()])
         #expect(WebexMeetingSource.readAllCaptions(root).isEmpty)
-        #expect(!WebexMeetingSource.hasStructuredCaptions(root))
     }
 
     // The three guards overlap in the realistic tree, so each is also tested in

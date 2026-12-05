@@ -2,11 +2,11 @@ import ApplicationServices
 import Foundation
 
 /// Best-effort, local-only diagnostics for WebEx capture. When a WebEx meeting
-/// window is present but the caption reader returns nothing, this records the
+/// window is present but capture has read no caption in it, this records the
 /// WebEx Accessibility tree to `~/.steno/logs/webex-capture-diagnostic.txt` so a
 /// recurring miss can be pinned to the exact AX structure. It never affects
-/// capture and is throttled by the log file's own modification time, so the
-/// recursive tree walk cannot run on every poll of a long meeting.
+/// capture and runs at most once per meeting (see `CaptureEngine`), with a
+/// throttle on the log file's own modification time as a backstop.
 ///
 /// WebEx hosts the meeting in one of several processes and renders captions in
 /// one of three layouts (the structured Captions panel, the unified-hub AXCell
@@ -23,7 +23,7 @@ enum WebexCaptureDiagnostics {
     /// Depth and node caps bound the dump. Generous on purpose: the WebEx 46.9
     /// captions panel sits at the bottom of the main meeting window, and the
     /// 2026-10-02 dump (capped at 16, walked from the app's children only)
-    /// never reached it. The file is local and written at most once a minute.
+    /// never reached it. The file is local and written at most once a meeting.
     static let maxDepth = 40
     static let maxNodes = 20000
 
@@ -34,11 +34,12 @@ enum WebexCaptureDiagnostics {
     }
 
     /// Write the dump unless a recent one exists. Best-effort: any failure is
-    /// swallowed so diagnostics never disrupt capture. `roots` are the WebEx AX
-    /// roots to record (the process hosting the meeting window plus any other
-    /// running WebEx processes), keyed by bundle id for readability.
+    /// swallowed so diagnostics never disrupt capture. `roots` builds the WebEx
+    /// AX roots to record (the process hosting the meeting window plus any
+    /// other running WebEx processes), keyed by bundle id, and is called only
+    /// when the dump will be written.
     static func dumpIfStale(
-        roots: [(bundleId: String, node: any AXNode)],
+        roots: () -> [(bundleId: String, node: any AXNode)],
         chosenWindowTitle: String? = nil,
         fileManager: FileManager = .default
     ) {
@@ -48,7 +49,7 @@ enum WebexCaptureDiagnostics {
            Date().timeIntervalSince(modified) < throttleSeconds {
             return
         }
-        let text = render(roots: roots, chosenWindowTitle: chosenWindowTitle)
+        let text = render(roots: roots(), chosenWindowTitle: chosenWindowTitle)
         try? fileManager.createDirectory(
             at: url.deletingLastPathComponent(),
             withIntermediateDirectories: true

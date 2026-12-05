@@ -27,4 +27,8 @@ struct CompositeMeetingSource: MeetingSource {
     func isCaptureProcessRunning(for platform: MeetingPlatform) -> Bool {
         sources.contains { $0.isCaptureProcessRunning(for: platform) }
     }
+
+    func dumpDiagnostics(for platform: MeetingPlatform) {
+        for source in sources { source.dumpDiagnostics(for: platform) }
+    }
 }

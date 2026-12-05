@@ -3,12 +3,12 @@ import Foundation
 
 /// Best-effort, local-only diagnostics for Zoom capture. When a Zoom meeting is
 /// active (a meeting window, a caption root, or the connected-time timer was
-/// seen) but the caption reader returns nothing, this records the Zoom
+/// seen) but capture has read no caption in it, this records the Zoom
 /// Accessibility tree to `~/.steno/logs/zoom-capture-diagnostic.txt` so a
 /// recurring miss (most notably captions moving out of reach during a screen
 /// share) can be pinned to the exact AX structure. It never affects capture and
-/// is throttled by the log file's own modification time, so the recursive tree
-/// walk cannot run on every poll of a long meeting.
+/// runs at most once per meeting (see `CaptureEngine`), with a throttle on the
+/// log file's own modification time as a backstop.
 ///
 /// This mirrors `SlackCaptureDiagnostics`. It only captures data; it does not
 /// change how captions are read.
@@ -27,11 +27,11 @@ enum ZoomCaptureDiagnostics {
     }
 
     /// Write the dump unless a recent one exists. Best-effort: any failure is
-    /// swallowed so diagnostics never disrupt capture. `roots` are the Zoom AX
-    /// roots to record (the main app plus any caption-helper processes), keyed
-    /// by bundle id for readability.
+    /// swallowed so diagnostics never disrupt capture. `roots` builds the Zoom
+    /// AX roots to record (the main app plus any caption-helper processes),
+    /// keyed by bundle id, and is called only when the dump will be written.
     static func dumpIfStale(
-        roots: [(bundleId: String, node: any AXNode)],
+        roots: () -> [(bundleId: String, node: any AXNode)],
         fileManager: FileManager = .default
     ) {
         let url = logURL(fileManager: fileManager)
@@ -40,7 +40,7 @@ enum ZoomCaptureDiagnostics {
            Date().timeIntervalSince(modified) < throttleSeconds {
             return
         }
-        let text = render(roots: roots)
+        let text = render(roots: roots())
         try? fileManager.createDirectory(
             at: url.deletingLastPathComponent(),
             withIntermediateDirectories: true
@@ -53,7 +53,8 @@ enum ZoomCaptureDiagnostics {
         var out = "Steno Zoom capture diagnostic\n"
         out += "Generated: \(stamp)\n"
         out += "Reason: a Zoom meeting was active but no captions were read "
-        out += "(likely a screen share moved the caption table out of reach).\n"
+        out += "(a screen share may have moved the caption table out of reach, "
+        out += "or captions may be off in the meeting).\n"
         out += "Local only. May include caption text; do not share verbatim.\n"
 
         for (bundleId, node) in roots {

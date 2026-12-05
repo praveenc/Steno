@@ -18,9 +18,18 @@ struct ZoomMeetingSource: MeetingSource {
     /// screen share when the meeting window and caption table are unreachable.
     static let connectedTimeMarkers = ["connected time", "Time remaining"]
 
+    /// The app root for a bundle id, built fresh per call like `axAppRoot`,
+    /// and the diagnostic writer. Tests pass an in-memory tree and a recorder.
+    var appRoot: (_ bundleId: String, _ includeMenuBars: Bool) -> (any AXNode)? = {
+        axAppRoot(bundleId: $0, includeMenuBars: $1)
+    }
+    var dump: (_ roots: () -> [(bundleId: String, node: any AXNode)]) -> Void = {
+        ZoomCaptureDiagnostics.dumpIfStale(roots: $0)
+    }
+
     func currentObservation() -> MeetingObservation? {
-        guard let main = axAppRoot(bundleId: Self.mainBundleId) else { return nil }
-        let captionRoot = Self.findCaptionRoot()
+        guard let main = appRoot(Self.mainBundleId, false) else { return nil }
+        let captionRoot = Self.findCaptionRoot(appRoot: appRoot)
         let active = Self.isMeetingActive(
             hasWindow: Self.hasMeetingWindow(main),
             hasCaptionRoot: captionRoot != nil,
@@ -29,17 +38,6 @@ struct ZoomMeetingSource: MeetingSource {
         guard active else { return nil }
 
         let lines = Self.readCaptions(captionRoot ?? main)
-        // A meeting is active but no captions were read: most often a screen
-        // share moved the caption table out of reach. Record the AX tree so the
-        // fix can be based on the real structure. Best-effort and throttled; it
-        // never affects capture.
-        if lines.isEmpty {
-            var roots: [(bundleId: String, node: any AXNode)] = []
-            for bundleId in Self.captionRootBundleIds {
-                if let root = axAppRoot(bundleId: bundleId, includeMenuBars: true) { roots.append((bundleId, root)) }
-            }
-            ZoomCaptureDiagnostics.dumpIfStale(roots: roots)
-        }
         return MeetingObservation(
             platform: .zoom,
             meetingId: Self.readMeetingId(main),
@@ -56,7 +54,18 @@ struct ZoomMeetingSource: MeetingSource {
     /// finalizing and fragmenting the transcript. Answers only for Zoom: a
     /// running Zoom app says nothing about a WebEx or Slack session.
     func isCaptureProcessRunning(for platform: MeetingPlatform) -> Bool {
-        platform == .zoom && axAppRoot(bundleId: Self.mainBundleId) != nil
+        platform == .zoom && appRoot(Self.mainBundleId, false) != nil
+    }
+
+    /// No caption was read in an active meeting: the caption table may sit out
+    /// of reach or captions may be off. Record the AX tree, menu bars included,
+    /// so a fix can be based on the real structure; the roots are built only
+    /// when the dump will be written. Best-effort; it never affects capture.
+    func dumpDiagnostics(for platform: MeetingPlatform) {
+        guard platform == .zoom else { return }
+        dump {
+            Self.captionRootBundleIds.compactMap { id in appRoot(id, true).map { (id, $0) } }
+        }
     }
 
     // MARK: - Detection
@@ -64,9 +73,9 @@ struct ZoomMeetingSource: MeetingSource {
     /// The AX root whose tree currently contains the captions AXTable, probing
     /// the main process first, then the caption helpers. Role-aware so the
     /// share-mode floating wrapper window (same desc) is skipped.
-    static func findCaptionRoot() -> (any AXNode)? {
+    static func findCaptionRoot(appRoot: (String, Bool) -> (any AXNode)?) -> (any AXNode)? {
         for bundleId in captionRootBundleIds {
-            guard let root = axAppRoot(bundleId: bundleId) else { continue }
+            guard let root = appRoot(bundleId, false) else { continue }
             if findElement(root, role: "AXTable", desc: captionTableDesc, maxDepth: 8) != nil {
                 return root
             }

@@ -78,8 +78,15 @@ struct SurfaceRenderingTests {
             store: TranscriptStore(directory: transcripts),
             authorizer: authorizer
         )
+        let summarization = SummarizationSettingsModel(
+            settingsURL: nil,
+            secrets: FakeSecrets(),
+            environment: [:]
+        )
+        // The coordinator reads what the settings model holds, as the app's
+        // reads the file the settings model writes, so a mode set here applies.
         let coordinator = SummarizationCoordinator(
-            settingsProvider: { .defaults },
+            settingsProvider: { summarization.settings },
             keyResolver: KeyResolver(environment: [:], secrets: FakeSecrets()),
             transport: FakeTransport(json: sampleSummaryJSON),
             notesDirectory: { summaries },
@@ -92,11 +99,7 @@ struct SurfaceRenderingTests {
             engine: engine,
             summarizer: coordinator,
             capture: CaptureSettingsModel(settingsURL: nil),
-            summarization: SummarizationSettingsModel(
-                settingsURL: nil,
-                secrets: FakeSecrets(),
-                environment: [:]
-            ),
+            summarization: summarization,
             onboarding: OnboardingModel(settingsURL: nil),
             notes: NotesBrowserModel(
                 transcriptsDirectory: transcripts,

@@ -75,6 +75,37 @@ struct SnapshotTests {
         try snap("popover-watching", width: 340, height: 200, chrome: false) { CaptureDetailPopover(model: watching) }
     }
 
+    @Test("Summaries off")
+    func summariesOff() async throws {
+        // Summarize controls disabled with the mode Off (2026-12-04): rows without
+        // a summary show a disabled Summarize, rows with one still open it.
+        let model = try await populatedModel()
+        model.summarization.mode = .off
+        try snap("notes-summaries-off", width: 1040, height: 760) { RootView(model: model) }
+
+        // Return on a meeting without a summary still reaches the pipeline,
+        // which skips it and the Notes banner says why.
+        let unsummarized = try #require(model.notes.entries.first { !$0.hasSummary })
+        await model.notes.summarize(unsummarized)
+        #expect(model.summarizer.status == .skipped(SummarizationCoordinator.offSkipReason))
+        try snap("notes-summaries-off-banner", width: 1040, height: 760) { RootView(model: model) }
+
+        // A saved last transcript, so the popover and menu bar offer Summarize.
+        let observation = MeetingObservation(
+            platform: .zoom,
+            meetingId: "m-1",
+            rawTitle: "Q4 planning with platform leads",
+            captions: [CapturedLine(speaker: "Kyla", text: "Let's start with the roadmap.")]
+        )
+        let saved = try await populatedModel(source: FakeMeetingSource([observation]))
+        saved.summarization.mode = .off
+        saved.engine.tick()
+        saved.engine.finishCurrentSession()
+        _ = try #require(saved.engine.lastSaved)
+        try snap("popover-summaries-off", width: 340, height: 260, chrome: false) { CaptureDetailPopover(model: saved) }
+        try snap("menubar-summaries-off", width: 260, height: 300, chrome: false) { MenuBarView(model: saved) }
+    }
+
     @Test("Settings")
     func settings() async throws {
         let model = try await populatedModel()

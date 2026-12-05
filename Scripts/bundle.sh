@@ -15,22 +15,12 @@
 # the code-signing identity named by STENO_SIGNING_IDENTITY (default "Steno
 # Local Signing", a self-signed certificate in the login keychain; see README,
 # "Signing and Accessibility"), and falls back to ad-hoc when it is not there.
+#
+# Version: CFBundleShortVersionString is the VERSION file at the repo root.
+# CFBundleVersion is the git commit count, read through the git-ops container
+# (git does not run on the host); without docker it is a YYYYMMDDHHMM stamp.
 
 set -euo pipefail
-
-# Build with Xcode's toolchain. SwiftUI's macros (@State, @Bindable, ...) are
-# a compiler plugin, libSwiftUIMacros.dylib, that ships only inside Xcode; the
-# standalone Command Line Tools do not carry it, so a bare `swift build` fails
-# with "plugin for module SwiftUIMacros not found". Respect a caller-provided
-# DEVELOPER_DIR (a different Xcode install), otherwise default to the standard
-# location, and fail early with a clear message if that is not an Xcode.
-export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
-if [[ ! -d "$DEVELOPER_DIR/Platforms/MacOSX.platform" ]]; then
-    echo "error: DEVELOPER_DIR=$DEVELOPER_DIR is not an Xcode toolchain." >&2
-    echo "       Steno needs Xcode (not just the Command Line Tools) to build." >&2
-    echo "       Install Xcode, or point DEVELOPER_DIR at its Contents/Developer." >&2
-    exit 1
-fi
 
 BUNDLE_ID="dev.steno.Steno"
 APP_NAME="Steno"
@@ -43,12 +33,30 @@ CONTENTS="$APP_DIR/Contents"
 MACOS_DIR="$CONTENTS/MacOS"
 RESOURCES_DIR="$CONTENTS/Resources"
 
+# Scripts/swift.sh owns the Xcode DEVELOPER_DIR pin.
 echo "==> Building release binary"
-swift build -c release --package-path "$ROOT"
+"$ROOT/Scripts/swift.sh" build -c release --package-path "$ROOT"
 BIN="$ROOT/.build/release/$APP_NAME"
 if [[ ! -x "$BIN" ]]; then
     echo "error: release binary not found at $BIN" >&2
     exit 1
+fi
+
+VERSION="$(tr -d '[:space:]' < "$ROOT/VERSION")"
+# The host's docker-github/repos tree is the container's /workspace/repos.
+case "$ROOT" in
+    */docker-github/repos/*) CONTAINER_ROOT="/workspace/repos/${ROOT#*/docker-github/repos/}" ;;
+    *) CONTAINER_ROOT="/workspace/repos/Steno" ;;
+esac
+BUILD=""
+if command -v docker >/dev/null 2>&1; then
+    BUILD="$(docker exec -w "$CONTAINER_ROOT" my-git-workspace git rev-list --count HEAD 2>/dev/null || true)"
+fi
+if [[ "$BUILD" =~ ^[0-9]+$ ]]; then
+    echo "==> Version $VERSION, build $BUILD (git commit count in $CONTAINER_ROOT)"
+else
+    BUILD="$(date +%Y%m%d%H%M)"
+    echo "==> Version $VERSION, build $BUILD (timestamp; git commit count unavailable)"
 fi
 
 echo "==> Assembling $APP_DIR"
@@ -81,9 +89,9 @@ cat > "$CONTENTS/Info.plist" <<PLIST
     <key>CFBundleInfoDictionaryVersion</key>
     <string>6.0</string>
     <key>CFBundleShortVersionString</key>
-    <string>0.1.0</string>
+    <string>$VERSION</string>
     <key>CFBundleVersion</key>
-    <string>1</string>
+    <string>$BUILD</string>
     <key>LSMinimumSystemVersion</key>
     <string>$MIN_MACOS</string>
     <key>NSPrincipalClass</key>

@@ -39,8 +39,8 @@ Do not run a bare `swift build`. The standalone Command Line Tools lack the Swif
 macro plugin (`libSwiftUIMacros.dylib`) and the Swift Testing runner, so a bare
 `swift build` fails on the first view with "plugin for module SwiftUIMacros not
 found". The wrapper sets `DEVELOPER_DIR` to `/Applications/Xcode.app/Contents/Developer`
-for one invocation and respects a caller-provided value. `Scripts/bundle.sh` applies
-the same pin itself.
+for one invocation and respects a caller-provided value. `Scripts/bundle.sh` builds
+through the same wrapper.
 
 The `openspec` CLI also runs on the host.
 

@@ -5,8 +5,9 @@ For behavior see `openspec/specs/`; for history see `openspec/changes/archive/` 
 
 ## Active change
 
-None. `main` at `f9c9320` is installed in `/Applications` (byte-identical build, 2026-12-05); 543 tests pass; no open OpenSpec changes; no branches but `main`.
-The 2026-12-04 audit's "Sure" items are all fixed; its "Needs review" items are the next phase (the list is in the 2026-12-05 session, not yet in the repo).
+None. `main` minus this STATUS commit is installed in `/Applications` (version 0.1.0, build 323, same tree; the build number was stamped before the 2026-12-07 history rewrite to a linear line, which a later signing pass may rewrite again); 589 tests pass; no open OpenSpec changes; no branches but `main`.
+The 2026-12-04 audit is done except one item: Stop Recording while the meeting is still live opens a new transcript on the next poll (`finishCurrentSession` calls `coordinator.reset()`), owner decision pending.
+Checked live on 2026-12-05: AWS profile picker and verification (001 verified; a missing profile shows the reason), Opus 5.5 defaults on migration, Maximum note length stepper and "Saved", backfill once per launch.
 
 Waiting on live checks:
 
@@ -15,6 +16,9 @@ Waiting on live checks:
   If captions go missing, the capture roots' menu-bar skip is the first suspect (`axAppRoot(bundleId:includeMenuBars:)`).
 - The first Slack huddle on this build is the first live run of the caption-revision merge (`TranscriptAccumulator.revises`); captions must be on.
 - Not seen live yet: the capture popover's "Summarizing with ..." line (snapshot only) and the still watching dot (tests only).
+- WebEx OCR per-meeting state and the jitter-tolerant gate (`fix-webex-ocr-state`) and the menu bar Stop with no captions are covered by tests only.
+- A note cut off at the token limit shows a banner and a log line; not seen live.
+- kiro-cli 3.8.2 ignores `max_tokens` in `chat.modelDefaults` (global and workspace, tested 2026-12-05), so Maximum note length stays hidden for Kiro CLI by the owner's choice.
 - The Zoom one-root-per-poll fix and the diagnostics-only-when-silent fix pay off during a meeting; idle Zoom and Slack measured 2.4 to 2.6 percent on 2026-12-05, same as before. Measure during the next Zoom and WebEx calls.
 
 Deferred by the owner: capturing a meeting with captions off (audio transcription with SpeechAnalyzer; no speaker names, needs Microphone permission), as its own change.

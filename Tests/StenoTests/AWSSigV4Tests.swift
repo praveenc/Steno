@@ -44,6 +44,25 @@ struct AWSSigV4Tests {
         #expect(headers["Authorization"] == expected)
     }
 
+    /// AWS SigV4 test suite "get-vanilla-query-order-key-case" vector: the
+    /// query is signed sorted by name.
+    @Test("A query string is signed in canonical order")
+    func queryKnownAnswer() {
+        let headers = AWSSigV4.sign(
+            method: "GET",
+            url: URL(string: "https://example.amazonaws.com/?Param2=value2&Param1=value1")!,
+            region: "us-east-1",
+            service: "service",
+            payload: Data(),
+            credentials: AWSCredentials(accessKeyId: "AKIDEXAMPLE", secretAccessKey: "wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY"),
+            date: utcDate(2015, 8, 30, 12, 36, 0),
+            includePayloadHashHeader: false
+        )
+        #expect(headers["Authorization"]?.hasSuffix("Signature=b97d918cfa904a5beff61c982a1b6f458b799221646efd99d3219ec94cdf2500") == true)
+        let items = [URLQueryItem(name: "b", value: "x+y/z"), URLQueryItem(name: "a", value: "1")]
+        #expect(AWSSigV4.canonicalQuery(items) == "a=1&b=x%2By%2Fz")
+    }
+
     @Test("Payload hash header is the SHA256 hex of the body when requested")
     func payloadHashHeader() {
         let payload = Data("{\"hello\":\"world\"}".utf8)

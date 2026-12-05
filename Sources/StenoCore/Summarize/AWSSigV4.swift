@@ -21,9 +21,11 @@ struct AWSCredentials: Sendable, Equatable {
 /// Produces the headers that authorize a Bedrock runtime call: `Authorization`,
 /// `X-Amz-Date`, `X-Amz-Content-Sha256`, and (for temporary credentials)
 /// `X-Amz-Security-Token`. The implementation is deliberately narrow: single
-/// chunk payloads, no query string, and a path made of unreserved characters,
-/// which covers the InvokeModel endpoint. Verified against the AWS
-/// signing-key and get-vanilla known-answer vectors.
+/// chunk payloads and a path made of unreserved characters, which covers the
+/// InvokeModel and ListInferenceProfiles endpoints. A query string is signed in
+/// canonical form; build it with `canonicalQuery` so the sent URL matches.
+/// Verified against the AWS signing-key, get-vanilla, and
+/// get-vanilla-query-order-key-case known-answer vectors.
 enum AWSSigV4 {
     static let algorithm = "AWS4-HMAC-SHA256"
 
@@ -63,7 +65,7 @@ enum AWSSigV4 {
         let canonicalRequest = [
             method,
             canonicalURI(url.path),
-            "",
+            canonicalQuery(of: url),
             canonicalHeaders,
             signedHeaders,
             payloadHash
@@ -126,6 +128,25 @@ enum AWSSigV4 {
         guard !path.isEmpty else { return "/" }
         let segments = path.split(separator: "/", omittingEmptySubsequences: false)
         return segments.map { encodeSegment(String($0)) }.joined(separator: "/")
+    }
+
+    /// The canonical query string for `items`: each name and value
+    /// percent-encoded to the unreserved set, sorted by name then value. Use it
+    /// as the URL's `percentEncodedQuery` so the sent query is the signed one
+    /// (URLComponents leaves `+` unencoded, which a server reads as a space).
+    static func canonicalQuery(_ items: [URLQueryItem]) -> String {
+        let pairs: [(name: String, value: String)] = items.map {
+            (encodeSegment($0.name), encodeSegment($0.value ?? ""))
+        }
+        return pairs
+            .sorted { $0.name == $1.name ? $0.value < $1.value : $0.name < $1.name }
+            .map { $0.name + "=" + $0.value }
+            .joined(separator: "&")
+    }
+
+    private static func canonicalQuery(of url: URL) -> String {
+        let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        return canonicalQuery(items)
     }
 
     private static let unreserved: CharacterSet = {

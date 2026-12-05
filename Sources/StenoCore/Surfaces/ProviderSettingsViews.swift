@@ -33,6 +33,41 @@ struct KeySourceRow: View {
     }
 }
 
+/// Whether the chosen AWS profile signs in: a spinner while checking, the
+/// account on success, a short reason on failure. Never shows a secret.
+struct AWSProfileStatusRow: View {
+    let status: SummarizationSettingsModel.AWSProfileStatus
+
+    var body: some View {
+        switch status {
+        case .unknown:
+            Text("Not checked")
+                .foregroundStyle(.secondary)
+        case .checking:
+            HStack(spacing: 6) {
+                ProgressView().controlSize(.small)
+                Text("Checking\u{2026}").foregroundStyle(.secondary)
+            }
+        case .verified(let account):
+            Label {
+                Text("Verified, account \(Text(account).font(.system(.body, design: .monospaced)))")
+            } icon: {
+                Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+            }
+            .textSelection(.enabled)
+        case .failed(let reason):
+            Label {
+                Text(reason)
+                    .multilineTextAlignment(.trailing)
+                    .fixedSize(horizontal: false, vertical: true)
+            } icon: {
+                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+            }
+            .help(reason)
+        }
+    }
+}
+
 /// Whether Steno holds Screen Recording, which only the WebEx screen-text
 /// caption reader needs. The grant keys on the code signature, so an ad-hoc
 /// rebuild drops it; this row makes that visible before a meeting. It reads the
@@ -84,6 +119,14 @@ extension SummarizationSettingsModel {
         Binding(
             get: { self.selectedProvider },
             set: { self.selectProvider($0) }
+        )
+    }
+
+    /// Binds the AWS profile picker. Choosing a profile persists it.
+    var awsProfileBinding: Binding<String> {
+        Binding(
+            get: { self.awsProfileName },
+            set: { self.setAWSProfile($0) }
         )
     }
 

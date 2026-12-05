@@ -71,7 +71,8 @@ struct SurfaceRenderingTests {
         transcripts: URL,
         summaries: URL,
         source: any MeetingSource = NullMeetingSource(),
-        authorizer: any AccessibilityAuthorizing = AlwaysTrustedAuthorizer()
+        authorizer: any AccessibilityAuthorizing = AlwaysTrustedAuthorizer(),
+        profileVerifier: AWSProfileVerifier = .offline()
     ) -> AppModel {
         let engine = CaptureEngine(
             source: source,
@@ -81,7 +82,9 @@ struct SurfaceRenderingTests {
         let summarization = SummarizationSettingsModel(
             settingsURL: nil,
             secrets: FakeSecrets(),
-            environment: [:]
+            environment: [:],
+            profileVerifier: profileVerifier,
+            listProfiles: { _ in ["default", "dev", "staging"] }
         )
         // The coordinator reads what the settings model holds, as the app's
         // does, so a mode set here applies.
@@ -189,7 +192,9 @@ struct SurfaceRenderingTests {
         let summarization = SummarizationSettingsModel(
             settingsURL: settingsURL,
             secrets: FakeSecrets(),
-            environment: [:]
+            environment: [:],
+            profileVerifier: .offline(),
+            listProfiles: { _ in ["default"] }
         )
         let capture = CaptureSettingsModel(settingsURL: nil)
         for family in [ProviderFamily.bedrockRuntimeSigV4, .anthropicMessages, .kiroCLI] {

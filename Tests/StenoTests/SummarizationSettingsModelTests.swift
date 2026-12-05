@@ -76,7 +76,7 @@ struct SummarizationSettingsModelTests {
     @Test("key source reflects the default AWS profile")
     func keySourceAWSProfile() {
         let (model, _, _) = makeModel()
-        #expect(model.keySource == .awsProfile("001"))
+        #expect(model.keySource == .awsProfile("default"))
     }
 
     @Test("key source reflects a present environment variable")

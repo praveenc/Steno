@@ -128,3 +128,25 @@ let sampleSummaryJSON = """
   "topics": null
 }
 """
+
+/// Fixed credentials, so a test verifier never reads ~/.aws or runs a helper.
+private struct OfflineCredentials: AWSCredentialProviding {
+    func resolve() async throws -> AWSCredentials {
+        AWSCredentials(accessKeyId: "AKIDTEST", secretAccessKey: "secrettest")
+    }
+}
+
+extension AWSProfileVerifier {
+    /// A verifier that never leaves the process: STS answers with `status`,
+    /// account 123456789012 on success and ExpiredToken otherwise. Views that
+    /// verify on appear use it in tests in place of `.live`.
+    static func offline(status: Int = 200) -> AWSProfileVerifier {
+        let body = status == 200
+            ? "<GetCallerIdentityResponse><GetCallerIdentityResult><Account>123456789012</Account></GetCallerIdentityResult></GetCallerIdentityResponse>"
+            : "<ErrorResponse><Error><Code>ExpiredToken</Code></Error></ErrorResponse>"
+        return AWSProfileVerifier(
+            transport: FakeTransport(json: body, statusCode: status),
+            credentials: { _ in OfflineCredentials() }
+        )
+    }
+}

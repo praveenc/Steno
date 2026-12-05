@@ -4,7 +4,7 @@ import Testing
 
 @Suite("Summarization settings")
 struct SummarizationSettingsTests {
-    @Test("Defaults are the Bedrock runtime SigV4 provider in us-west-2 with the Claude Opus model and AWS profile 001")
+    @Test("Defaults are the Bedrock runtime SigV4 provider in us-west-2 with the Claude Opus model and AWS profile default")
     func defaults() {
         let d = SummarizationSettings.defaults
         #expect(d.enabled)
@@ -13,8 +13,8 @@ struct SummarizationSettingsTests {
         #expect(d.model == "global.anthropic.claude-opus-4-6")
         #expect(d.reasoningEffort == .high)
         #expect(d.authScheme == .bearer)
-        #expect(d.keyReference == .awsProfile("001"))
-        #expect(d.awsProfileName == "001")
+        #expect(d.keyReference == .awsProfile("default"))
+        #expect(d.awsProfileName == "default")
         #expect(d.automaticOnEnd)
         #expect(d.minimumTranscriptCharacters == 200)
     }
@@ -133,7 +133,7 @@ struct SummarizationSettingsTests {
         #expect(SummarizationSettings.load(from: url).notesEditorChosen == false)
     }
 
-    @Test("awsProfileName round-trips, and a file without it decodes to 001")
+    @Test("awsProfileName round-trips, and a file without it decodes to default")
     func awsProfileNameRoundTrip() throws {
         let dir = summTempDir()
         defer { try? FileManager.default.removeItem(at: dir) }
@@ -144,9 +144,9 @@ struct SummarizationSettingsTests {
         try s.save(to: url)
         #expect(SummarizationSettings.load(from: url).awsProfileName == "dev")
 
-        // An older file without awsProfileName decodes to the default 001.
+        // An older file without awsProfileName decodes to the default profile.
         try Data("{ \"enabled\": true }".utf8).write(to: url)
-        #expect(SummarizationSettings.load(from: url).awsProfileName == "001")
+        #expect(SummarizationSettings.load(from: url).awsProfileName == "default")
     }
 
     @Test("normalized points a non-profile reference at the remembered AWS profile")
@@ -172,7 +172,7 @@ struct SummarizationSettingsTests {
         #expect(n.providerFamily == .bedrockRuntimeSigV4)
         #expect(n.endpointBaseURL.absoluteString == "https://bedrock-runtime.us-west-2.amazonaws.com")
         // A non-profile key reference is pointed at the default AWS profile.
-        #expect(n.keyReference == .awsProfile("001"))
+        #expect(n.keyReference == .awsProfile("default"))
         // Untouched fields survive.
         #expect(n.model == "global.anthropic.claude-sonnet-4-6")
         #expect(n.enabled == s.enabled)
@@ -238,7 +238,7 @@ struct SummarizationSettingsTests {
         #expect(loaded.providerFamily == .bedrockRuntimeSigV4)
         #expect(loaded.endpointBaseURL.absoluteString == "https://bedrock-runtime.us-west-2.amazonaws.com")
         #expect(loaded.model == "global.anthropic.claude-sonnet-4-6")
-        #expect(loaded.keyReference == .awsProfile("001"))
+        #expect(loaded.keyReference == .awsProfile("default"))
     }
 }
 

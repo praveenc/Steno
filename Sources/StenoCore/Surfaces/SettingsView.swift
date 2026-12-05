@@ -87,7 +87,6 @@ struct SettingsView: View {
     var screenRecordingGranted: () -> Bool = { CGPreflightScreenCaptureAccess() }
     @State private var screenRecording: Bool?
     @State private var keyInput: String = ""
-    @State private var profileDraft: String = ""
     @State private var modelDraft: String = ""
     @State private var modelOptions: [ModelOption] = []
     @State private var modelIsCustom = false
@@ -201,12 +200,19 @@ struct SettingsView: View {
                     }
                 }
                 if summarization.selectedProvider == .bedrockRuntimeSigV4 {
-                    LabeledContent("AWS profile") {
-                        TextField("AWS profile", text: $profileDraft, prompt: Text("default"))
-                            .labelsHidden()
-                            .multilineTextAlignment(.trailing)
-                            .font(.system(.body, design: .monospaced))
-                            .onSubmit { commitProfile() }
+                    Picker("AWS profile", selection: summarization.awsProfileBinding) {
+                        ForEach(summarization.awsProfileOptions) { option in
+                            Text(option.label).tag(option.name)
+                        }
+                    }
+                    LabeledContent("Sign-in") {
+                        AWSProfileStatusRow(status: summarization.awsProfileStatus)
+                    }
+                    // Runs when the row appears (Settings opens on this page or
+                    // Bedrock is chosen) and again for each new profile.
+                    .task(id: summarization.awsProfileName) {
+                        summarization.refreshAWSProfiles()
+                        await summarization.verifyAWSProfile()
                     }
                 }
                 Picker("Model", selection: modelSelectionBinding) {
@@ -324,15 +330,8 @@ struct SettingsView: View {
     /// appear and whenever the selected provider changes, so a provider switch
     /// that resets the model is reflected in the field.
     private func seedProviderDrafts() {
-        profileDraft = summarization.awsProfileName
         modelDraft = summarization.modelIdentifier
         modelIsCustom = false
-    }
-
-    /// Commit the AWS profile draft, then re-seed from the stored value.
-    private func commitProfile() {
-        summarization.setAWSProfile(profileDraft)
-        profileDraft = summarization.awsProfileName
     }
 
     /// Commit the model draft, then re-seed so an ignored empty submission
@@ -407,14 +406,14 @@ struct SettingsView: View {
         }
     }
 
-    /// The provider's footer: what the provider uses, then how the text fields
-    /// apply, since they commit on Return rather than on every keystroke.
+    /// The provider's footer: what the provider uses, then how the model field
+    /// applies, since it commits on Return rather than on every keystroke.
     private var providerFooter: String {
         var lines = [providerHint]
         if summarization.selectedProvider == .bedrockRuntimeSigV4 {
-            lines.append("Leave the profile blank to use your default or environment profile.")
+            lines.append("Profiles are read from your AWS config and credentials files.")
         }
-        if summarization.selectedProvider == .bedrockRuntimeSigV4 || showsCustomModelField {
+        if showsCustomModelField {
             lines.append("Press Return to apply a typed value.")
         }
         return lines.joined(separator: " ")

@@ -52,14 +52,24 @@ final class SummarizationSettingsModel {
     /// Settings page can confirm it. Not called for the write-back at load.
     @ObservationIgnored var onSaved: ((Date) -> Void)?
 
+    /// Verifies the chosen AWS profile against STS. Injected so tests use a
+    /// fake transport and credential source.
+    @ObservationIgnored private let profileVerifier: AWSProfileVerifier
+    /// Lists the AWS profile names on this Mac for the given environment.
+    @ObservationIgnored private let listProfiles: ([String: String]) -> [String]
+
     init(
         settingsURL: URL? = SummarizationSettings.defaultURL(),
         secrets: SecretStore = KeychainSecretStore(),
-        environment: [String: String] = ProcessInfo.processInfo.environment
+        environment: [String: String] = ProcessInfo.processInfo.environment,
+        profileVerifier: AWSProfileVerifier = .live,
+        listProfiles: @escaping ([String: String]) -> [String] = { AWSCredentialResolver.discoverProfiles(environment: $0) }
     ) {
         self.settingsURL = settingsURL
         self.secrets = secrets
         self.environment = environment
+        self.profileVerifier = profileVerifier
+        self.listProfiles = listProfiles
         if let url = settingsURL {
             self.settings = SummarizationSettings.load(from: url)
             // What the file says must be what Steno uses: write back a value
@@ -317,6 +327,69 @@ final class SummarizationSettingsModel {
             guard clamped != settings.maxOutputTokens else { return }
             settings.maxOutputTokens = clamped
             persist()
+        }
+    }
+
+    // MARK: - AWS profile discovery and verification
+
+    /// Whether the chosen AWS profile signs in, for the Settings row.
+    enum AWSProfileStatus: Equatable, Sendable {
+        case unknown
+        case checking
+        case verified(account: String)
+        case failed(String)
+    }
+
+    /// One entry of the AWS profile picker.
+    struct AWSProfileOption: Hashable, Identifiable {
+        let name: String
+        let label: String
+        var id: String { name }
+    }
+
+    /// The AWS profiles found in the config and credentials files, refreshed
+    /// by `refreshAWSProfiles()`.
+    private(set) var awsProfiles: [String] = []
+
+    /// The result of the latest `verifyAWSProfile()`.
+    private(set) var awsProfileStatus: AWSProfileStatus = .unknown
+
+    /// Bumped by each verification so a slower, older one (a credential_process
+    /// can take seconds) never overwrites the answer for a newer choice.
+    @ObservationIgnored private var verification = 0
+
+    /// The picker's entries: the discovered profiles, plus the configured one
+    /// when it is not among them, so a profile that is set but missing stays
+    /// selected and visible instead of the picker showing nothing.
+    var awsProfileOptions: [AWSProfileOption] {
+        var options = awsProfiles.map { AWSProfileOption(name: $0, label: $0) }
+        let current = settings.awsProfileName
+        if !awsProfiles.contains(current) {
+            let label = current.isEmpty ? "AWS_PROFILE or default" : "\(current) (not found)"
+            options.insert(AWSProfileOption(name: current, label: label), at: 0)
+        }
+        return options
+    }
+
+    /// Re-read the profile names from the AWS config and credentials files.
+    func refreshAWSProfiles() {
+        awsProfiles = listProfiles(environment)
+    }
+
+    /// Resolve credentials for the configured profile and make one STS
+    /// GetCallerIdentity call in the Bedrock endpoint's region. Waits off the
+    /// main actor; shows `.checking` meanwhile.
+    func verifyAWSProfile() async {
+        verification += 1
+        let mine = verification
+        let profile = settings.awsProfileName
+        let region = BedrockRuntimeProvider.region(fromHost: settings.endpointBaseURL.host ?? "")
+        awsProfileStatus = .checking
+        let result = await profileVerifier.verify(profile: profile, region: region)
+        guard mine == verification else { return }
+        switch result {
+        case .success(let account): awsProfileStatus = .verified(account: account)
+        case .failure(let failure): awsProfileStatus = .failed(failure.reason)
         }
     }
 

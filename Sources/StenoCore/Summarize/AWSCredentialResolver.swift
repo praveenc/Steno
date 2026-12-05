@@ -9,7 +9,8 @@ protocol AWSCredentialProviding: Sendable {
 
 /// Resolves AWS credentials the way the AWS CLI and SDKs do, in a narrow slice
 /// sufficient for Bedrock: environment variables first, then a named profile
-/// from `~/.aws/config` and `~/.aws/credentials`. A profile may carry static
+/// from `~/.aws/config` and `~/.aws/credentials` (or the files named by
+/// `AWS_CONFIG_FILE` and `AWS_SHARED_CREDENTIALS_FILE`). A profile may carry static
 /// keys or a `credential_process` command (for example isengardcli), which is
 /// run and its JSON output parsed. No secret is ever persisted; credentials are
 /// fetched fresh for each summarization.
@@ -26,27 +27,35 @@ struct AWSCredentialResolver: AWSCredentialProviding {
     init(
         profile: String,
         environment: [String: String] = ProcessInfo.processInfo.environment,
-        configURL: URL = AWSCredentialResolver.defaultConfigURL,
-        credentialsURL: URL = AWSCredentialResolver.defaultCredentialsURL,
+        configURL: URL? = nil,
+        credentialsURL: URL? = nil,
         homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
         runProcess: @escaping @Sendable (String, [String]) async throws -> Data = AWSCredentialResolver.runProcessDefault
     ) {
         self.profile = profile
         self.environment = environment
-        self.configURL = configURL
-        self.credentialsURL = credentialsURL
+        self.configURL = configURL ?? AWSCredentialResolver.configURL(environment: environment)
+        self.credentialsURL = credentialsURL ?? AWSCredentialResolver.credentialsURL(environment: environment)
         self.homeDirectory = homeDirectory
         self.runProcess = runProcess
     }
 
-    static var defaultConfigURL: URL {
-        FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent(".aws/config")
+    /// The config file: `AWS_CONFIG_FILE` when set, else `~/.aws/config`.
+    static func configURL(environment: [String: String]) -> URL {
+        fileURL(environment["AWS_CONFIG_FILE"], default: ".aws/config")
     }
 
-    static var defaultCredentialsURL: URL {
-        FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent(".aws/credentials")
+    /// The credentials file: `AWS_SHARED_CREDENTIALS_FILE` when set, else
+    /// `~/.aws/credentials`.
+    static func credentialsURL(environment: [String: String]) -> URL {
+        fileURL(environment["AWS_SHARED_CREDENTIALS_FILE"], default: ".aws/credentials")
+    }
+
+    private static func fileURL(_ override: String?, default relative: String) -> URL {
+        if let path = override?.trimmingCharacters(in: .whitespacesAndNewlines), !path.isEmpty {
+            return URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
+        }
+        return FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(relative)
     }
 
     func resolve() async throws -> AWSCredentials {
@@ -90,27 +99,66 @@ struct AWSCredentialResolver: AWSCredentialProviding {
 
     private func profileFields(name: String) -> [String: String] {
         var fields: [String: String] = [:]
-        // In ~/.aws/config the section is "[profile NAME]" (or "[default]").
-        let configSection = (name == "default") ? "default" : "profile \(name)"
-        if let text = try? String(contentsOf: configURL, encoding: .utf8) {
+        // The config file is read first so, per AWS precedence, the
+        // credentials file's values override it.
+        for (url, inConfig) in [(configURL, true), (credentialsURL, false)] {
+            guard let text = try? String(contentsOf: url, encoding: .utf8) else { continue }
             let parsed = AWSCredentialResolver.parseINI(text)
-            fields.merge(parsed[configSection] ?? [:]) { _, new in new }
-        }
-        // In ~/.aws/credentials the section is just "[NAME]" and, per AWS
-        // precedence, its values override the config file.
-        if let text = try? String(contentsOf: credentialsURL, encoding: .utf8) {
-            let parsed = AWSCredentialResolver.parseINI(text)
-            fields.merge(parsed[name] ?? [:]) { _, new in new }
+            for section in parsed.keys.sorted()
+            where AWSCredentialResolver.profileName(section: section, inConfig: inConfig) == name {
+                fields.merge(parsed[section] ?? [:]) { _, new in new }
+            }
         }
         return fields
     }
 
+    /// The profile a section header names, or nil when it names none. In the
+    /// config file a profile is "[profile NAME]" or "[default]" (other
+    /// sections, such as "[sso-session NAME]", are not profiles); in the
+    /// credentials file every section is a profile.
+    static func profileName(section: String, inConfig: Bool) -> String? {
+        guard inConfig else { return section.isEmpty ? nil : section }
+        if section == "default" { return "default" }
+        let rest = section.dropFirst("profile".count)
+        guard section.hasPrefix("profile"), rest.first?.isWhitespace == true else { return nil }
+        let name = rest.trimmingCharacters(in: .whitespaces)
+        return name.isEmpty ? nil : name
+    }
+
+    /// The profile names in a config and a credentials file's text: unique,
+    /// sorted, with "default" first when present. Only section names are
+    /// read, never a value.
+    static func profileNames(configText: String?, credentialsText: String?) -> [String] {
+        var names = Set<String>()
+        for (text, inConfig) in [(configText, true), (credentialsText, false)] {
+            guard let text else { continue }
+            for section in parseINI(text).keys {
+                if let name = profileName(section: section, inConfig: inConfig) { names.insert(name) }
+            }
+        }
+        let others = names.subtracting(["default"]).sorted()
+        return names.contains("default") ? ["default"] + others : others
+    }
+
+    /// The AWS profiles on this Mac, from the config and credentials files
+    /// (honoring `AWS_CONFIG_FILE` and `AWS_SHARED_CREDENTIALS_FILE`).
+    static func discoverProfiles(
+        environment: [String: String] = ProcessInfo.processInfo.environment
+    ) -> [String] {
+        profileNames(
+            configText: try? String(contentsOf: configURL(environment: environment), encoding: .utf8),
+            credentialsText: try? String(contentsOf: credentialsURL(environment: environment), encoding: .utf8)
+        )
+    }
+
     /// Minimal INI parser: section headers in brackets, "key = value" lines,
     /// "#" and ";" comments. Sufficient for AWS config and credentials files.
+    /// Lines split on any newline: Swift reads "\r\n" as one Character, so a
+    /// split on "\n" alone would leave a CRLF file as one line.
     static func parseINI(_ text: String) -> [String: [String: String]] {
         var result: [String: [String: String]] = [:]
         var current: String?
-        for rawLine in text.split(separator: "\n", omittingEmptySubsequences: false) {
+        for rawLine in text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline) {
             let line = String(rawLine).trimmingCharacters(in: .whitespaces)
             if line.isEmpty || line.hasPrefix("#") || line.hasPrefix(";") { continue }
             if line.hasPrefix("[") && line.hasSuffix("]") {

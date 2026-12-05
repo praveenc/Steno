@@ -57,7 +57,7 @@ struct SummarizationSettings: Codable, Sendable, Equatable {
         reasoningEffort: ReasoningEffort,
         authScheme: AuthScheme,
         keyReference: KeyReference,
-        awsProfileName: String = "001",
+        awsProfileName: String = SummarizationSettings.defaultAWSProfile,
         automaticOnEnd: Bool,
         minimumTranscriptCharacters: Int,
         summariesDirectoryPath: String? = nil,
@@ -83,6 +83,10 @@ struct SummarizationSettings: Codable, Sendable, Equatable {
         self.maxOutputTokens = SummarizationSettings.clampMaxOutputTokens(maxOutputTokens)
     }
 
+    /// The AWS CLI's default profile name. A settings file that already names a
+    /// profile keeps it; only a file without one takes this.
+    static let defaultAWSProfile = "default"
+
     /// The previous default Bedrock model id. The migration in `normalized()`
     /// bumps a Bedrock configuration still on this untouched old default up to
     /// the current `defaults.model`. A model the user picked is never touched.
@@ -101,8 +105,8 @@ struct SummarizationSettings: Codable, Sendable, Equatable {
             model: "global.anthropic.claude-opus-4-6",
             reasoningEffort: .high,
             authScheme: .bearer,
-            keyReference: .awsProfile("001"),
-            awsProfileName: "001",
+            keyReference: .awsProfile(defaultAWSProfile),
+            awsProfileName: defaultAWSProfile,
             automaticOnEnd: true,
             minimumTranscriptCharacters: 200,
             summariesDirectoryPath: nil,

@@ -26,12 +26,12 @@ struct SnapshotTests {
     @Test("Notes")
     func notes() async throws {
         let model = try await populatedModel()
-        try snap("notes", width: 1040, height: 760) { RootView(model: model) }
-        try snap("notes-min", width: 760, height: 520) { RootView(model: model) }
+        try await snap("notes", width: 1040, height: 760) { RootView(model: model) }
+        try await snap("notes-min", width: 760, height: 520) { RootView(model: model) }
 
         let empty = makeModel()
         empty.onboarding.isPresented = false
-        try snap("notes-empty", width: 1040, height: 760) { RootView(model: empty) }
+        try await snap("notes-empty", width: 1040, height: 760) { RootView(model: empty) }
     }
 
     @Test("Capture states")
@@ -47,8 +47,8 @@ struct SnapshotTests {
         // A refresh during the meeting (Refresh, a finished summary, a relaunch)
         // lists the transcript being written; show the list as it then looks.
         await recording.notes.refresh()
-        try snap("notes-recording", width: 1040, height: 760) { RootView(model: recording) }
-        try snap("menubar-recording", width: 260, height: 300, chrome: false) { MenuBarView(model: recording) }
+        try await snap("notes-recording", width: 1040, height: 760) { RootView(model: recording) }
+        try await snap("menubar-recording", width: 260, height: 300, chrome: false) { MenuBarView(model: recording) }
 
         let locked = makeModel(authorizer: AlwaysUntrustedAuthorizer())
         locked.onboarding.isPresented = false
@@ -56,7 +56,7 @@ struct SnapshotTests {
         // The rebuild step shows only on an ad-hoc signed build (2026-12-04).
         for adHoc in [false, true] {
             locked.isAdHocSigned = adHoc
-            try snap("notes-permission-\(adHoc ? "adhoc" : "signed")", width: 1040, height: 760) { RootView(model: locked) }
+            try await snap("notes-permission-\(adHoc ? "adhoc" : "signed")", width: 1040, height: 760) { RootView(model: locked) }
         }
 
         // A Slack huddle with captions off (2026-12-03): past 15 seconds with no
@@ -66,17 +66,17 @@ struct SnapshotTests {
         let start = Date()
         noCaptions.engine.tick(now: start)
         noCaptions.engine.tick(now: start.addingTimeInterval(16))
-        try snap("notes-no-captions", width: 1040, height: 760) { RootView(model: noCaptions) }
-        try snap("menubar-no-captions", width: 260, height: 300, chrome: false) { MenuBarView(model: noCaptions) }
+        try await snap("notes-no-captions", width: 1040, height: 760) { RootView(model: noCaptions) }
+        try await snap("menubar-no-captions", width: 260, height: 300, chrome: false) { MenuBarView(model: noCaptions) }
 
         let watching = try await populatedModel()
         // The list scope pair: Meetings selected by default, No summary when chosen.
-        try snap("notes-scope-all", width: 1040, height: 760) { RootView(model: watching) }
+        try await snap("notes-scope-all", width: 1040, height: 760) { RootView(model: watching) }
         watching.notes.listScope = .noSummary
-        try snap("notes-scope-no-summary", width: 1040, height: 760) { RootView(model: watching) }
+        try await snap("notes-scope-no-summary", width: 1040, height: 760) { RootView(model: watching) }
         watching.notes.listScope = .all
-        try snap("menubar-watching", width: 260, height: 300, chrome: false) { MenuBarView(model: watching) }
-        try snap("popover-watching", width: 340, height: 200, chrome: false) { CaptureDetailPopover(model: watching) }
+        try await snap("menubar-watching", width: 260, height: 300, chrome: false) { MenuBarView(model: watching) }
+        try await snap("popover-watching", width: 340, height: 200, chrome: false) { CaptureDetailPopover(model: watching) }
     }
 
     @Test("Summaries off")
@@ -85,14 +85,14 @@ struct SnapshotTests {
         // a summary show a disabled Summarize, rows with one still open it.
         let model = try await populatedModel()
         model.summarization.mode = .off
-        try snap("notes-summaries-off", width: 1040, height: 760) { RootView(model: model) }
+        try await snap("notes-summaries-off", width: 1040, height: 760) { RootView(model: model) }
 
         // Return on a meeting without a summary still reaches the pipeline,
         // which skips it and the Notes banner says why.
         let unsummarized = try #require(model.notes.entries.first { !$0.hasSummary })
         await model.notes.summarize(unsummarized)
         #expect(model.summarizer.status == .skipped(SummarizationCoordinator.offSkipReason))
-        try snap("notes-summaries-off-banner", width: 1040, height: 760) { RootView(model: model) }
+        try await snap("notes-summaries-off-banner", width: 1040, height: 760) { RootView(model: model) }
 
         // A saved last transcript, so the popover and menu bar offer Summarize.
         let observation = MeetingObservation(
@@ -106,8 +106,8 @@ struct SnapshotTests {
         saved.engine.tick()
         saved.engine.finishCurrentSession()
         _ = try #require(saved.engine.lastSaved)
-        try snap("popover-summaries-off", width: 340, height: 260, chrome: false) { CaptureDetailPopover(model: saved) }
-        try snap("menubar-summaries-off", width: 260, height: 300, chrome: false) { MenuBarView(model: saved) }
+        try await snap("popover-summaries-off", width: 340, height: 260, chrome: false) { CaptureDetailPopover(model: saved) }
+        try await snap("menubar-summaries-off", width: 260, height: 300, chrome: false) { MenuBarView(model: saved) }
     }
 
     @Test("Settings")
@@ -116,22 +116,31 @@ struct SnapshotTests {
         model.surface = .settings
         for category in SettingsCategory.allCases {
             model.settingsCategory = category
-            try snap("settings-\(category.rawValue)", width: 1040, height: 760) { RootView(model: model) }
+            try await snap("settings-\(category.rawValue)", width: 1040, height: 760) { RootView(model: model) }
         }
         // A change just made: the "Saved" mark beside the section picker.
         model.settingsCategory = .general
         model.saved.noteChange(at: .now)
-        try snap("settings-general-saved", width: 1040, height: 760) { RootView(model: model) }
+        try await snap("settings-general-saved", width: 1040, height: 760) { RootView(model: model) }
         model.settingsCategory = .provider
         model.summarization.selectProvider(.anthropicMessages)
-        try snap("settings-provider-anthropic", width: 1040, height: 760) { RootView(model: model) }
+        try await snap("settings-provider-anthropic", width: 1040, height: 760) { RootView(model: model) }
+
+        // The AWS profile picker (2026-12-04): the chosen profile verified
+        // against STS, and one that fails with the reason.
+        for (name, status) in [("verified", 200), ("failed", 403)] {
+            let profile = try await populatedModel(profileVerifier: .offline(status: status))
+            profile.surface = .settings
+            profile.settingsCategory = .provider
+            try await snap("settings-provider-profile-\(name)", width: 1040, height: 760) { RootView(model: profile) }
+        }
     }
 
     @Test("Onboarding")
-    func onboarding() throws {
+    func onboarding() async throws {
         let model = makeModel()
         for step in OnboardingStep.allCases {
-            try snap("onboarding-\(step.rawValue)", width: 480, height: 470, chrome: false) {
+            try await snap("onboarding-\(step.rawValue)", width: 480, height: 470, chrome: false) {
                 OnboardingView(model: model)
             }
             if step != .done { model.onboarding.advance() }
@@ -154,7 +163,10 @@ struct SnapshotTests {
 
     /// A model over a realistic archive: meetings this week, last week, and a
     /// few weeks back, some summarized, one with a long title, one untitled.
-    private func populatedModel(source: any MeetingSource = NullMeetingSource()) async throws -> AppModel {
+    private func populatedModel(
+        source: any MeetingSource = NullMeetingSource(),
+        profileVerifier: AWSProfileVerifier = .offline()
+    ) async throws -> AppModel {
         let transcripts = summTempDir()
         let summaries = summTempDir()
         let fm = FileManager.default
@@ -208,7 +220,8 @@ struct SnapshotTests {
             }
         }
 
-        let model = SurfaceRenderingTests().makeModel(transcripts: transcripts, summaries: summaries, source: source)
+        let model = SurfaceRenderingTests().makeModel(
+            transcripts: transcripts, summaries: summaries, source: source, profileVerifier: profileVerifier)
         model.onboarding.isPresented = false
         await model.notes.refresh()
         return model
@@ -222,7 +235,7 @@ struct SnapshotTests {
         height: CGFloat,
         chrome: Bool = true,
         @ViewBuilder _ view: () -> V
-    ) throws {
+    ) async throws {
         _ = NSApplication.shared
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         for (suffix, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
@@ -247,7 +260,13 @@ struct SnapshotTests {
             window.setContentSize(NSSize(width: width, height: height))
             window.setFrameOrigin(NSPoint(x: -20_000, y: -20_000))
             window.orderFrontRegardless()
-            RunLoop.main.run(until: .now + 1.0)
+            // Sleep between run-loop slices: the sleep frees the main actor so
+            // a view's `.task` (the model list, the AWS profile check) resumes
+            // before capture, which a run loop spun inside this job never allows.
+            for _ in 0..<5 {
+                pumpRunLoop(0.1)
+                try await Task.sleep(for: .milliseconds(100))
+            }
 
             let image = try #require(windowImage(window.windowNumber))
             let png = try #require(NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]))
@@ -255,6 +274,12 @@ struct SnapshotTests {
             window.orderOut(nil)
         }
     }
+}
+
+/// Run the main run loop so windows lay out and draw. Kept synchronous:
+/// `RunLoop.run(until:)` is unavailable from async code.
+private func pumpRunLoop(_ seconds: TimeInterval) {
+    RunLoop.main.run(until: .now + seconds)
 }
 
 /// `CGWindowListCreateImage` is marked unavailable in the macOS 15+ SDK but still

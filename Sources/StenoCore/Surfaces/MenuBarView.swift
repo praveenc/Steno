@@ -7,7 +7,8 @@ import AppKit
 /// uses, so the menu bar is another presentation, not a parallel implementation.
 ///
 /// It offers no manual capture start; the engine watches on its own. Stop
-/// Recording appears only while a meeting is being recorded. Opening the main
+/// Recording appears while a session is live, with or without captions, from
+/// the same `offersStop` the capture popover uses. Opening the main
 /// window or Settings (a page in that window) brings the window to the front
 /// through a small AppKit activation helper, because the panel can be used while
 /// another app is in front or with no Steno window open.
@@ -58,7 +59,7 @@ public struct MenuBarView: View {
                     engine.requestPermission()
                 }
             }
-            if case .recording = state {
+            if state.offersStop {
                 MenuBarButton("Stop Recording", systemImage: "stop.circle") {
                     engine.finishCurrentSession()
                 }

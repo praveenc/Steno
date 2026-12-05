@@ -112,6 +112,29 @@ struct CapturePillTests {
         // Distinct glyphs so the state reads at a glance in the menu bar.
         #expect(Set(symbols).count == symbols.count)
     }
+
+    // 2026-12-04: the menu bar offered Stop Recording only while recording, so
+    // a live meeting with no captions yet could be stopped from the capture
+    // popover but not from the menu bar. Both now show Stop from `offersStop`;
+    // it must hold exactly while a session is live, which is when the popover
+    // shows its capturing section.
+    @Test("Stop is offered exactly while a session is live, in every derived state")
+    func stopOfferedWhileLive() {
+        let phases: [CaptureEngine.Phase] = [.needsPermission, .idle, .capturing]
+        for seed in UInt64(1)...200 {
+            var rng = SplitMix64(seed: seed)
+            let phase = phases.randomElement(using: &rng)!
+            let session = Bool.random(using: &rng) ? CaptureSession(
+                platform: MeetingPlatform.allCases.randomElement(using: &rng)!,
+                meetingId: "m", title: "Weekly sync",
+                startedAt: Date(timeIntervalSince1970: Double(Int.random(in: 0...1_000_000, using: &rng)))
+            ) : nil
+            let state = CapturePillState.derive(phase: phase, isPolling: Bool.random(using: &rng),
+                                                session: session, captionsMissing: Bool.random(using: &rng))
+            let live = phase == .capturing && session != nil
+            #expect(state.offersStop == live, "seed \(seed): \(state)")
+        }
+    }
 }
 
 

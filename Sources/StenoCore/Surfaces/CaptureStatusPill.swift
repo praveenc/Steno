@@ -101,6 +101,15 @@ enum CapturePillState: Equatable {
     /// The SF Symbol shown in the menu bar for this state, so the menu bar glyph
     /// stays a pure function of the capture state alongside `label`/`dotColor`.
     var menuBarSymbol: String { systemImage }
+
+    /// Whether a session is live and can be stopped. The capture popover and the
+    /// menu bar panel both show Stop Recording from this, so they cannot disagree.
+    var offersStop: Bool {
+        switch self {
+        case .recording, .noCaptions: true
+        case .needsPermission, .notWatching, .watching: false
+        }
+    }
 }
 
 /// Formats an elapsed duration as mm:ss, or h:mm:ss past an hour. Shared by the
@@ -380,7 +389,9 @@ struct CaptureDetailPopover: View {
             .font(.callout)
             .foregroundStyle(.secondary)
             HStack(spacing: 8) {
-                Button("Stop Recording", systemImage: "stop.fill") { engine.finishCurrentSession() }
+                if model.captureState.offersStop {
+                    Button("Stop Recording", systemImage: "stop.fill") { engine.finishCurrentSession() }
+                }
                 Button("Show in Finder") { revealTranscriptsFolder() }
             }
             .controlSize(.small)

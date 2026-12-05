@@ -122,7 +122,8 @@ final class SummarizationCoordinator {
     /// repeated triggers (automatic-on-end plus a manual or re-summarize click)
     /// collapse to one run rather than billing the model twice for the same file.
     func summarize(url: URL, context: MeetingContext) async {
-        let alreadyKnown = runningURL == url || pending.contains { $0.url == url }
+        let alreadyKnown = runningURL.map { Self.sameFile($0, url) } ?? false
+            || pending.contains { Self.sameFile($0.url, url) }
         guard !alreadyKnown else { return }
         pending.append(Job(url: url, context: context))
         guard !draining else { return }

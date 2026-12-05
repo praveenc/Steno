@@ -225,4 +225,43 @@ struct SummarizationDedupTests {
         // And crucially only one invocation total, not three serialized ones.
         #expect(await tracker.totalEntered == 1)
     }
+
+    // 2026-12-04: the duplicate-job check compared URLs with `==`, so the same
+    // transcript named through a symlink or as /private/var vs /var queued twice
+    // and billed the model twice. Every other match uses `sameFile`.
+    @Test("The same transcript under different spellings enqueues once")
+    func differentSpellingsRunOnce() async throws {
+        for seed: UInt64 in 1...20 {
+            var rng = SplitMix64(seed: seed)
+            let dir = summTempDir()
+            defer { try? FileManager.default.removeItem(at: dir) }
+            let transcript = writeTranscript(longTranscript, in: dir, name: "Zoom_m\(seed)_2026-07-18_10-00-00.txt")
+            let link = dir.appendingPathComponent("link-\(seed).txt")
+            try FileManager.default.createSymbolicLink(at: link, withDestinationURL: transcript)
+            // The temp directory lives under /var, a symlink to /private/var.
+            let resolved = transcript.resolvingSymlinksInPath()
+            let unresolved = URL(fileURLWithPath: resolved.path.replacingOccurrences(of: "/private/var/", with: "/var/"))
+            let spellings = [transcript, link, resolved, unresolved]
+            let picks = (0..<Int.random(in: 2...6, using: &rng)).map { _ in spellings.randomElement(using: &rng)! }
+            let distinct = Set(picks.map(\.path)).count
+
+            let summaries = dir.appendingPathComponent("summaries", isDirectory: true)
+            let tracker = ConcurrencyTracker()
+            let coordinator = SummarizationCoordinator(
+                settingsProvider: { .defaults },
+                keyResolver: KeyResolver(environment: [:], secrets: FakeSecrets(values: [:])),
+                transport: FakeTransport(json: "{}"),
+                notesDirectory: { _ in summaries },
+                logsDirectory: { summaries.appendingPathComponent("logs") }
+            ) { _, _, _ in
+                TrackingProvider(tracker: tracker, summary: MeetingSummary(title: "Weekly sync", overview: "x"))
+            }
+            let ctx = MeetingContext(title: "Weekly sync", platform: "Zoom", date: Date())
+            await withTaskGroup(of: Void.self) { group in
+                for url in picks { group.addTask { await coordinator.summarize(url: url, context: ctx) } }
+            }
+            let runs = await tracker.totalEntered
+            #expect(runs == 1, "seed \(seed) spellings \(distinct) runs \(runs)")
+        }
+    }
 }

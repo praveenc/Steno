@@ -86,7 +86,7 @@ struct SummarizationSettingsSourcePropertyTests {
 
                 await coordinator.summarize(url: transcript, context: .init(title: "", platform: "Zoom", date: Date()))
 
-                guard case .done(let note) = coordinator.status else {
+                guard case .done(let note, _) = coordinator.status else {
                     Issue.record("seed \(seed) run \(run) status \(coordinator.status)")
                     continue
                 }

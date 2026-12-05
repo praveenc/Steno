@@ -56,6 +56,16 @@ enum ProviderFamily: String, Codable, Sendable, CaseIterable {
         }
     }
 
+    /// Whether this family's request carries `maxOutputTokens` as `max_tokens`,
+    /// so Settings shows the Maximum note length row only where it has an effect.
+    /// The OpenAI-compatible body sends no output limit; kiro-cli takes none.
+    var sendsMaxOutputTokens: Bool {
+        switch self {
+        case .anthropicMessages, .bedrockRuntimeSigV4: true
+        case .openAICompatible, .kiroCLI: false
+        }
+    }
+
     /// The label shown in the provider picker and the Active Provider family
     /// row: the provider name, then how it authenticates.
     var displayName: String {

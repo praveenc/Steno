@@ -18,7 +18,8 @@ final class SummarizationCoordinator {
     enum Status: Equatable, Sendable {
         case idle
         case summarizing(URL)
-        case done(URL)
+        /// `cutOffAt` is the output limit the note stopped at, when it did.
+        case done(URL, cutOffAt: Int? = nil)
         case failed(String)
         case skipped(String)
         case notConfigured
@@ -56,6 +57,10 @@ final class SummarizationCoordinator {
     /// Why a run did nothing with summarization off, shown and logged so a
     /// Summarize press is never silently ignored.
     static let offSkipReason = "Summaries are off"
+    /// Why a written note is incomplete, shown in the Notes banner and logged.
+    static func cutOffDetail(_ tokens: Int) -> String {
+        "Note was cut off at \(tokens.formatted()) tokens; raise Maximum note length in Settings"
+    }
 
     /// Whether two file URLs name the same file. A directory listing returns
     /// symlink-resolved paths (`/private/var/...`), and the writer's URL may not
@@ -227,8 +232,13 @@ final class SummarizationCoordinator {
                 date: context.date,
                 platform: context.platform
             )
-            status = .done(output)
-            log("done", noteFile: output.lastPathComponent, durationMs: Self.elapsedMs(since: started))
+            status = .done(output, cutOffAt: summary.cutOffAtTokens)
+            log(
+                "done",
+                detail: summary.cutOffAtTokens.map(Self.cutOffDetail),
+                noteFile: output.lastPathComponent,
+                durationMs: Self.elapsedMs(since: started)
+            )
         } catch let error as SummarizationError {
             let message = Self.describe(error)
             status = .failed(message)
@@ -275,7 +285,8 @@ final class SummarizationCoordinator {
                 model: settings.model,
                 token: token,
                 authScheme: settings.authScheme,
-                transport: transport
+                transport: transport,
+                maxTokens: settings.maxOutputTokens
             )
         case .bedrockRuntimeSigV4:
             // SigV4 has no bearer key. The profile comes from the persisted
@@ -287,7 +298,8 @@ final class SummarizationCoordinator {
                 endpointBaseURL: settings.endpointBaseURL,
                 model: settings.model,
                 transport: transport,
-                credentials: AWSCredentialResolver(profile: settings.awsProfileName)
+                credentials: AWSCredentialResolver(profile: settings.awsProfileName),
+                maxTokens: settings.maxOutputTokens
             )
         case .kiroCLI:
             // `token` is the non-secret sentinel from KeyResolver and is ignored:

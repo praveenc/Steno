@@ -22,7 +22,7 @@ struct BedrockRuntimeProvider: SummarizationProvider {
         model: String,
         transport: HTTPTransport,
         credentials: AWSCredentialProviding,
-        maxTokens: Int = 8192
+        maxTokens: Int = SummarizationSettings.defaultMaxOutputTokens
     ) {
         self.endpointBaseURL = endpointBaseURL
         self.model = model
@@ -85,7 +85,9 @@ struct BedrockRuntimeProvider: SummarizationProvider {
             throw SummarizationError.http(status: response.statusCode, body: data)
         }
         let text = try Self.extractText(from: data)
-        return try SummaryDecoding.decodeSummary(fromModelText: text)
+        var summary = try SummaryDecoding.decodeSummary(fromModelText: text)
+        summary.cutOffAtTokens = StopReason.cutOffTokens(in: data, maxTokens: maxTokens)
+        return summary
     }
 
     static func encodeBody(_ request: SummarizationRequest, maxTokens: Int) throws -> Data {

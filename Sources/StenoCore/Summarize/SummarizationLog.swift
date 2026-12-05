@@ -11,7 +11,8 @@ struct SummarizationLogEntry: Codable, Equatable, Sendable {
     let model: String
     /// One of: done, failed, skipped, notConfigured.
     let outcome: String
-    /// A short reason for a failure or skip; nil on success.
+    /// A short reason for a failure or skip, or why a written note is cut
+    /// off; nil on a complete success.
     let detail: String?
     /// The written note file name on success; nil otherwise.
     let noteFile: String?

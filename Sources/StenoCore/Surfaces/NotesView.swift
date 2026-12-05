@@ -526,8 +526,8 @@ private struct SummaryPillStyle: ButtonStyle {
 }
 
 /// Banners above the list, shown only for states that need the user: missing
-/// Accessibility access, a summary that failed or has no provider, and a
-/// Summarize press while summaries are off. Progress
+/// Accessibility access, a summary that failed, was cut off, or has no
+/// provider, and a Summarize press while summaries are off. Progress
 /// and success show on the meeting's row instead, so a finished run leaves no bar
 /// behind.
 private struct NotesBanners: View {
@@ -575,6 +575,17 @@ private struct NotesBanners: View {
                         }
                         dismissButton
                     }
+                case .done(_, cutOffAt: let tokens?):
+                    // The note is written but stopped at the output limit.
+                    Banner(
+                        title: "Note is incomplete",
+                        message: SummarizationCoordinator.cutOffDetail(tokens),
+                        systemImage: "text.badge.xmark",
+                        tint: .orange
+                    ) {
+                        Button("Open Settings\u{2026}") { app.showProviderSettings() }
+                        dismissButton
+                    }
                 case .notConfigured:
                     Banner(
                         title: "Summaries need a provider",
@@ -603,7 +614,7 @@ private struct NotesBanners: View {
         if app.engine.phase == .needsPermission { return true }
         guard status != dismissed else { return false }
         switch status {
-        case .failed, .notConfigured, .skipped(SummarizationCoordinator.offSkipReason): return true
+        case .failed, .notConfigured, .skipped(SummarizationCoordinator.offSkipReason), .done(_, cutOffAt: .some): return true
         default: return false
         }
     }

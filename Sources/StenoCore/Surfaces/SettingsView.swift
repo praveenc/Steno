@@ -276,6 +276,18 @@ struct SettingsView: View {
                 if summarization.settings.providerFamily.sendsReasoningEffort {
                     LabeledContent("Reasoning", value: summarization.settings.reasoningEffort.displayName)
                 }
+                if summarization.settings.providerFamily.sendsMaxOutputTokens {
+                    LabeledContent("Maximum note length") {
+                        Stepper(
+                            value: $summarization.maxOutputTokens,
+                            in: SummarizationSettings.minMaxOutputTokens...SummarizationSettings.maxMaxOutputTokens,
+                            step: SummarizationSettings.maxOutputTokensStep
+                        ) {
+                            Text("\(summarization.maxOutputTokens.formatted()) tokens")
+                                .monospacedDigit()
+                        }
+                    }
+                }
             }
         }
     }

@@ -33,6 +33,21 @@ struct SummarizationSettings: Codable, Sendable, Equatable {
     /// a note prompts for an app, so a note is never silently forced into an
     /// unwanted default handler.
     var notesEditorChosen: Bool
+    /// The most tokens the model may write for one note (`max_tokens`). Sent
+    /// only by the families where `ProviderFamily.sendsMaxOutputTokens`.
+    var maxOutputTokens: Int
+
+    /// Bounds and step for `maxOutputTokens`, matching the Settings stepper.
+    static let minMaxOutputTokens = 1024
+    static let maxMaxOutputTokens = 65536
+    static let maxOutputTokensStep = 1024
+    static let defaultMaxOutputTokens = 10240
+
+    /// Into range, rounded to the nearest step, so the stepper always moves in steps.
+    static func clampMaxOutputTokens(_ value: Int) -> Int {
+        let stepped = Int((Double(value) / Double(maxOutputTokensStep)).rounded()) * maxOutputTokensStep
+        return min(max(stepped, minMaxOutputTokens), maxMaxOutputTokens)
+    }
 
     init(
         enabled: Bool,
@@ -48,7 +63,8 @@ struct SummarizationSettings: Codable, Sendable, Equatable {
         summariesDirectoryPath: String? = nil,
         notesVaultPath: String? = nil,
         notesEditorAppPath: String? = nil,
-        notesEditorChosen: Bool = false
+        notesEditorChosen: Bool = false,
+        maxOutputTokens: Int = SummarizationSettings.defaultMaxOutputTokens
     ) {
         self.enabled = enabled
         self.providerFamily = providerFamily
@@ -64,6 +80,7 @@ struct SummarizationSettings: Codable, Sendable, Equatable {
         self.notesVaultPath = notesVaultPath
         self.notesEditorAppPath = notesEditorAppPath
         self.notesEditorChosen = notesEditorChosen
+        self.maxOutputTokens = SummarizationSettings.clampMaxOutputTokens(maxOutputTokens)
     }
 
     /// The previous default Bedrock model id. The migration in `normalized()`
@@ -99,6 +116,7 @@ struct SummarizationSettings: Codable, Sendable, Equatable {
         case enabled, providerFamily, endpointBaseURL, model, reasoningEffort
         case authScheme, keyReference, awsProfileName, automaticOnEnd, minimumTranscriptCharacters
         case summariesDirectoryPath, notesVaultPath, notesEditorAppPath, notesEditorChosen
+        case maxOutputTokens
     }
 
     // Decode leniently against defaults so a partial or older settings file still
@@ -120,6 +138,9 @@ struct SummarizationSettings: Codable, Sendable, Equatable {
         notesVaultPath = try? c.decode(String.self, forKey: .notesVaultPath)
         notesEditorAppPath = try? c.decode(String.self, forKey: .notesEditorAppPath)
         notesEditorChosen = (try? c.decode(Bool.self, forKey: .notesEditorChosen)) ?? d.notesEditorChosen
+        maxOutputTokens = SummarizationSettings.clampMaxOutputTokens(
+            (try? c.decode(Int.self, forKey: .maxOutputTokens)) ?? d.maxOutputTokens
+        )
     }
 
     /// Self-heal an older settings file that points a Claude model at a Bedrock

@@ -31,7 +31,7 @@ struct AnthropicMessagesProvider: SummarizationProvider {
         token: String,
         authScheme: AuthScheme = .bearer,
         transport: HTTPTransport,
-        maxTokens: Int = 8192
+        maxTokens: Int = SummarizationSettings.defaultMaxOutputTokens
     ) {
         self.baseURL = baseURL
         self.model = model
@@ -79,7 +79,9 @@ struct AnthropicMessagesProvider: SummarizationProvider {
             throw SummarizationError.http(status: response.statusCode, body: data)
         }
         let text = try Self.extractText(from: data)
-        return try SummaryDecoding.decodeSummary(fromModelText: text)
+        var summary = try SummaryDecoding.decodeSummary(fromModelText: text)
+        summary.cutOffAtTokens = StopReason.cutOffTokens(in: data, maxTokens: maxTokens)
+        return summary
     }
 
     static func encodeBody(

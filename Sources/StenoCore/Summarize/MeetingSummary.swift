@@ -36,6 +36,9 @@ struct MeetingSummary: Codable, Equatable, Sendable {
     /// The full, free-form Markdown note when a provider writes prose directly.
     /// Empty for the legacy JSON shape, which is rendered from the fields above.
     var body: String
+    /// The output limit the provider hit when the model stopped at it, so the
+    /// note is cut off; nil otherwise. Not part of the model's JSON.
+    var cutOffAtTokens: Int?
 
     init(
         title: String,
@@ -74,6 +77,7 @@ struct MeetingSummary: Codable, Equatable, Sendable {
         followUps = (try? c.decode([String].self, forKey: .followUps)) ?? []
         topics = try? c.decode([String].self, forKey: .topics)
         body = (try? c.decode(String.self, forKey: .body)) ?? ""
+        cutOffAtTokens = nil
     }
 }
 

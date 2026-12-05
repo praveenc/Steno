@@ -120,6 +120,22 @@ enum SummaryPrompt {
     }
 }
 
+/// Reads the `stop_reason` that the Anthropic Messages API and Bedrock
+/// InvokeModel (Anthropic models) both return beside the content.
+enum StopReason {
+    private struct Envelope: Decodable {
+        let stopReason: String?
+        enum CodingKeys: String, CodingKey { case stopReason = "stop_reason" }
+    }
+
+    /// `maxTokens` when the response stopped at the output limit, so the note
+    /// is cut off; nil for any other or missing stop reason.
+    static func cutOffTokens(in data: Data, maxTokens: Int) -> Int? {
+        let reason = (try? JSONDecoder().decode(Envelope.self, from: data))?.stopReason
+        return reason == "max_tokens" ? maxTokens : nil
+    }
+}
+
 /// Turns model text into a `MeetingSummary`, defensively.
 ///
 /// The prompt asks for a Markdown note, so the whole (fence-stripped) response

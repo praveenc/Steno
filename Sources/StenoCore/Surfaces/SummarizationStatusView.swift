@@ -24,7 +24,7 @@ struct SummarizationStatusView: View {
                     .progressViewStyle(.linear)
                     .frame(maxWidth: 460)
             }
-        case .done(let url):
+        case .done(let url, _):
             HStack(spacing: 8) {
                 Label("Summary ready", systemImage: "doc.text")
                     .font(.footnote)

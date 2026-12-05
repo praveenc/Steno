@@ -308,6 +308,18 @@ final class SummarizationSettingsModel {
         persist()
     }
 
+    /// The most tokens a note may use, clamped to the stepper's range and
+    /// steps. Persists on change, so "Saved" shows.
+    var maxOutputTokens: Int {
+        get { settings.maxOutputTokens }
+        set {
+            let clamped = SummarizationSettings.clampMaxOutputTokens(newValue)
+            guard clamped != settings.maxOutputTokens else { return }
+            settings.maxOutputTokens = clamped
+            persist()
+        }
+    }
+
     /// Set the model identifier or alias for the active provider and persist it.
     /// A blank value is ignored so the model is never cleared to an empty string.
     func setModel(_ value: String) {

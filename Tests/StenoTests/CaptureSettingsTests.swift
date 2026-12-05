@@ -67,9 +67,9 @@ struct AppModelTests {
         )
     }
 
-    private func makeEngine(trusted: Bool) -> CaptureEngine {
+    private func makeEngine(trusted: Bool, source: MeetingSource = NullMeetingSource()) -> CaptureEngine {
         CaptureEngine(
-            source: NullMeetingSource(),
+            source: source,
             store: TranscriptStore(directory: captureTempDir()),
             authorizer: trusted ? AlwaysTrustedAuthorizer() : AlwaysUntrustedAuthorizer()
         )
@@ -77,13 +77,14 @@ struct AppModelTests {
 
     @Test("Starts watching on launch when enabled and permitted")
     func autoStartsWhenPermitted() {
-        let engine = makeEngine(trusted: true)
+        let source = SwitchableMeetingSource()
+        let engine = makeEngine(trusted: true, source: source)
         let capture = CaptureSettingsModel(settingsURL: nil)   // defaults: on, 15
         let model = makeAppModel(engine: engine, capture: capture)
         model.start()
         defer { engine.stopPolling() }
         #expect(engine.isPolling == true)
-        #expect(engine.graceWindowSeconds == 15)
+        #expect(holdsGrace(engine, source: source, seconds: 15))
     }
 
     @Test("Does not watch on launch when auto-start is off")
@@ -111,14 +112,15 @@ struct AppModelTests {
 
     @Test("A grace window change after launch applies to the live engine")
     func liveGraceChange() {
-        let engine = makeEngine(trusted: true)
+        let source = SwitchableMeetingSource()
+        let engine = makeEngine(trusted: true, source: source)
         let capture = CaptureSettingsModel(settingsURL: nil)   // grace 15
         let model = makeAppModel(engine: engine, capture: capture)
         model.start()
         defer { engine.stopPolling() }
-        #expect(engine.graceWindowSeconds == 15)
+        #expect(holdsGrace(engine, source: source, seconds: 15))
         capture.graceWindowSeconds = 120
-        #expect(engine.graceWindowSeconds == 120)
+        #expect(holdsGrace(engine, source: source, seconds: 120))
     }
 
     @Test("Start is idempotent")

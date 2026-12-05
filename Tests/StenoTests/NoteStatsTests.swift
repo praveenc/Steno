@@ -64,7 +64,7 @@ struct NoSummaryFilterTests {
                 entry("c", summary: true)
             ])
         ]
-        let filtered = NotesView.withoutSummaries(sections)
+        let filtered = NotesBrowserModel.ListScope.noSummary.apply(to: sections)
         #expect(filtered.map(\.title) == ["This Week"])
         #expect(filtered.first?.entries.map(\.title) == ["b"])
     }
@@ -79,7 +79,7 @@ struct NoSummaryFilterTests {
             ]),
             NoteSection(id: Date(timeIntervalSinceReferenceDate: 0), title: "Last Week", subtitle: "", entries: [live])
         ]
-        let filtered = NotesView.withoutSummaries(sections)
+        let filtered = NotesBrowserModel.ListScope.noSummary.apply(to: sections)
         #expect(filtered.map(\.title) == ["This Week"])
         #expect(filtered.first?.entries.map(\.title) == ["b"])
     }

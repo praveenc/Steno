@@ -49,10 +49,6 @@ struct SummaryStore: Sendable {
         index(fileManager: fileManager)[transcript.lastPathComponent]?.url
     }
 
-    func hasSummary(forTranscript transcript: URL, fileManager: FileManager = .default) -> Bool {
-        noteURL(forTranscript: transcript, fileManager: fileManager) != nil
-    }
-
     /// Write the note for a transcript. The filename is `YYYY-MM-DD <Title>.md`;
     /// when a different meeting already holds that name on the same day, an HHmm
     /// suffix disambiguates, and a numeric suffix after that. Re-summarizing

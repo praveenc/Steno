@@ -51,29 +51,6 @@ struct MeetingObservation: Equatable, Sendable {
         self.captions = captions
         self.connectedElapsed = connectedElapsed
     }
-
-    /// Convenience for tests and callers that only have flat text: one caption
-    /// line per non-empty text line, with no speaker.
-    init(
-        platform: MeetingPlatform,
-        meetingId: String,
-        rawTitle: String,
-        transcriptText: String,
-        connectedElapsed: Int? = nil
-    ) {
-        let lines = transcriptText
-            .split(separator: "\n", omittingEmptySubsequences: false)
-            .map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.isEmpty }
-            .map { CapturedLine(text: $0) }
-        self.init(
-            platform: platform,
-            meetingId: meetingId,
-            rawTitle: rawTitle,
-            captions: lines,
-            connectedElapsed: connectedElapsed
-        )
-    }
 }
 
 /// Abstraction over the mechanism that observes an active meeting.

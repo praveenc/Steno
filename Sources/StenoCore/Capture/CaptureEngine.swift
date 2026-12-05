@@ -157,9 +157,6 @@ final class CaptureEngine {
         coordinator.graceWindow = seconds
     }
 
-    /// The current grace window, in seconds. Exposed for tests and diagnostics.
-    var graceWindowSeconds: TimeInterval { coordinator.graceWindow }
-
     /// Finish the current session immediately, as if the meeting had ended,
     /// without stopping the watcher. Lets the user close out a session that the
     /// process-running grace is still holding open after a meeting ended, while

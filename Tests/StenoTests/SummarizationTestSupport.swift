@@ -79,6 +79,14 @@ final class FakeSecrets: SecretStore, @unchecked Sendable {
     }
 }
 
+extension SummaryStore {
+    /// Whether a note exists for `transcript`. Production reads the index once
+    /// per pass instead, so this lives in the test target.
+    func hasSummary(forTranscript transcript: URL) -> Bool {
+        noteURL(forTranscript: transcript) != nil
+    }
+}
+
 /// A unique, empty temporary directory for one test's files.
 func summTempDir() -> URL {
     URL(fileURLWithPath: NSTemporaryDirectory())

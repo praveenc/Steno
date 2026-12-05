@@ -85,17 +85,6 @@ struct TranscriptAccumulator {
         return changed
     }
 
-    /// Convenience for callers with flat text (one line per row, no speaker).
-    @discardableResult
-    mutating func ingest(visibleText: String, now: Date = Date()) -> [CapturedLine] {
-        let visible = visibleText
-            .split(separator: "\n", omittingEmptySubsequences: false)
-            .map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.isEmpty }
-            .map { CapturedLine(text: $0) }
-        return ingest(visible: visible, now: now)
-    }
-
     /// The full deduplicated transcript rendered as plain text.
     var transcriptText: String { renderTranscript(lines) }
 

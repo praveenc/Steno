@@ -181,12 +181,6 @@ struct NotesView: View {
     private func subtitle(_ count: Int) -> String {
         model.listScope == .noSummary ? "\(meetingCount(count)) with no summary" : meetingCount(count)
     }
-
-    /// The sections with only their unsummarized meetings, dropping weeks left
-    /// empty.
-    static func withoutSummaries(_ sections: [NoteSection]) -> [NoteSection] {
-        NotesBrowserModel.ListScope.noSummary.apply(to: sections)
-    }
 }
 
 /// What can be done with one meeting, shared by its row, the list's context

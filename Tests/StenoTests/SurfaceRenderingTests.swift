@@ -72,7 +72,8 @@ struct SurfaceRenderingTests {
         summaries: URL,
         source: any MeetingSource = NullMeetingSource(),
         authorizer: any AccessibilityAuthorizing = AlwaysTrustedAuthorizer(),
-        profileVerifier: AWSProfileVerifier = .offline()
+        profileVerifier: AWSProfileVerifier = .offline(),
+        modelDiscovery: ModelDiscovery = .offline
     ) -> AppModel {
         let engine = CaptureEngine(
             source: source,
@@ -84,7 +85,8 @@ struct SurfaceRenderingTests {
             secrets: FakeSecrets(),
             environment: [:],
             profileVerifier: profileVerifier,
-            listProfiles: { _ in ["default", "dev", "staging"] }
+            listProfiles: { _ in ["default", "dev", "staging"] },
+            modelDiscovery: modelDiscovery
         )
         // The coordinator reads what the settings model holds, as the app's
         // does, so a mode set here applies.
@@ -194,7 +196,8 @@ struct SurfaceRenderingTests {
             secrets: FakeSecrets(),
             environment: [:],
             profileVerifier: .offline(),
-            listProfiles: { _ in ["default"] }
+            listProfiles: { _ in ["default"] },
+            modelDiscovery: .offline
         )
         let capture = CaptureSettingsModel(settingsURL: nil)
         for family in [ProviderFamily.bedrockRuntimeSigV4, .anthropicMessages, .kiroCLI] {
@@ -216,7 +219,9 @@ struct SurfaceRenderingTests {
 
     @Test("General settings render with Screen Recording granted and not granted")
     func generalFormRendersScreenRecordingStates() {
-        let summarization = SummarizationSettingsModel(settingsURL: nil, secrets: FakeSecrets(), environment: [:])
+        let summarization = SummarizationSettingsModel(
+            settingsURL: nil, secrets: FakeSecrets(), environment: [:], profileVerifier: .offline(), modelDiscovery: .offline
+        )
         let capture = CaptureSettingsModel(settingsURL: nil)
         for granted in [true, false] {
             expectRenders(

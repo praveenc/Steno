@@ -150,3 +150,16 @@ extension AWSProfileVerifier {
         )
     }
 }
+
+extension ModelDiscovery {
+    /// Lists the built-in models and never runs kiro-cli or calls Bedrock, so a
+    /// rendered Settings page stays offline.
+    static var offline: ModelDiscovery {
+        ModelDiscovery { ModelListing(options: ModelCatalog.builtIn(for: $0.family)) }
+    }
+
+    /// Fails every live list with `reason`, as a missing permission would.
+    static func failing(_ reason: String) -> ModelDiscovery {
+        ModelDiscovery { ModelListing(options: ModelCatalog.builtIn(for: $0.family), failure: reason) }
+    }
+}

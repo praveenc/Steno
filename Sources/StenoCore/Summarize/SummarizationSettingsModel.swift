@@ -57,19 +57,24 @@ final class SummarizationSettingsModel {
     @ObservationIgnored private let profileVerifier: AWSProfileVerifier
     /// Lists the AWS profile names on this Mac for the given environment.
     @ObservationIgnored private let listProfiles: ([String: String]) -> [String]
+    /// Lists the models the Settings picker offers. Injectable so tests never
+    /// run kiro-cli or call Bedrock.
+    @ObservationIgnored let modelDiscovery: ModelDiscovery
 
     init(
         settingsURL: URL? = SummarizationSettings.defaultURL(),
         secrets: SecretStore = KeychainSecretStore(),
         environment: [String: String] = ProcessInfo.processInfo.environment,
         profileVerifier: AWSProfileVerifier = .live,
-        listProfiles: @escaping ([String: String]) -> [String] = { AWSCredentialResolver.discoverProfiles(environment: $0) }
+        listProfiles: @escaping ([String: String]) -> [String] = { AWSCredentialResolver.discoverProfiles(environment: $0) },
+        modelDiscovery: ModelDiscovery = .shared
     ) {
         self.settingsURL = settingsURL
         self.secrets = secrets
         self.environment = environment
         self.profileVerifier = profileVerifier
         self.listProfiles = listProfiles
+        self.modelDiscovery = modelDiscovery
         if let url = settingsURL {
             self.settings = SummarizationSettings.load(from: url)
             // What the file says must be what Steno uses: write back a value
@@ -391,6 +396,42 @@ final class SummarizationSettingsModel {
         case .success(let account): awsProfileStatus = .verified(account: account)
         case .failure(let failure): awsProfileStatus = .failed(failure.reason)
         }
+    }
+
+    // MARK: - Model list
+
+    /// The last list `refreshModels` loaded, with the key it was loaded for.
+    private var modelListing: (key: ModelDiscovery.Key, listing: ModelListing)?
+
+    /// What the model list depends on: the provider, and for Bedrock the AWS
+    /// profile and region. A change reloads the list.
+    var modelDiscoveryKey: ModelDiscovery.Key {
+        ModelDiscovery.Key(family: selectedProvider, settings: settings)
+    }
+
+    /// The models the picker offers: the live list once it loaded for the
+    /// current provider and profile, else the built-in list.
+    var modelOptions: [ModelOption] {
+        guard let modelListing, modelListing.key == modelDiscoveryKey else {
+            return ModelCatalog.builtIn(for: selectedProvider)
+        }
+        return modelListing.listing.options
+    }
+
+    /// Why the live list for the current provider failed, or nil.
+    var modelListFailure: String? {
+        guard let modelListing, modelListing.key == modelDiscoveryKey else { return nil }
+        return modelListing.listing.failure
+    }
+
+    /// Load the live model list for the current provider and profile. The
+    /// listing runs off the main actor; the built-in list shows until it
+    /// returns. A result for a key that is no longer current is dropped.
+    func refreshModels() async {
+        let key = modelDiscoveryKey
+        let listing = await modelDiscovery.listing(for: key)
+        guard key == modelDiscoveryKey else { return }
+        modelListing = (key, listing)
     }
 
     /// Set the model identifier or alias for the active provider and persist it.

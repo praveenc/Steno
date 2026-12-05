@@ -125,6 +125,8 @@ struct SnapshotTests {
         model.settingsCategory = .provider
         model.summarization.selectProvider(.anthropicMessages)
         try await snap("settings-provider-anthropic", width: 1040, height: 760) { RootView(model: model) }
+        model.summarization.selectProvider(.kiroCLI)
+        try await snap("settings-provider-kiro", width: 1040, height: 760) { RootView(model: model) }
 
         // The AWS profile picker (2026-12-04): the chosen profile verified
         // against STS, and one that fails with the reason.
@@ -134,6 +136,15 @@ struct SnapshotTests {
             profile.settingsCategory = .provider
             try await snap("settings-provider-profile-\(name)", width: 1040, height: 760) { RootView(model: profile) }
         }
+
+        // The live model list failed (2026-12-04): the built-in list and a
+        // footnote with the reason.
+        let failed = makeModel(modelDiscovery: .failing("HTTP 403: User is not authorized to perform: bedrock:ListInferenceProfiles"))
+        failed.onboarding.isPresented = false
+        failed.surface = .settings
+        failed.settingsCategory = .provider
+        await failed.summarization.refreshModels()
+        try await snap("settings-provider-models-failed", width: 1040, height: 760) { RootView(model: failed) }
     }
 
     @Test("Onboarding")
@@ -151,13 +162,15 @@ struct SnapshotTests {
 
     private func makeModel(
         source: any MeetingSource = NullMeetingSource(),
-        authorizer: any AccessibilityAuthorizing = AlwaysTrustedAuthorizer()
+        authorizer: any AccessibilityAuthorizing = AlwaysTrustedAuthorizer(),
+        modelDiscovery: ModelDiscovery = .offline
     ) -> AppModel {
         SurfaceRenderingTests().makeModel(
             transcripts: summTempDir(),
             summaries: summTempDir(),
             source: source,
-            authorizer: authorizer
+            authorizer: authorizer,
+            modelDiscovery: modelDiscovery
         )
     }
 

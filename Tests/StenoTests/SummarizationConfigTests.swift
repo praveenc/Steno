@@ -10,7 +10,7 @@ struct SummarizationSettingsTests {
         #expect(d.enabled)
         #expect(d.providerFamily == .bedrockRuntimeSigV4)
         #expect(d.endpointBaseURL.absoluteString == "https://bedrock-runtime.us-west-2.amazonaws.com")
-        #expect(d.model == "global.anthropic.claude-opus-4-6")
+        #expect(d.model == "global.anthropic.claude-opus-5-5")
         #expect(d.reasoningEffort == .high)
         #expect(d.authScheme == .bearer)
         #expect(d.keyReference == .awsProfile("default"))
@@ -340,10 +340,10 @@ struct DefaultModelMigrationTests {
         var s = SummarizationSettings.defaults
         s.providerFamily = .kiroCLI
         s.keyReference = .kiroCLI
-        s.model = KiroCLIProvider.previousDefaultModel
+        s.model = "claude-sonnet-4.6"
         let n = s.normalized()
         #expect(n.model == KiroCLIProvider.defaultModel)
-        #expect(n.model == "claude-opus-4.6")
+        #expect(n.model == "claude-opus-5.5")
     }
 
     @Test("kiro-cli on a chosen model is left alone")
@@ -359,9 +359,9 @@ struct DefaultModelMigrationTests {
     @Test("Bedrock on the previous default model is bumped to the current default")
     func bedrockBumpsOldDefault() {
         var s = SummarizationSettings.defaults
-        s.model = SummarizationSettings.previousBedrockDefaultModel
+        s.model = "global.anthropic.claude-sonnet-4-6"
         let n = s.normalized()
-        #expect(n.model == "global.anthropic.claude-opus-4-6")
+        #expect(n.model == "global.anthropic.claude-opus-5-5")
     }
 
     @Test("Bedrock on a chosen model is left alone")

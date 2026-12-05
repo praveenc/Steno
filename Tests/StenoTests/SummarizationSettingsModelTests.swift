@@ -443,7 +443,7 @@ struct SummarizationSettingsFileSyncTests {
         let url = tempFile()
         defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try Data(#"{"enabled":true,"providerFamily":"kiroCLI","model":"\#(KiroCLIProvider.previousDefaultModel)"}"#.utf8).write(to: url)
+        try Data(#"{"enabled":true,"providerFamily":"kiroCLI","model":"claude-sonnet-4.6"}"#.utf8).write(to: url)
         let model = SummarizationSettingsModel(settingsURL: url, secrets: FakeSecrets(), environment: [:])
         #expect(model.settings.model == KiroCLIProvider.defaultModel)
         #expect(SummarizationSettings.load(from: url) == model.settings)

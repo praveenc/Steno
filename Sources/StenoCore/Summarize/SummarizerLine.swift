@@ -30,11 +30,6 @@ enum SummarizerLine {
     static func modelName(_ id: String, family: ProviderFamily) -> String {
         let trimmed = id.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return "its default model" }
-        let curated: [ModelOption] = switch family {
-        case .anthropicMessages: ModelCatalog.anthropicModels
-        case .bedrockRuntimeSigV4, .openAICompatible: ModelCatalog.bedrockModels
-        case .kiroCLI: ModelCatalog.kiroFallbackModels
-        }
-        return curated.first { $0.id == trimmed }?.label ?? trimmed
+        return ModelCatalog.builtIn(for: family).first { $0.id == trimmed }?.label ?? trimmed
     }
 }

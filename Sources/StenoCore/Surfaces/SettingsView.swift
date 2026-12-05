@@ -88,7 +88,6 @@ struct SettingsView: View {
     @State private var screenRecording: Bool?
     @State private var keyInput: String = ""
     @State private var modelDraft: String = ""
-    @State private var modelOptions: [ModelOption] = []
     @State private var modelIsCustom = false
 
     var body: some View {
@@ -103,7 +102,7 @@ struct SettingsView: View {
         .noInitialTextFocus()
         .onAppear { seedProviderDrafts() }
         .onChange(of: summarization.selectedProvider) { seedProviderDrafts() }
-        .task(id: summarization.selectedProvider) { await loadModelOptions() }
+        .task(id: summarization.modelDiscoveryKey) { await summarization.refreshModels() }
     }
 
     @ViewBuilder private var generalForm: some View {
@@ -216,11 +215,17 @@ struct SettingsView: View {
                     }
                 }
                 Picker("Model", selection: modelSelectionBinding) {
-                    ForEach(modelOptions) { option in
+                    ForEach(pickerState.options) { option in
                         Text(option.label).tag(option.id)
                     }
                     Divider()
                     Text("Custom\u{2026}").tag(ModelPickerState.customTag)
+                }
+                if let modelListFailure = summarization.modelListFailure {
+                    Text("Couldn\u{2019}t load models: \(modelListFailure)")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
                 }
                 if showsCustomModelField {
                     LabeledContent("Model ID") {
@@ -342,10 +347,15 @@ struct SettingsView: View {
     }
 
     /// The picker's rules live in `ModelPickerState`, so this view only reflects
-    /// them and carries out the resolved action.
+    /// them and carries out the resolved action. The model the settings hold is
+    /// always listed, even when the provider's list does not include it.
     private var pickerState: ModelPickerState {
         ModelPickerState(
-            options: modelOptions,
+            options: ModelCatalog.including(
+                summarization.modelIdentifier,
+                in: summarization.modelOptions,
+                family: summarization.selectedProvider
+            ),
             activeModel: summarization.modelIdentifier,
             userChoseCustom: modelIsCustom
         )
@@ -370,12 +380,6 @@ struct SettingsView: View {
                 }
             }
         )
-    }
-
-    /// Load the selectable models for the active provider. kiro-cli is queried
-    /// live; a failure falls back to a small hardcoded list.
-    private func loadModelOptions() async {
-        modelOptions = await ModelCatalog.options(for: summarization.selectedProvider)
     }
 
     private func chooseEditor() {

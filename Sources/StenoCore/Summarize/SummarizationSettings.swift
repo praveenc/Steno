@@ -87,10 +87,13 @@ struct SummarizationSettings: Codable, Sendable, Equatable {
     /// profile keeps it; only a file without one takes this.
     static let defaultAWSProfile = "default"
 
-    /// The previous default Bedrock model id. The migration in `normalized()`
-    /// bumps a Bedrock configuration still on this untouched old default up to
-    /// the current `defaults.model`. A model the user picked is never touched.
-    static let previousBedrockDefaultModel = "global.anthropic.claude-sonnet-4-6"
+    /// The earlier default Bedrock model ids. The migration in `normalized()`
+    /// bumps a Bedrock configuration still on one of these untouched old
+    /// defaults up to the current `defaults.model`. A model the user picked is
+    /// never touched.
+    static let previousBedrockDefaultModels: Set<String> = [
+        "global.anthropic.claude-sonnet-4-6", "global.anthropic.claude-opus-4-6"
+    ]
 
     /// Amazon Bedrock runtime in us-west-2, Claude Opus signed with AWS SigV4,
     /// high reasoning, automatic on session end. Credentials come from the AWS
@@ -102,7 +105,7 @@ struct SummarizationSettings: Codable, Sendable, Equatable {
             enabled: true,
             providerFamily: .bedrockRuntimeSigV4,
             endpointBaseURL: URL(string: "https://bedrock-runtime.us-west-2.amazonaws.com")!,
-            model: "global.anthropic.claude-opus-4-6",
+            model: "global.anthropic.claude-opus-5-5",
             reasoningEffort: .high,
             authScheme: .bearer,
             keyReference: .awsProfile(defaultAWSProfile),
@@ -159,14 +162,14 @@ struct SummarizationSettings: Codable, Sendable, Equatable {
     func normalized() -> SummarizationSettings {
         var s = self
         // Default-bump migration. A configuration still on its provider's
-        // previous default model is moved up to the current default, so
+        // earlier default model is moved up to the current default, so
         // upgrading the app upgrades an untouched model choice. Any model the
         // user picked (anything other than the exact old default) is left alone.
-        if s.providerFamily == .kiroCLI, s.model == KiroCLIProvider.previousDefaultModel {
+        if s.providerFamily == .kiroCLI, KiroCLIProvider.previousDefaultModels.contains(s.model) {
             s.model = KiroCLIProvider.defaultModel
         }
         if s.providerFamily == .bedrockRuntimeSigV4,
-           s.model == SummarizationSettings.previousBedrockDefaultModel {
+           SummarizationSettings.previousBedrockDefaultModels.contains(s.model) {
             s.model = SummarizationSettings.defaults.model
         }
         // The kiro-cli provider owns its own auth and uses a kiro-cli model alias,

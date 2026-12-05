@@ -8,101 +8,117 @@ private final class ArgsBox: @unchecked Sendable {
     var arguments: [String] = []
 }
 
-/// The per-provider model catalog: parsing the live kiro-cli model list, the
-/// fallback when it cannot be read, and the hardcoded Bedrock list.
+/// The per-provider model catalog: the live kiro-cli and Bedrock lists, the
+/// built-in fallbacks, and the curated Anthropic list.
 @Suite("Model catalog")
 struct ModelCatalogTests {
 
-    private let sampleKiroJSON = """
-    {"models":[
-      {"model_name":"auto","description":"Auto","model_id":"auto"},
-      {"model_name":"claude-opus-4.6","description":"Claude Opus 4.6","model_id":"claude-opus-4.6"},
-      {"model_name":"claude-sonnet-4.6","description":"Claude Sonnet 4.6","model_id":"claude-sonnet-4.6"}
-    ],"default_model":"auto"}
+    /// `kiro-cli chat --list-models` as kiro-cli 3.8.2 printed it on 2026-12-05.
+    static let sampleKiroTable = """
+    Available models (* = default):
+
+    * auto                 1.00x credits      Models chosen by task for optimal usage and consistent quality
+      claude-opus-5.5      2.00x credits      Claude Opus 5.5 model with 1M context window
+      claude-sonnet-5.5    1.30x credits      Claude Sonnet 5.5 model with 1M context window
+      gpt-5.6-sol          4.40x credits      OpenAI GPT 5.6 Sol with 1M context window
+      claude-opus-4.8      2.20x credits      Claude Opus 4.8 model with 1M context window
     """
 
-    @Test("parses the kiro-cli list, preserving order and using model_name as the label")
-    func parsesKiroList() {
-        let options = ModelCatalog.parseKiroModels(Data(sampleKiroJSON.utf8))
-        #expect(options.map(\.id) == ["auto", "claude-opus-4.6", "claude-sonnet-4.6"])
-        #expect(options.first?.label == "auto")
-        #expect(options.contains { $0.id == "claude-opus-4.6" })
+    @Test("parses the kiro-cli table, preserving order and labeling by alias")
+    func parsesKiroTable() {
+        let options = ModelCatalog.parseKiroModels(Self.sampleKiroTable)
+        #expect(options.map(\.id) == ["auto", "claude-opus-5.5", "claude-sonnet-5.5", "gpt-5.6-sol", "claude-opus-4.8"])
+        #expect(options.allSatisfy { $0.label == $0.id })
     }
 
     @Test("unparsable kiro output yields an empty list")
     func parseFailureIsEmpty() {
-        #expect(ModelCatalog.parseKiroModels(Data("not json".utf8)).isEmpty)
-    }
-
-    @Test("an id with no name falls back to the id as its label")
-    func labelFallsBackToId() {
-        let options = ModelCatalog.parseKiroModels(Data(#"{"models":[{"model_id":"bare"}]}"#.utf8))
-        #expect(options == [ModelOption(id: "bare")])
-        #expect(options.first?.label == "bare")
+        #expect(ModelCatalog.parseKiroModels("not a table").isEmpty)
+        #expect(ModelCatalog.parseKiroModels(#"{"models":[]}"#).isEmpty)
     }
 
     @Test("kiro-cli options come from the live list, invoking --list-models")
     func kiroLiveOptions() async {
         let box = ArgsBox()
-        let json = sampleKiroJSON
-        let options = await ModelCatalog.options(
-            for: .kiroCLI,
+        let table = Self.sampleKiroTable
+        let listing = await ModelCatalog.discoverKiro(
             binaryPath: "/opt/kiro-cli",
             isExecutable: { _ in true },
-            runProcess: { _, args, _ in box.arguments = args; return Data(json.utf8) }
+            runProcess: { _, args, _ in box.arguments = args; return Data(table.utf8) }
         )
-        #expect(box.arguments.contains("--list-models"))
-        #expect(box.arguments.contains("--format"))
-        #expect(options.map(\.id) == ["auto", "claude-opus-4.6", "claude-sonnet-4.6"])
+        #expect(box.arguments == ["chat", "--list-models"])
+        #expect(listing.failure == nil)
+        #expect(listing.options.first?.id == "auto")
+        #expect(listing.options.contains { $0.id == "claude-opus-5.5" })
     }
 
-    @Test("kiro-cli falls back to a hardcoded list when the binary is missing")
+    @Test("kiro-cli falls back to the built-in list when the binary is missing")
     func kiroMissingBinaryFallback() async {
-        let options = await ModelCatalog.options(
-            for: .kiroCLI,
+        let listing = await ModelCatalog.discoverKiro(
             binaryPath: "/opt/kiro-cli",
             isExecutable: { _ in false },
             runProcess: { _, _, _ in Data() }
         )
-        #expect(options == ModelCatalog.kiroFallbackModels)
+        #expect(listing.options == ModelCatalog.kiroFallbackModels)
+        #expect(listing.failure == "kiro-cli was not found")
     }
 
-    @Test("kiro-cli falls back when the process fails")
+    @Test("kiro-cli falls back when the process fails, carrying the reason")
     func kiroProcessFailureFallback() async {
-        let options = await ModelCatalog.options(
-            for: .kiroCLI,
+        let listing = await ModelCatalog.discoverKiro(
             binaryPath: "/opt/kiro-cli",
             isExecutable: { _ in true },
-            runProcess: { _, _, _ in throw SummarizationError.noAccess("boom") }
+            runProcess: { _, _, _ in throw SummarizationError.noAccess("kiro-cli exited 1.") }
         )
-        #expect(options == ModelCatalog.kiroFallbackModels)
+        #expect(listing.options == ModelCatalog.kiroFallbackModels)
+        #expect(listing.failure == "kiro-cli exited 1.")
     }
 
     @Test("kiro-cli falls back when the output is unparsable")
     func kiroUnparsableFallback() async {
-        let options = await ModelCatalog.options(
-            for: .kiroCLI,
+        let listing = await ModelCatalog.discoverKiro(
             binaryPath: "/opt/kiro-cli",
             isExecutable: { _ in true },
             runProcess: { _, _, _ in Data("garbage".utf8) }
         )
-        #expect(options == ModelCatalog.kiroFallbackModels)
+        #expect(listing.options == ModelCatalog.kiroFallbackModels)
+        #expect(listing.failure != nil)
     }
 
-    @Test("Bedrock returns the curated Anthropic list including Claude Opus 4.6")
-    func bedrockCuratedList() async {
-        let options = await ModelCatalog.options(for: .bedrockRuntimeSigV4)
-        #expect(options.contains { $0.id == "global.anthropic.claude-opus-4-6" })
-        #expect(options == ModelCatalog.bedrockModels)
+    @Test("The built-in lists lead with the Opus 5.5 default and carry the current models")
+    func builtInLists() {
+        #expect(ModelCatalog.bedrockModels.first?.id == SummarizationSettings.defaults.model)
+        #expect(ModelCatalog.kiroFallbackModels.first?.id == KiroCLIProvider.defaultModel)
+        for version in ["opus-5", "sonnet-5", "opus-4-8", "opus-4-7"] {
+            #expect(ModelCatalog.bedrockModels.contains { $0.id == "global.anthropic.claude-\(version)" }, "\(version)")
+        }
+        #expect(ModelCatalog.bedrockModels.contains { $0.id == "global.anthropic.claude-sonnet-5-5" })
+        for alias in ["claude-sonnet-5.5", "claude-opus-5", "claude-sonnet-5", "claude-opus-4.8", "claude-opus-4.7"] {
+            #expect(ModelCatalog.kiroFallbackModels.contains { $0.id == alias }, "\(alias)")
+        }
+        // Not a Bedrock inference profile (2026-12-05 ListInferenceProfiles).
+        #expect(!ModelCatalog.bedrockModels.contains { $0.id == "global.anthropic.claude-opus-4-6" })
     }
 
     @Test("Anthropic returns its curated list, default first, with no Bedrock ids")
-    func anthropicCuratedList() async {
-        let options = await ModelCatalog.options(for: .anthropicMessages)
+    func anthropicCuratedList() {
+        let options = ModelCatalog.builtIn(for: .anthropicMessages)
         #expect(options == ModelCatalog.anthropicModels)
         #expect(options.first?.id == AnthropicMessagesProvider.defaultModel)
         // Direct API ids carry no Bedrock inference-profile prefix.
         #expect(!options.contains { $0.id.contains("anthropic.") })
         #expect(!options.contains { $0.id.hasPrefix("global.") })
+    }
+
+    @Test("The selected model is listed even when the provider does not report it")
+    func selectedModelAlwaysListed() {
+        let listed = ModelCatalog.including("my.custom-model", in: ModelCatalog.bedrockModels, family: .bedrockRuntimeSigV4)
+        #expect(listed.last == ModelOption(id: "my.custom-model"))
+        #expect(listed.count == ModelCatalog.bedrockModels.count + 1)
+        let known = ModelCatalog.including("claude-opus-4.7", in: [], family: .kiroCLI)
+        #expect(known == [ModelOption(id: "claude-opus-4.7")])
+        #expect(ModelCatalog.including("", in: [], family: .kiroCLI).isEmpty)
+        #expect(ModelCatalog.including(KiroCLIProvider.defaultModel, in: ModelCatalog.kiroFallbackModels, family: .kiroCLI)
+            == ModelCatalog.kiroFallbackModels)
     }
 }

@@ -42,13 +42,14 @@ struct KiroCLIProvider: SummarizationProvider {
 
     /// The default kiro-cli model alias. This is a kiro-cli alias, not a Bedrock
     /// model id.
-    static let defaultModel = "claude-opus-4.6"
+    static let defaultModel = "claude-opus-5.5"
 
-    /// The previous default kiro-cli model. The migration in
-    /// `SummarizationSettings.normalized()` bumps a configuration still on this
-    /// untouched old default up to `defaultModel`, so upgrading the app upgrades
-    /// an unchanged model choice. A model the user picked is never touched.
-    static let previousDefaultModel = "claude-sonnet-4.6"
+    /// The earlier default kiro-cli models. The migration in
+    /// `SummarizationSettings.normalized()` bumps a configuration still on one
+    /// of these untouched old defaults up to `defaultModel`, so upgrading the
+    /// app upgrades an unchanged model choice. A model the user picked is never
+    /// touched.
+    static let previousDefaultModels: Set<String> = ["claude-sonnet-4.6", "claude-opus-4.6"]
 
     /// The workspace agent Steno runs kiro-cli with. See `agentDefinition`.
     static let agentName = "steno-summarizer"
@@ -231,9 +232,12 @@ struct KiroCLIProvider: SummarizationProvider {
     /// the prompt.
     static let runProcessDefault = runProcess(timeout: summarizationTimeout)
 
-    /// The same runner with a caller-chosen deadline, for short calls such as
-    /// listing models.
-    static func runProcess(timeout: TimeInterval) -> @Sendable (String, [String], Data?) async throws -> Data {
+    /// The same runner with a caller-chosen deadline and timeout message, for
+    /// short calls such as listing models.
+    static func runProcess(
+        timeout: TimeInterval,
+        timeoutError: @escaping @Sendable (TimeInterval) -> SummarizationError = KiroCLIProvider.timeoutError
+    ) -> @Sendable (String, [String], Data?) async throws -> Data {
         { executable, arguments, input in
             try await SubprocessRunner.run(
                 executable: executable,
@@ -241,7 +245,7 @@ struct KiroCLIProvider: SummarizationProvider {
                 currentDirectory: KiroCLIProvider.workingDirectory(),
                 input: input,
                 timeout: timeout,
-                timeoutError: KiroCLIProvider.timeoutError,
+                timeoutError: timeoutError,
                 failure: { status, _ in
                     // stderr is dropped, not clipped: this message reaches the UI and
                     // the permanent summarization log, and a CLI can print anything

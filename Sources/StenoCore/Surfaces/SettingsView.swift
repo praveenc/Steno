@@ -56,7 +56,8 @@ struct SettingsPage: View {
                 summarization: model.summarization,
                 capture: model.capture,
                 category: model.settingsCategory,
-                onRunSetupAgain: { model.runSetupAgain() }
+                onRunSetupAgain: { model.runSetupAgain() },
+                adHocSigned: model.isAdHocSigned
             )
             .frame(maxWidth: 640)
         }
@@ -80,6 +81,8 @@ struct SettingsView: View {
     @Bindable var capture: CaptureSettingsModel
     let category: SettingsCategory
     let onRunSetupAgain: () -> Void
+    /// Whether this build is ad-hoc signed, so the footer warns about rebuilds.
+    var adHocSigned: Bool = SigningIdentity.isAdHoc
     /// Reads the Screen Recording grant. Injected so tests render both states.
     var screenRecordingGranted: () -> Bool = { CGPreflightScreenCaptureAccess() }
     @State private var screenRecording: Bool?
@@ -125,7 +128,7 @@ struct SettingsView: View {
             } header: {
                 Text("Capture")
             } footer: {
-                Text("Watching from launch means an active meeting is never missed. Steno reads captions, so turn them on in each meeting; if a meeting has none, the status says so. The wait keeps a quick reconnect in one transcript. WebEx captions are read from the meeting window, which needs Screen Recording; rebuilding Steno can drop it.")
+                Text(PermissionText.captureFooter(adHoc: adHocSigned))
             }
             // Re-read when Steno comes back from System Settings, where the user grants it.
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in

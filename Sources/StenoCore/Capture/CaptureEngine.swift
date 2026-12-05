@@ -134,9 +134,10 @@ final class CaptureEngine {
     }
 
     /// Ask for Accessibility access. macOS shows its prompt only when Steno has
-    /// no entry in the Accessibility list; after a rebuild (a new ad-hoc
-    /// signature) the stale entry stays and the prompt never appears, so the
+    /// no entry in the Accessibility list; after an ad-hoc signed rebuild (a new
+    /// signature hash) the stale entry stays and the prompt never appears, so the
     /// Accessibility pane is opened as well, where the user can turn Steno on.
+    /// A build signed with the stable certificate keeps its grant across rebuilds.
     func requestPermission() {
         authorizer.requestPrompt()
         if !authorizer.isTrusted { authorizer.openSettings() }

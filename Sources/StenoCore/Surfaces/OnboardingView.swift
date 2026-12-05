@@ -153,7 +153,7 @@ struct OnboardingView: View {
                     systemImage: "exclamationmark.triangle.fill",
                     tint: .orange,
                     title: "Accessibility access not granted yet",
-                    detail: "Grant Access opens the Accessibility list; turn Steno on there. If it is already on, remove Steno with the minus button and add it again. Steno starts watching as soon as access is on."
+                    detail: PermissionText.onboardingNotGranted(adHoc: model.isAdHocSigned)
                 )
                 Button("Grant Access\u{2026}") { engine.requestPermission() }
                     .buttonStyle(.borderedProminent)

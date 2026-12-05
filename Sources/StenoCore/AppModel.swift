@@ -31,6 +31,11 @@ public final class AppModel {
     /// above the view tree), and the menu bar panel drive one source of truth.
     public var surface: Surface = .notes
 
+    /// Whether this build is ad-hoc signed, which loses the permission grants on
+    /// every rebuild; the permission texts mention rebuilds only then.
+    /// Settable so tests and snapshots show both.
+    var isAdHocSigned = SigningIdentity.isAdHoc
+
     /// The Settings section shown when `surface` is `.settings`.
     var settingsCategory: SettingsCategory = .general
 

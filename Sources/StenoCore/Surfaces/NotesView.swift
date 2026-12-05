@@ -541,7 +541,7 @@ private struct NotesBanners: View {
             if app.engine.phase == .needsPermission {
                 Banner(
                     title: "Steno can\u{2019}t see your meetings",
-                    message: "Turn on Steno in Accessibility settings. If it is already on, a rebuilt app needs a fresh grant: remove Steno with the minus button, then add it again.",
+                    message: PermissionText.notesBanner(adHoc: app.isAdHocSigned),
                     systemImage: "lock.shield.fill",
                     tint: .orange
                 ) {

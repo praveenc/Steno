@@ -53,7 +53,11 @@ struct SnapshotTests {
         let locked = makeModel(authorizer: AlwaysUntrustedAuthorizer())
         locked.onboarding.isPresented = false
         locked.engine.refreshPermission()
-        try snap("notes-permission", width: 1040, height: 760) { RootView(model: locked) }
+        // The rebuild step shows only on an ad-hoc signed build (2026-12-04).
+        for adHoc in [false, true] {
+            locked.isAdHocSigned = adHoc
+            try snap("notes-permission-\(adHoc ? "adhoc" : "signed")", width: 1040, height: 760) { RootView(model: locked) }
+        }
 
         // A Slack huddle with captions off (2026-12-03): past 15 seconds with no
         // caption line the capsule and menu bar say so.

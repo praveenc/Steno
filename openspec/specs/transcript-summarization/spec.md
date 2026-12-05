@@ -296,6 +296,7 @@ outcome, a short detail for failures and skips, the written note file name on
 success, and the elapsed time. Logging SHALL be best-effort and SHALL NOT block,
 delay, or fail summarization or capture under any error, and SHALL NOT record
 transcript content.
+Before an append, a log at or over 1 MB (1,048,576 bytes) SHALL be renamed to `summarization.1.jsonl`, replacing an older copy, and a new log SHALL be started, so exactly one old copy is kept and no record is split between the two files.
 
 #### Scenario: A successful attempt is logged
 - **WHEN** the pipeline summarizes a transcript successfully
@@ -312,6 +313,10 @@ transcript content.
 #### Scenario: Logging never breaks the pipeline
 - **WHEN** the log cannot be written
 - **THEN** summarization and capture proceed unaffected
+
+#### Scenario: A full log rotates
+- **WHEN** an attempt is logged while the log is at or over 1 MB
+- **THEN** the log is renamed to `summarization.1.jsonl`, replacing any older copy, and the record starts a new log
 
 ### Requirement: Rich standalone note structure
 The summarization prompt SHALL request a comprehensive, standalone meeting note intended to be understandable by a reader who was not present. The requested structure SHALL include an executive summary, background and context, detailed discussion topics (each with what prompted the topic, the discussion, and its decisions or outcomes), a consolidated key-decisions rollup that records rationale and dependencies, and action items grouped by owner with a deadline (or an explicit TBD) and completion criteria. The prompt SHALL additionally request, only when the transcript supports them, strategic considerations, risks and open questions, announcements, and an appendix with meeting metadata and a short FAQ. The prompt SHALL retain the evidence-first rules: use only what the transcript supports, attribute points to the people who said them, preserve vivid statements as attributed verbatim quotes, scale depth to substance, omit sections with no content, and perform a final self-review for completeness and for action items that lack an owner or deadline.

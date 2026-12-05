@@ -29,6 +29,10 @@ struct SummarizationLogEntry: Codable, Equatable, Sendable {
 /// so it is easy to reach from a terminal.
 enum SummarizationLog {
     static let fileName = "summarization.jsonl"
+    /// The previous log, kept as the one old copy after a rotation.
+    static let rotatedFileName = "summarization.1.jsonl"
+    /// The live log rotates before an append once it reaches this size.
+    static let rotationBytes = 1_048_576
 
     /// The default logs directory, `~/.steno/logs`, derived from the single base
     /// directory. Not created here; `record` creates it on first write.
@@ -38,8 +42,10 @@ enum SummarizationLog {
     }
 
     /// Append one entry as a single JSON line to
-    /// `<directory>/summarization.jsonl`. Best-effort: any failure is ignored so
-    /// logging never affects summarization or capture.
+    /// `<directory>/summarization.jsonl`. A live file at or over
+    /// `rotationBytes` is first renamed to `summarization.1.jsonl`, replacing an
+    /// older one, so the log keeps one old copy. Best-effort: any failure is
+    /// ignored so logging never affects summarization or capture.
     static func record(
         _ entry: SummarizationLogEntry,
         directory: URL,
@@ -53,6 +59,12 @@ enum SummarizationLog {
             encoder.outputFormatting = [.sortedKeys]
             var line = try encoder.encode(entry)
             line.append(0x0A)
+            let size = (try? fileManager.attributesOfItem(atPath: url.path)[.size] as? Int) ?? 0
+            if size >= rotationBytes {
+                let rotated = directory.appendingPathComponent(rotatedFileName)
+                try? fileManager.removeItem(at: rotated)
+                try fileManager.moveItem(at: url, to: rotated)
+            }
             if fileManager.fileExists(atPath: url.path) {
                 let handle = try FileHandle(forWritingTo: url)
                 defer { try? handle.close() }

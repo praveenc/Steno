@@ -9,6 +9,10 @@ import Testing
 // walked up to 20,000 nodes on the main thread. Zoom and Slack dumped on every
 // poll with no visible captions. A dump is for the meeting where nothing is
 // read: at most once per meeting, never when any path reads captions.
+//
+// 2026-12-04: Zoom built a separate `us.zoom.xos` root for its caption-root
+// probe, so the per-poll cache was not shared and the same values were read
+// from Zoom twice per poll.
 
 /// What the sources asked to dump, and how many diagnostic roots they built.
 final class DumpRecorder {
@@ -74,6 +78,7 @@ struct CaptureDiagnosticsPropertyTests {
         var zoom = ZoomMeetingSource()
         zoom.appRoot = { root(.zoom, $0, ZoomMeetingSource.mainBundleId, $1) }
         zoom.dump = { _ in recorder.dumps.append(.zoom) }
+        zoom.isRunning = { _ in world()?.platform == .zoom }
         var webex = WebexMeetingSource()
         webex.appRoot = { root(.webex, $0, WebexMeetingSource.bundleIds[0], $1) }
         webex.ocr = ocr
@@ -136,5 +141,35 @@ struct CaptureDiagnosticsPropertyTests {
             }
             #expect(recorder.dumps == [platform, platform], "seed \(seed): \(recorder.dumps)")
         }
+    }
+
+    @Test("A Zoom poll reads each value of its app once")
+    func zoomReadsRootOnce() {
+        var active = 0
+        for seed in CachedAXNodePropertyTests.seeds {
+            var rng = SplitMix64(seed: seed)
+            let tree = CachedAXNodePropertyTests.tree(&rng)
+            let tally = CountingAXNode.Tally()
+            var builds = 0
+            var zoom = ZoomMeetingSource()
+            zoom.appRoot = { bid, menus in
+                guard bid == ZoomMeetingSource.mainBundleId else { return nil }
+                builds += 1
+                return CachedAXNode(CountingAXNode(tree, tally: tally), dropsMenuBars: !menus)
+            }
+            zoom.dump = { _ in }
+            zoom.isRunning = { $0 == ZoomMeetingSource.mainBundleId }
+            // As `CaptureEngine.tick` polls: the observation, then the process
+            // probe when there is none.
+            if zoom.currentObservation() == nil {
+                _ = zoom.isCaptureProcessRunning(for: .zoom)
+            } else {
+                active += 1
+            }
+            let repeated = tally.reads.filter { $0.value > 1 }
+            #expect(repeated.isEmpty, "seed \(seed): \(repeated.prefix(3))")
+            #expect(builds == 1, "seed \(seed): \(builds) roots")
+        }
+        #expect(active > 0)
     }
 }

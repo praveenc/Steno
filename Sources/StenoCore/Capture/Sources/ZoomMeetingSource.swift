@@ -1,3 +1,4 @@
+import AppKit
 import ApplicationServices
 
 /// Reads an active Zoom meeting through Accessibility. Distilled from
@@ -19,17 +20,21 @@ struct ZoomMeetingSource: MeetingSource {
     static let connectedTimeMarkers = ["connected time", "Time remaining"]
 
     /// The app root for a bundle id, built fresh per call like `axAppRoot`,
-    /// and the diagnostic writer. Tests pass an in-memory tree and a recorder.
+    /// the diagnostic writer, and the process probe. Tests pass an in-memory
+    /// tree, a recorder, and a fixed answer.
     var appRoot: (_ bundleId: String, _ includeMenuBars: Bool) -> (any AXNode)? = {
         axAppRoot(bundleId: $0, includeMenuBars: $1)
     }
     var dump: (_ roots: () -> [(bundleId: String, node: any AXNode)]) -> Void = {
         ZoomCaptureDiagnostics.dumpIfStale(roots: $0)
     }
+    var isRunning: (_ bundleId: String) -> Bool = {
+        !NSRunningApplication.runningApplications(withBundleIdentifier: $0).isEmpty
+    }
 
     func currentObservation() -> MeetingObservation? {
         guard let main = appRoot(Self.mainBundleId, false) else { return nil }
-        let captionRoot = Self.findCaptionRoot(appRoot: appRoot)
+        let captionRoot = Self.findCaptionRoot(main: main, appRoot: appRoot)
         let active = Self.isMeetingActive(
             hasWindow: Self.hasMeetingWindow(main),
             hasCaptionRoot: captionRoot != nil,
@@ -54,7 +59,7 @@ struct ZoomMeetingSource: MeetingSource {
     /// finalizing and fragmenting the transcript. Answers only for Zoom: a
     /// running Zoom app says nothing about a WebEx or Slack session.
     func isCaptureProcessRunning(for platform: MeetingPlatform) -> Bool {
-        platform == .zoom && appRoot(Self.mainBundleId, false) != nil
+        platform == .zoom && isRunning(Self.mainBundleId)
     }
 
     /// No caption was read in an active meeting: the caption table may sit out
@@ -72,10 +77,11 @@ struct ZoomMeetingSource: MeetingSource {
 
     /// The AX root whose tree currently contains the captions AXTable, probing
     /// the main process first, then the caption helpers. Role-aware so the
-    /// share-mode floating wrapper window (same desc) is skipped.
-    static func findCaptionRoot(appRoot: (String, Bool) -> (any AXNode)?) -> (any AXNode)? {
+    /// share-mode floating wrapper window (same desc) is skipped. `main` is the
+    /// poll's main root, reused so its reads are cached once per poll.
+    static func findCaptionRoot(main: any AXNode, appRoot: (String, Bool) -> (any AXNode)?) -> (any AXNode)? {
         for bundleId in captionRootBundleIds {
-            guard let root = appRoot(bundleId, false) else { continue }
+            guard let root = bundleId == mainBundleId ? main : appRoot(bundleId, false) else { continue }
             if findElement(root, role: "AXTable", desc: captionTableDesc, maxDepth: 8) != nil {
                 return root
             }

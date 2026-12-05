@@ -119,7 +119,7 @@ The presentations SHALL continue to derive behavior from the existing shared cap
 Every presentation SHALL read one shared derived capture state rather than deriving its own, so no two visible presentations can disagree about the current state.
 
 #### Scenario: Capture state changes
-- **WHEN** capture changes among permission-needed, not-watching, watching, and recording
+- **WHEN** capture changes among permission-needed, not-watching, watching, recording, and no-captions
 - **THEN** every visible shell presentation updates to the corresponding shared label, icon, and semantic state without presenting contradictory status
 
 #### Scenario: Menu bar panel opens

@@ -85,7 +85,8 @@ struct CapturePillTests {
             .needsPermission,
             .notWatching,
             .watching,
-            .recording(title: "Weekly sync", startedAt: start)
+            .recording(title: "Weekly sync", startedAt: start),
+            .noCaptions(title: "Weekly sync", platform: "Zoom")
         ]
         for state in states {
             #expect(!state.label.isEmpty)
@@ -94,6 +95,9 @@ struct CapturePillTests {
         }
     }
 
+    // 2026-12-04: this test skipped the no-captions state, so its menu bar
+    // glyph could go empty or collide with another state's unnoticed.
+    // CapturePillState has associated values, so it lists one sample per case.
     @Test("Each state maps to a non-empty menu bar symbol, distinct across states")
     func menuBarSymbols() {
         let start = Date(timeIntervalSince1970: 0)
@@ -101,7 +105,8 @@ struct CapturePillTests {
             CapturePillState.needsPermission.menuBarSymbol,
             CapturePillState.notWatching.menuBarSymbol,
             CapturePillState.watching.menuBarSymbol,
-            CapturePillState.recording(title: "m", startedAt: start).menuBarSymbol
+            CapturePillState.recording(title: "m", startedAt: start).menuBarSymbol,
+            CapturePillState.noCaptions(title: "m", platform: "Zoom").menuBarSymbol
         ]
         for symbol in symbols { #expect(!symbol.isEmpty) }
         // Distinct glyphs so the state reads at a glance in the menu bar.

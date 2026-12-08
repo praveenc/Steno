@@ -5,10 +5,8 @@ For behavior see `openspec/specs/`; for history see `openspec/changes/archive/` 
 
 ## Active change
 
-`add-openrouter-provider` (PR #1, branch `feat/openrouter-provider`): OpenRouter provider with a free-models filter, per-provider Keychain keys, and the setup notes-step fix; VERSION 0.2.0.
-Tests pass (601) and CI is green; checked live by the owner on 2026-12-07.
-Next: run `openspec validate add-openrouter-provider --strict` and `openspec archive add-openrouter-provider` (the CLI is not installed on this Mac), merge PR #1, then tag `v0.2.0` on `main`.
-Screen Recording read "Not granted" on 2026-12-07 because of a grant left from an earlier ad-hoc build; `tccutil reset ScreenCapture dev.steno.Steno` and one fresh grant fixed it.
+None. 0.2.0 is merged to `main` (PR #1) and the `add-openrouter-provider` change is archived (by hand: the `openspec` CLI is not installed on this Mac, so `openspec validate --strict` has not run on it).
+Next: push the `v0.2.0` tag; the Release workflow builds and publishes the DMG.
 
 Waiting on live checks:
 
@@ -37,6 +35,7 @@ Deferred by the owner: capturing a meeting with captions off (audio transcriptio
 
 Each entry is archived under `openspec/changes/archive/<date>-<name>/`.
 
+- 2026-12-07 `add-openrouter-provider`: OpenRouter provider with a free-models filter, per-provider Keychain keys, and the setup notes-step fix (0.2.0).
 - 2026-12-04 `sync-menu-bar-states`: the app-shell menu bar requirement names the No captions state.
 - 2026-12-04 `settings-feedback-and-summarizer-line`: a "Saved" mark in Settings, the summarizer named in Settings and the capture popover, and the watching dot's halo kept inside the capsule.
 - 2026-12-04 `sync-settings-file-on-load`: a settings value changed on load is written back at launch.

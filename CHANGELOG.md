@@ -5,7 +5,7 @@ Keep a Changelog, and this project aims to follow Semantic Versioning.
 
 ## [Unreleased]
 
-Planned as 0.2.0.
+## [0.2.0] - 2026-12-07
 
 ### Added
 
@@ -13,6 +13,9 @@ Planned as 0.2.0.
   through Chat Completions. The model list loads live, and a "Free models only"
   toggle limits it to free models (ids ending in `:free`, and `openrouter/free`).
   A fresh OpenRouter setup uses `openrouter/free`, which never bills.
+- `Scripts/install-local.sh` builds and installs the current checkout, and
+  `Scripts/reset-first-run.sh` backs up and clears the setup flag and settings so
+  the setup wizard shows again (`--restore` undoes it).
 
 ### Changed
 

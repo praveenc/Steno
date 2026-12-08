@@ -1,10 +1,30 @@
 name: CI
 
+# Skip the build when a change touches only docs, specs, or agent config:
+# none of them reach the Swift build. A change to any other file still runs.
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
+      - "openspec/**"
+      - "LICENSE"
+      - ".claude/**"
+      - ".codex/**"
+      - ".kiro/**"
+      - ".pi/**"
   pull_request:
     branches: [main]
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
+      - "openspec/**"
+      - "LICENSE"
+      - ".claude/**"
+      - ".codex/**"
+      - ".kiro/**"
+      - ".pi/**"
 
 concurrency:
   group: ci-${{ github.ref }}

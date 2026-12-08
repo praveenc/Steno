@@ -371,8 +371,8 @@ A failure SHALL add the footnote "Couldn't load models: " and a short reason und
 - **THEN** the picker shows the built-in list with no footnote
 
 ### Requirement: OpenRouter provider selection
-The provider picker SHALL offer OpenRouter (API key) alongside Amazon Bedrock, Anthropic, and kiro-cli.
-Selecting OpenRouter SHALL set the OpenRouter family, the `https://openrouter.ai/api/v1` endpoint, bearer authentication, the default model `openrouter/free`, and a key reference to the stored OpenRouter Keychain key when one is present and otherwise to the `OPENROUTER_API_KEY` environment variable, and SHALL persist them together.
+Selecting OpenRouter SHALL set and persist together the OpenRouter family, the `https://openrouter.ai/api/v1` endpoint, bearer authentication, and the default model `openrouter/free`.
+The key reference SHALL point at the stored OpenRouter Keychain key when one is present, and otherwise at the `OPENROUTER_API_KEY` environment variable.
 The picker SHALL read back OpenRouter as the selected provider when the settings hold the OpenRouter family.
 
 #### Scenario: Selecting OpenRouter

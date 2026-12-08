@@ -133,11 +133,11 @@ The name SHALL be the provider picker's label for the selected family: Amazon Be
 - **THEN** the Settings provider picker shows Kiro CLI (local login)
 
 ### Requirement: Provider selection
-The Settings surface SHALL let the user select the summarization provider among Amazon Bedrock (signed with SigV4), Anthropic (authenticated with an API key against the Anthropic Messages API), and the local kiro-cli login, with Amazon Bedrock as the default.
+The Settings surface SHALL let the user select the summarization provider among Amazon Bedrock (signed with SigV4), Anthropic (authenticated with an API key against the Anthropic Messages API), OpenRouter (authenticated with an API key), and the local kiro-cli login, with Amazon Bedrock as the default.
 Selecting a provider SHALL set its family, endpoint, authentication scheme, default model, and key reference together and persist them, so no provider is ever left with another provider's endpoint or credential pointer.
 Selecting Anthropic SHALL set the Anthropic Messages family, the `https://api.anthropic.com/v1` endpoint, the `x-api-key` authentication scheme, and a default Claude model, and SHALL point the key reference at the stored Keychain key when one is present and otherwise at the `ANTHROPIC_API_KEY` environment variable.
 Selecting the kiro-cli provider SHALL require no key or credential entry.
-The picker SHALL report the configured provider when it is Amazon Bedrock, Anthropic, or kiro-cli; any other configured family SHALL read as Amazon Bedrock so the picker always shows a valid selection.
+The picker SHALL report the configured provider when it is Amazon Bedrock, Anthropic, OpenRouter, or kiro-cli; any other configured family SHALL read as Amazon Bedrock so the picker always shows a valid selection.
 The selection SHALL persist to the settings file and take effect on the next summarization.
 
 #### Scenario: Amazon Bedrock is the default provider
@@ -370,3 +370,37 @@ A failure SHALL add the footnote "Couldn't load models: " and a short reason und
 - **WHEN** Settings > AI Provider opens and the live list has not returned yet
 - **THEN** the picker shows the built-in list with no footnote
 
+### Requirement: OpenRouter provider selection
+The provider picker SHALL offer OpenRouter (API key) alongside Amazon Bedrock, Anthropic, and kiro-cli.
+Selecting OpenRouter SHALL set the OpenRouter family, the `https://openrouter.ai/api/v1` endpoint, bearer authentication, the default model `openrouter/free`, and a key reference to the stored OpenRouter Keychain key when one is present and otherwise to the `OPENROUTER_API_KEY` environment variable, and SHALL persist them together.
+The picker SHALL read back OpenRouter as the selected provider when the settings hold the OpenRouter family.
+
+#### Scenario: Selecting OpenRouter
+- **WHEN** the user selects OpenRouter with no stored OpenRouter key
+- **THEN** the settings hold the OpenRouter family and endpoint, model `openrouter/free`, and a key reference to `OPENROUTER_API_KEY`, and they survive a reload
+
+#### Scenario: OpenRouter reads back
+- **WHEN** the settings hold the OpenRouter family
+- **THEN** the picker shows OpenRouter as the selected provider
+
+### Requirement: Keys stored per provider
+Each provider that takes an API key SHALL store it in its own Keychain item: Anthropic in account `provider-key` and OpenRouter in account `openrouter-key`, both under service `dev.steno.Steno`.
+Saving or removing a key SHALL act only on the active provider's item.
+
+#### Scenario: Keys do not overwrite each other
+- **WHEN** the user saves an Anthropic key, selects OpenRouter, and saves an OpenRouter key
+- **THEN** both keys stay stored, and selecting Anthropic again points at the Anthropic key
+
+### Requirement: OpenRouter model list and free filter
+With OpenRouter selected, the model list SHALL load live from `GET <endpoint>/models` and SHALL fall back to a built-in list headed by `openrouter/free` when the call fails.
+A model SHALL count as free when its id ends in `:free` or is `openrouter/free`.
+Settings SHALL offer a "Free models only" toggle, persisted in the settings file and off by default, that limits the list to free models.
+The configured model SHALL stay listed even when the filter would hide it.
+
+#### Scenario: Free filter on
+- **WHEN** the live list holds `openrouter/free`, `meta-llama/llama-4:free`, and `anthropic/claude-sonnet-5` and the filter is on
+- **THEN** the picker lists `openrouter/free` and `meta-llama/llama-4:free` only, plus the configured model if it is neither
+
+#### Scenario: Listing fails
+- **WHEN** the models call fails
+- **THEN** the picker shows the built-in list and the reason

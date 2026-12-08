@@ -315,6 +315,12 @@ private struct SummariesStep: View {
                     .disabled(summarization.keySource != .keychain)
             }
             KeyErrorRow(message: summarization.lastKeyError)
+            if summarization.selectedProvider == .openRouter {
+                Text("Create a key at openrouter.ai/keys. Steno starts on OpenRouter's free router, which costs nothing.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             Text("The key is stored in your macOS Keychain, never in a settings file.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)

@@ -279,6 +279,14 @@ final class SummarizationCoordinator {
                 token: token,
                 transport: transport
             )
+        case .openRouter:
+            return OpenRouterProvider(
+                baseURL: settings.endpointBaseURL,
+                model: settings.model,
+                token: token,
+                transport: transport,
+                maxTokens: settings.maxOutputTokens
+            )
         case .anthropicMessages:
             return AnthropicMessagesProvider(
                 baseURL: settings.endpointBaseURL,

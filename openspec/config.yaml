@@ -10,8 +10,8 @@ context: |
   without the app entry point.
   Build and test on the host only through Scripts/swift.sh build and
   Scripts/swift.sh test, never a bare swift.
-  Commits follow Conventional Commits and run only inside the
-  my-git-workspace container.
+  Commits follow Conventional Commits, are GPG-signed, and reach main
+  only through pull requests.
 
 rules:
   proposal:

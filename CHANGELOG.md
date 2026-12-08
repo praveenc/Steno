@@ -5,6 +5,28 @@ Keep a Changelog, and this project aims to follow Semantic Versioning.
 
 ## [Unreleased]
 
+Planned as 0.2.0.
+
+### Added
+
+- OpenRouter as a summarization provider: one API key reaches OpenRouter's models
+  through Chat Completions. The model list loads live, and a "Free models only"
+  toggle limits it to free models (ids ending in `:free`, and `openrouter/free`).
+  A fresh OpenRouter setup uses `openrouter/free`, which never bills.
+
+### Changed
+
+- Each API-key provider keeps its own Keychain item, so an Anthropic key and an
+  OpenRouter key no longer replace each other. Existing Anthropic keys keep working.
+
+### Fixed
+
+- The setup wizard's notes step shows the real default folder
+  (`~/.steno/summaries`) and marks Steno's folder as chosen, instead of a
+  folder name with no path and a greyed-out button.
+
+## [0.1.0] - 2026-12-07
+
 ### Added
 
 - Project scaffold: Swift package with a `StenoCore` library and a thin `Steno`

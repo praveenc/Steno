@@ -407,10 +407,10 @@ struct SummarizationSettingsModelTests {
         #expect(model.selectedProvider == .bedrockRuntimeSigV4)
     }
 
-    @Test("the picker offers Bedrock, Anthropic, and Kiro CLI, in that order, and nothing else")
+    @Test("the picker offers Bedrock, Anthropic, OpenRouter, and Kiro CLI, in that order, and nothing else")
     func selectableProviders() {
         // Both pickers iterate this array, so its contents are the picker's contents.
-        #expect(ProviderFamily.selectable == [.bedrockRuntimeSigV4, .anthropicMessages, .kiroCLI])
+        #expect(ProviderFamily.selectable == [.bedrockRuntimeSigV4, .anthropicMessages, .openRouter, .kiroCLI])
         #expect(!ProviderFamily.selectable.contains(.openAICompatible))
         // Every selectable family reads back as itself and has a label that names it.
         let (model, _, _) = makeModel()
@@ -419,7 +419,7 @@ struct SummarizationSettingsModelTests {
             #expect(model.selectedProvider == family)
         }
         #expect(ProviderFamily.selectable.map(\.displayName) == [
-            "Amazon Bedrock (SigV4)", "Anthropic (API key)", "Kiro CLI (local login)"
+            "Amazon Bedrock (SigV4)", "Anthropic (API key)", "OpenRouter (API key)", "Kiro CLI (local login)"
         ])
     }
 }

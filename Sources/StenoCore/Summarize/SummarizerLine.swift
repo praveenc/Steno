@@ -23,6 +23,7 @@ enum SummarizerLine {
         case .anthropicMessages: "Anthropic"
         case .bedrockRuntimeSigV4: "Amazon Bedrock"
         case .kiroCLI: "Kiro CLI"
+        case .openRouter: "OpenRouter"
         }
     }
 

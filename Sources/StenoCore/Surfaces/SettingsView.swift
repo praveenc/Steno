@@ -214,6 +214,9 @@ struct SettingsView: View {
                         await summarization.verifyAWSProfile()
                     }
                 }
+                if summarization.selectedProvider == .openRouter {
+                    Toggle("Free models only", isOn: $summarization.openRouterFreeOnly)
+                }
                 Picker("Model", selection: modelSelectionBinding) {
                     ForEach(pickerState.options) { option in
                         Text(option.label).tag(option.id)
@@ -429,6 +432,8 @@ struct SettingsView: View {
             return "Uses your local kiro-cli login. No key is stored."
         case .anthropicMessages:
             return "Calls the Anthropic Messages API with your API key, stored in the Keychain."
+        case .openRouter:
+            return "Calls OpenRouter with your API key, stored in the Keychain. Free models cost nothing but have daily limits."
         default:
             return "Signs Bedrock requests with AWS SigV4 from your AWS profile."
         }

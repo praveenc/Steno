@@ -5,7 +5,15 @@ import Observation
 /// behalf. A single fixed item; the settings key reference points at it.
 enum ProviderKeyStore {
     static let service = "dev.steno.Steno"
+    /// The Anthropic key's account (the original single key, so a saved key
+    /// keeps working).
     static let account = "provider-key"
+    static let openRouterAccount = "openrouter-key"
+
+    /// Each key provider's own item, so saving one key never replaces another.
+    static func account(for family: ProviderFamily) -> String {
+        family == .openRouter ? openRouterAccount : account
+    }
 }
 
 /// Backs the Settings page. Owns loading, editing, and persisting
@@ -126,11 +134,11 @@ final class SummarizationSettingsModel {
     /// in Steno's own folder.
     var notesVaultPath: String? { settings.notesVaultPath }
 
-    /// A human label for where notes are stored: the vault path, or a plain name
-    /// for Steno's own folder.
+    /// A human label for where notes are stored: the vault path, or the folder
+    /// summarization writes to (home shown as `~`), so first run names a real place.
     var notesDestinationDescription: String {
         if let vault = settings.notesVaultPath, !vault.isEmpty { return vault }
-        return "Steno's folder"
+        return (SummarizationCoordinator.resolveNotesDirectory(settings).path as NSString).abbreviatingWithTildeInPath
     }
 
     /// Store notes in an Obsidian vault (Steno writes into its `Steno`
@@ -187,15 +195,8 @@ final class SummarizationSettingsModel {
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         do {
-            try secrets.set(
-                trimmed,
-                service: ProviderKeyStore.service,
-                account: ProviderKeyStore.account
-            )
-            settings.keyReference = .keychain(
-                service: ProviderKeyStore.service,
-                account: ProviderKeyStore.account
-            )
+            try secrets.set(trimmed, service: ProviderKeyStore.service, account: activeKeyAccount)
+            settings.keyReference = .keychain(service: ProviderKeyStore.service, account: activeKeyAccount)
             lastKeyError = nil
             persist()
         } catch {
@@ -214,10 +215,7 @@ final class SummarizationSettingsModel {
     /// Keychain still holds it.
     func removeKey() {
         do {
-            try secrets.remove(
-                service: ProviderKeyStore.service,
-                account: ProviderKeyStore.account
-            )
+            try secrets.remove(service: ProviderKeyStore.service, account: activeKeyAccount)
         } catch {
             lastKeyError = "Could not remove the key from the Keychain: \(error.localizedDescription)"
             return
@@ -231,9 +229,19 @@ final class SummarizationSettingsModel {
     /// successful save or remove.
     private(set) var lastKeyError: String?
 
-    /// Whether the fixed `ProviderKeyStore` Keychain item currently holds a value.
-    private var hasStoredKey: Bool {
-        nonEmpty(secrets.value(service: ProviderKeyStore.service, account: ProviderKeyStore.account)) != nil
+    /// The active provider's Keychain account.
+    private var activeKeyAccount: String { ProviderKeyStore.account(for: settings.providerFamily) }
+
+    /// Whether `family`'s Keychain item currently holds a value.
+    private func hasStoredKey(for family: ProviderFamily) -> Bool {
+        nonEmpty(secrets.value(service: ProviderKeyStore.service, account: ProviderKeyStore.account(for: family))) != nil
+    }
+
+    /// The stored key for `family` when there is one, else its default.
+    private func keyReference(for family: ProviderFamily) -> KeyReference {
+        hasStoredKey(for: family)
+            ? .keychain(service: ProviderKeyStore.service, account: ProviderKeyStore.account(for: family))
+            : defaultKeyReference(for: family)
     }
 
     /// The key reference a family falls back to when no key is stored for it.
@@ -245,6 +253,8 @@ final class SummarizationSettingsModel {
             return .environment(AnthropicMessagesProvider.environmentKeyName)
         case .kiroCLI:
             return .kiroCLI
+        case .openRouter:
+            return .environment(OpenRouterProvider.environmentKeyName)
         case .openAICompatible:
             return SummarizationSettings.defaults.keyReference
         }
@@ -276,9 +286,14 @@ final class SummarizationSettingsModel {
             settings.reasoningEffort = d.reasoningEffort
             // A key the user already saved is used at once; otherwise fall back
             // to the shell variable so a key exported there works with no UI step.
-            settings.keyReference = hasStoredKey
-                ? .keychain(service: ProviderKeyStore.service, account: ProviderKeyStore.account)
-                : defaultKeyReference(for: .anthropicMessages)
+            settings.keyReference = keyReference(for: .anthropicMessages)
+        case .openRouter:
+            settings.providerFamily = .openRouter
+            settings.endpointBaseURL = OpenRouterProvider.defaultBaseURL
+            settings.authScheme = .bearer
+            settings.model = OpenRouterProvider.defaultModel
+            settings.reasoningEffort = d.reasoningEffort
+            settings.keyReference = keyReference(for: .openRouter)
         default:
             settings.providerFamily = .bedrockRuntimeSigV4
             settings.keyReference = .awsProfile(settings.awsProfileName)
@@ -412,10 +427,23 @@ final class SummarizationSettingsModel {
     /// The models the picker offers: the live list once it loaded for the
     /// current provider and profile, else the built-in list.
     var modelOptions: [ModelOption] {
-        guard let modelListing, modelListing.key == modelDiscoveryKey else {
-            return ModelCatalog.builtIn(for: selectedProvider)
+        let options = if let modelListing, modelListing.key == modelDiscoveryKey {
+            modelListing.listing.options
+        } else {
+            ModelCatalog.builtIn(for: selectedProvider)
         }
-        return modelListing.listing.options
+        guard selectedProvider == .openRouter, settings.openRouterFreeOnly else { return options }
+        return options.filter { ModelCatalog.isFreeOpenRouterModel($0.id) }
+    }
+
+    /// Whether the OpenRouter model list shows free models only. Persists on
+    /// change. The configured model stays listed either way (the picker adds it).
+    var openRouterFreeOnly: Bool {
+        get { settings.openRouterFreeOnly }
+        set {
+            settings.openRouterFreeOnly = newValue
+            persist()
+        }
     }
 
     /// Why the live list for the current provider failed, or nil.

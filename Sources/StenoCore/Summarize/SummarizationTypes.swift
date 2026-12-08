@@ -29,12 +29,14 @@ enum ProviderFamily: String, Codable, Sendable, CaseIterable {
     /// The local kiro-cli command-line tool. It owns authentication (a Builder ID
     /// or internal login) and model access, so Steno stores no key for it.
     case kiroCLI
+    /// OpenRouter's Chat Completions API with a bearer key; many models, some free.
+    case openRouter
 
     /// The families the provider picker offers, in display order. A family not
     /// listed here can still be configured on disk and summarizes normally, but
     /// the picker reads it as the first entry so it always shows a valid
     /// selection. Families are opened up one change at a time.
-    static let selectable: [ProviderFamily] = [.bedrockRuntimeSigV4, .anthropicMessages, .kiroCLI]
+    static let selectable: [ProviderFamily] = [.bedrockRuntimeSigV4, .anthropicMessages, .openRouter, .kiroCLI]
 
     /// Whether this family authenticates with a bearer or API key the user
     /// supplies. Bedrock signs with an AWS profile and kiro-cli owns its own
@@ -42,7 +44,7 @@ enum ProviderFamily: String, Codable, Sendable, CaseIterable {
     /// misread as a profile name.
     var usesProviderKey: Bool {
         switch self {
-        case .openAICompatible, .anthropicMessages: true
+        case .openAICompatible, .anthropicMessages, .openRouter: true
         case .bedrockRuntimeSigV4, .kiroCLI: false
         }
     }
@@ -52,7 +54,7 @@ enum ProviderFamily: String, Codable, Sendable, CaseIterable {
     var sendsReasoningEffort: Bool {
         switch self {
         case .openAICompatible: true
-        case .anthropicMessages, .bedrockRuntimeSigV4, .kiroCLI: false
+        case .anthropicMessages, .bedrockRuntimeSigV4, .kiroCLI, .openRouter: false
         }
     }
 
@@ -61,7 +63,7 @@ enum ProviderFamily: String, Codable, Sendable, CaseIterable {
     /// The OpenAI-compatible body sends no output limit; kiro-cli takes none.
     var sendsMaxOutputTokens: Bool {
         switch self {
-        case .anthropicMessages, .bedrockRuntimeSigV4: true
+        case .anthropicMessages, .bedrockRuntimeSigV4, .openRouter: true
         case .openAICompatible, .kiroCLI: false
         }
     }
@@ -74,6 +76,7 @@ enum ProviderFamily: String, Codable, Sendable, CaseIterable {
         case .anthropicMessages: "Anthropic (API key)"
         case .bedrockRuntimeSigV4: "Amazon Bedrock (SigV4)"
         case .kiroCLI: "Kiro CLI (local login)"
+        case .openRouter: "OpenRouter (API key)"
         }
     }
 }

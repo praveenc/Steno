@@ -5,9 +5,10 @@ For behavior see `openspec/specs/`; for history see `openspec/changes/archive/` 
 
 ## Active change
 
-None. `main` minus this STATUS commit is installed in `/Applications` (version 0.1.0, build 323, same tree; the build number was stamped before the 2026-12-07 history rewrite to a linear line, which a later signing pass may rewrite again); 589 tests pass; no open OpenSpec changes; no branches but `main`.
-The 2026-12-04 audit is done except one item: Stop Recording while the meeting is still live opens a new transcript on the next poll (`finishCurrentSession` calls `coordinator.reset()`), owner decision pending.
-Checked live on 2026-12-05: AWS profile picker and verification (001 verified; a missing profile shows the reason), Opus 5.5 defaults on migration, Maximum note length stepper and "Saved", backfill once per launch.
+`add-openrouter-provider` (PR #1, branch `feat/openrouter-provider`): OpenRouter provider with a free-models filter, per-provider Keychain keys, and the setup notes-step fix; VERSION 0.2.0.
+Tests pass (601) and CI is green; checked live by the owner on 2026-12-07.
+Next: run `openspec validate add-openrouter-provider --strict` and `openspec archive add-openrouter-provider` (the CLI is not installed on this Mac), merge PR #1, then tag `v0.2.0` on `main`.
+Screen Recording read "Not granted" on 2026-12-07 because of a grant left from an earlier ad-hoc build; `tccutil reset ScreenCapture dev.steno.Steno` and one fresh grant fixed it.
 
 Waiting on live checks:
 
@@ -25,6 +26,7 @@ Deferred by the owner: capturing a meeting with captions off (audio transcriptio
 
 ## Open follow-ups
 
+- 2026-12-04 audit, last item: Stop Recording while the meeting is still live opens a new transcript on the next poll (`finishCurrentSession` calls `coordinator.reset()`); owner decision pending.
 - The next WebEx call is the first live run of the screen-text caption reader (`fix-webex-caption-capture`); no WebEx transcript since 2026-11-20.
   The checks and the `Last caption OCR:` diagnostic are in its archived `tasks.md` (6.7).
 - Zoom "Time remaining" reset rule (audit item B8): blocked on live timer readings; proposal and design in `docs/zoom-time-remaining/`.

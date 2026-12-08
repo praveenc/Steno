@@ -315,6 +315,12 @@ private struct SummariesStep: View {
                     .disabled(summarization.keySource != .keychain)
             }
             KeyErrorRow(message: summarization.lastKeyError)
+            if summarization.selectedProvider == .openRouter {
+                Text("Create a key at openrouter.ai/keys. Steno starts on OpenRouter's free router, which costs nothing.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             Text("The key is stored in your macOS Keychain, never in a settings file.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
@@ -358,8 +364,13 @@ private struct VaultStep: View {
             HStack(spacing: 10) {
                 Button("Choose Vault\u{2026}") { summarization.chooseNotesVault() }
                     .buttonStyle(.borderedProminent)
-                Button("Keep in Steno's folder") { summarization.setNotesVault(nil) }
-                    .disabled(summarization.notesVaultPath == nil)
+                // A disabled button read as broken; show the active choice instead.
+                if summarization.notesVaultPath == nil {
+                    Label("Using Steno's folder", systemImage: "checkmark.circle.fill")
+                        .foregroundStyle(.secondary)
+                } else {
+                    Button("Use Steno's Folder Instead") { summarization.setNotesVault(nil) }
+                }
             }
             Text("Inside a vault, notes go in a Steno subfolder as YYYY-MM-DD Title.md with frontmatter. You can change this later in Settings.")
                 .font(.callout)

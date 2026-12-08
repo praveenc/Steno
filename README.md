@@ -86,6 +86,20 @@ Switching from an ad-hoc build to a signed one is itself a new requirement, so t
 The certificate is trusted by nothing but this setup: Gatekeeper rejects the app, which does not matter for a bundle built and run on the same Mac.
 The fixed bundle identifier keeps the app one entry in each privacy list, which is why there is only ever one installed bundle.
 
+## Testing a branch locally
+
+```bash
+Scripts/make-signing-identity.sh   # once per Mac, so rebuilds keep Accessibility and Screen Recording
+Scripts/install-local.sh           # build this checkout, replace /Applications/Steno.app, open it
+Scripts/reset-first-run.sh         # back up and clear the setup flag and settings, to see the wizard
+Scripts/reset-first-run.sh --restore
+```
+
+Steno keeps its state in `~/.steno`, outside the app, so reinstalling does not bring the setup wizard back; `reset-first-run.sh` does.
+It never touches transcripts or notes.
+`--keys` also deletes the stored provider keys, and `--permissions` also resets the Accessibility and Screen Recording grants; use those only to test those steps.
+Settings > Advanced > Run Setup Again reopens the wizard without clearing anything.
+
 ## Releasing a DMG
 
 `Scripts/make-dmg.sh` wraps `dist/Steno.app` in `dist/Steno-<VERSION>.dmg` (the app plus an `/Applications` link to drag it onto).

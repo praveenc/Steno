@@ -36,6 +36,8 @@ struct SummarizationSettings: Codable, Sendable, Equatable {
     /// The most tokens the model may write for one note (`max_tokens`). Sent
     /// only by the families where `ProviderFamily.sendsMaxOutputTokens`.
     var maxOutputTokens: Int
+    /// Whether the OpenRouter model list shows free models only.
+    var openRouterFreeOnly: Bool
 
     /// Bounds and step for `maxOutputTokens`, matching the Settings stepper.
     static let minMaxOutputTokens = 1024
@@ -64,7 +66,8 @@ struct SummarizationSettings: Codable, Sendable, Equatable {
         notesVaultPath: String? = nil,
         notesEditorAppPath: String? = nil,
         notesEditorChosen: Bool = false,
-        maxOutputTokens: Int = SummarizationSettings.defaultMaxOutputTokens
+        maxOutputTokens: Int = SummarizationSettings.defaultMaxOutputTokens,
+        openRouterFreeOnly: Bool = false
     ) {
         self.enabled = enabled
         self.providerFamily = providerFamily
@@ -81,6 +84,7 @@ struct SummarizationSettings: Codable, Sendable, Equatable {
         self.notesEditorAppPath = notesEditorAppPath
         self.notesEditorChosen = notesEditorChosen
         self.maxOutputTokens = SummarizationSettings.clampMaxOutputTokens(maxOutputTokens)
+        self.openRouterFreeOnly = openRouterFreeOnly
     }
 
     /// The AWS CLI's default profile name. A settings file that already names a
@@ -123,7 +127,7 @@ struct SummarizationSettings: Codable, Sendable, Equatable {
         case enabled, providerFamily, endpointBaseURL, model, reasoningEffort
         case authScheme, keyReference, awsProfileName, automaticOnEnd, minimumTranscriptCharacters
         case summariesDirectoryPath, notesVaultPath, notesEditorAppPath, notesEditorChosen
-        case maxOutputTokens
+        case maxOutputTokens, openRouterFreeOnly
     }
 
     // Decode leniently against defaults so a partial or older settings file still
@@ -148,6 +152,7 @@ struct SummarizationSettings: Codable, Sendable, Equatable {
         maxOutputTokens = SummarizationSettings.clampMaxOutputTokens(
             (try? c.decode(Int.self, forKey: .maxOutputTokens)) ?? d.maxOutputTokens
         )
+        openRouterFreeOnly = (try? c.decode(Bool.self, forKey: .openRouterFreeOnly)) ?? d.openRouterFreeOnly
     }
 
     /// Self-heal an older settings file that points a Claude model at a Bedrock

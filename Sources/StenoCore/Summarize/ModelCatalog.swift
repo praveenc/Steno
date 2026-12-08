@@ -64,6 +64,19 @@ enum ModelCatalog {
         "claude-opus-4.8", "claude-opus-4.7", "claude-sonnet-4.6"
     ].map { ModelOption(id: $0) }
 
+    /// Built-in OpenRouter models, shown until the live list loads and when it
+    /// fails. The free router heads it as the default.
+    static let openRouterModels: [ModelOption] = [
+        ModelOption(id: OpenRouterProvider.defaultModel, label: "Free router (picks a free model)")
+    ]
+
+    /// Whether an OpenRouter model is free: a `:free` variant, or the free
+    /// router. Pricing is not used, since some zero-priced entries are not chat
+    /// models.
+    static func isFreeOpenRouterModel(_ id: String) -> Bool {
+        id.hasSuffix(":free") || id == OpenRouterProvider.defaultModel
+    }
+
     /// The deadline for one live listing call. Settings shows the built-in list
     /// meanwhile, so it stays short.
     static let listTimeout: TimeInterval = 15
@@ -74,6 +87,7 @@ enum ModelCatalog {
         case .anthropicMessages: anthropicModels
         case .bedrockRuntimeSigV4, .openAICompatible: bedrockModels
         case .kiroCLI: kiroFallbackModels
+        case .openRouter: openRouterModels
         }
     }
 
@@ -264,6 +278,52 @@ enum ModelCatalog {
         return known + rest
     }
 
+    // MARK: - OpenRouter
+
+    /// List OpenRouter's models from the public `GET /models`. The free router
+    /// leads, then models by label. Any failure returns the built-in list with
+    /// the reason; this never throws.
+    static func discoverOpenRouter(
+        baseURL: URL = OpenRouterProvider.defaultBaseURL,
+        transport: HTTPTransport = listTransport
+    ) async -> ModelListing {
+        var request = URLRequest(url: baseURL.appendingPathComponent("models"))
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        do {
+            let (data, response) = try await transport.send(request)
+            guard (200..<300).contains(response.statusCode) else {
+                return ModelListing(options: openRouterModels, failure: "HTTP \(response.statusCode)")
+            }
+            let options = try parseOpenRouterModels(data)
+            guard !options.isEmpty else {
+                return ModelListing(options: openRouterModels, failure: "OpenRouter listed no models")
+            }
+            return ModelListing(options: options)
+        } catch {
+            return ModelListing(options: openRouterModels, failure: reason(error))
+        }
+    }
+
+    /// The `data[]` of OpenRouter's model list as options: the free router
+    /// first (added when absent), the rest sorted by label. An empty list stays
+    /// empty so the caller reports it.
+    static func parseOpenRouterModels(_ data: Data) throws -> [ModelOption] {
+        struct Page: Decodable {
+            struct Model: Decodable { let id: String; let name: String? }
+            let data: [Model]
+        }
+        guard let page = try? JSONDecoder().decode(Page.self, from: data) else {
+            throw SummarizationError.decode("OpenRouter returned an unreadable model list")
+        }
+        guard !page.data.isEmpty else { return [] }
+        var seen: Set<String> = [OpenRouterProvider.defaultModel]
+        let models = page.data
+            .filter { !$0.id.isEmpty && seen.insert($0.id).inserted }
+            .map { ModelOption(id: $0.id, label: $0.name) }
+            .sorted { $0.label.localizedStandardCompare($1.label) == .orderedAscending }
+        return openRouterModels + models
+    }
+
     // MARK: - Reasons
 
     private static func reason(_ error: Error) -> String {
@@ -326,6 +386,8 @@ actor ModelDiscovery {
                 region: key.region,
                 credentials: AWSCredentialResolver(profile: key.awsProfile)
             )
+        case .openRouter:
+            await ModelCatalog.discoverOpenRouter()
         case .anthropicMessages, .openAICompatible:
             ModelListing(options: ModelCatalog.builtIn(for: key.family))
         }

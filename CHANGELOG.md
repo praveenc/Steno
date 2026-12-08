@@ -48,3 +48,7 @@ Keep a Changelog, and this project aims to follow Semantic Versioning.
 - Repository conventions: OpenSpec spec-driven workflow, Conventional Commits, and a
   container-only git workflow.
 - Tracking files: README, AGENTS, STATUS, and this changelog; MIT license.
+
+### Changed
+
+- Git runs on the host with signed commits; the container-only git workflow is gone.

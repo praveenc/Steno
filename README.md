@@ -108,5 +108,4 @@ openspec validate --strict
 ## Contributing
 
 - Follow Conventional Commits (`type(scope): subject`).
-- All git and gh operations run inside the git-ops container. Never commit from the
-  host. See `AGENTS.md` for the container workflow.
+- Sign every commit.

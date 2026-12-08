@@ -25,10 +25,9 @@ and MCP layers are all removed. There is exactly one process and one app.
 2. Run `openspec list` and `openspec status --change <name>` to see artifact and task state.
 3. Continue the active change's `tasks.md`; do not start a new change until the current one is archived.
 
-## Build and test (run on the HOST, not the container)
+## Build and test
 
-The container has no Swift toolchain. Build and test on the host, through the
-wrapper that pins `swift` to Xcode:
+Build and test through the wrapper that pins `swift` to Xcode:
 
 ```bash
 Scripts/swift.sh build
@@ -56,13 +55,9 @@ Behavior changes go through OpenSpec, not ad-hoc edits:
 Specs use delta headers (`## ADDED/MODIFIED/REMOVED Requirements`), `### Requirement:`
 with SHALL/MUST, and `#### Scenario:` with `- **WHEN**` / `- **THEN**`.
 
-## Critical rule: commit only inside the container
+## Commits
 
-All `git` and `gh` operations MUST run inside the git-ops container (`my-git-workspace`),
-never on the host. The container pins the correct identity and credentials.
-
-- From the host, drive git through the container, for example:
-  `docker exec -w /workspace/repos/Steno my-git-workspace git status`
+- Sign every commit (`commit.gpgsign` is on in the global git config).
 - Follow Conventional Commits: `type(scope): subject` (imperative, no trailing period,
   subject under ~50 chars, body wrapped at 72).
 - Never use `git add -f`. Never add an agent co-author trailer.

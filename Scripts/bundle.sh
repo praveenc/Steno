@@ -17,8 +17,8 @@
 # "Signing and Accessibility"), and falls back to ad-hoc when it is not there.
 #
 # Version: CFBundleShortVersionString is the VERSION file at the repo root.
-# CFBundleVersion is the git commit count, read through the git-ops container
-# (git does not run on the host); without docker it is a YYYYMMDDHHMM stamp.
+# CFBundleVersion is STENO_BUILD when set, else the git commit count, else a
+# YYYYMMDDHHMM stamp.
 
 set -euo pipefail
 
@@ -43,17 +43,9 @@ if [[ ! -x "$BIN" ]]; then
 fi
 
 VERSION="$(tr -d '[:space:]' < "$ROOT/VERSION")"
-# The host's docker-github/repos tree is the container's /workspace/repos.
-case "$ROOT" in
-    */docker-github/repos/*) CONTAINER_ROOT="/workspace/repos/${ROOT#*/docker-github/repos/}" ;;
-    *) CONTAINER_ROOT="/workspace/repos/Steno" ;;
-esac
-BUILD=""
-if command -v docker >/dev/null 2>&1; then
-    BUILD="$(docker exec -w "$CONTAINER_ROOT" my-git-workspace git rev-list --count HEAD 2>/dev/null || true)"
-fi
+BUILD="${STENO_BUILD:-$(git -C "$ROOT" rev-list --count HEAD 2>/dev/null || true)}"
 if [[ "$BUILD" =~ ^[0-9]+$ ]]; then
-    echo "==> Version $VERSION, build $BUILD (git commit count in $CONTAINER_ROOT)"
+    echo "==> Version $VERSION, build $BUILD"
 else
     BUILD="$(date +%Y%m%d%H%M)"
     echo "==> Version $VERSION, build $BUILD (timestamp; git commit count unavailable)"
@@ -111,7 +103,11 @@ IDENTITY="${STENO_SIGNING_IDENTITY:-Steno Local Signing}"
 # signs with it all the same, and -v would hide it.
 if security find-identity -p codesigning | grep -qF "\"$IDENTITY\""; then
     echo "==> Signing with \"$IDENTITY\" (identifier $BUNDLE_ID)"
-    codesign --force --sign "$IDENTITY" --identifier "$BUNDLE_ID" "$APP_DIR"
+    # Notarization requires the hardened runtime and a secure timestamp; the
+    # local self-signed identity needs neither.
+    EXTRA=()
+    [[ "$IDENTITY" == "Developer ID Application"* ]] && EXTRA=(--options runtime --timestamp)
+    codesign --force --sign "$IDENTITY" --identifier "$BUNDLE_ID" ${EXTRA[@]+"${EXTRA[@]}"} "$APP_DIR"
 else
     echo "==> Signing ad-hoc (identifier $BUNDLE_ID); no \"$IDENTITY\" identity found"
     echo "    Each rebuild will need Accessibility and Screen Recording granted again."

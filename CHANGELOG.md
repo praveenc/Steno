@@ -48,7 +48,12 @@ Keep a Changelog, and this project aims to follow Semantic Versioning.
 - Repository conventions: OpenSpec spec-driven workflow, Conventional Commits, and a
   container-only git workflow.
 - Tracking files: README, AGENTS, STATUS, and this changelog; MIT license.
+- Release packaging: `Scripts/make-dmg.sh` wraps `Steno.app` in a drag-to-install
+  disk image, and a `Release` workflow builds and tests on a `v*` tag, then publishes
+  the DMG and its SHA-256 on a GitHub Release. Developer ID signing and notarization
+  run only when the Apple secrets are set; until then releases are signed ad-hoc.
 
 ### Changed
 
 - Git runs on the host with signed commits; the container-only git workflow is gone.
+  `Scripts/bundle.sh` reads the build number from git directly, or from `STENO_BUILD`.

@@ -86,6 +86,31 @@ Switching from an ad-hoc build to a signed one is itself a new requirement, so t
 The certificate is trusted by nothing but this setup: Gatekeeper rejects the app, which does not matter for a bundle built and run on the same Mac.
 The fixed bundle identifier keeps the app one entry in each privacy list, which is why there is only ever one installed bundle.
 
+## Releasing a DMG
+
+`Scripts/make-dmg.sh` wraps `dist/Steno.app` in `dist/Steno-<VERSION>.dmg` (the app plus an `/Applications` link to drag it onto).
+The `Release` workflow does this on GitHub: bump `VERSION`, add a `CHANGELOG.md` entry, commit, then push a matching tag.
+
+```bash
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+The workflow runs the tests, builds the app and the DMG, and publishes both the DMG and its SHA-256 on a GitHub Release.
+GitHub-hosted runners, macOS included, are free for public repositories.
+
+Without Apple signing secrets, the release is signed ad-hoc.
+macOS then blocks the first launch; users open it once through System Settings > Privacy & Security > "Open Anyway", and every update needs Accessibility and Screen Recording granted again.
+For a release that opens without a warning and keeps the grants across updates, join the Apple Developer Program and add these repository secrets; the workflow then signs with the Developer ID, notarizes, and staples:
+
+| Secret | Value |
+|---|---|
+| `DEVELOPER_ID_P12` | `base64 -i cert.p12` of the exported "Developer ID Application" certificate and key |
+| `DEVELOPER_ID_P12_PASSWORD` | The password set when exporting the `.p12` |
+| `NOTARY_KEY_P8` | `base64 -i AuthKey_XXXX.p8` of an App Store Connect API key (Developer role) |
+| `NOTARY_KEY_ID` | That key's ID |
+| `NOTARY_ISSUER_ID` | The issuer ID shown on the App Store Connect API keys page |
+
 ## Project layout
 
 | Path | What it holds |

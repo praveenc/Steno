@@ -1,0 +1,109 @@
+name: Release
+
+# Push a tag such as v0.1.0 (matching the VERSION file) to build Steno.dmg and
+# publish it on a GitHub Release. Free on GitHub-hosted runners for public repos.
+#
+# Signing is optional. With the five Apple secrets below set, the app and the
+# image are signed with a Developer ID, notarized, and stapled, so Gatekeeper
+# opens them without a warning. Without them, the build is signed ad-hoc and
+# users must allow it once in System Settings > Privacy & Security.
+#
+#   DEVELOPER_ID_P12           base64 of the exported "Developer ID Application" .p12
+#   DEVELOPER_ID_P12_PASSWORD  password of that .p12
+#   NOTARY_KEY_P8              base64 of an App Store Connect API key (.p8)
+#   NOTARY_KEY_ID              that key's ID
+#   NOTARY_ISSUER_ID           the App Store Connect issuer ID
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+
+jobs:
+  release:
+    name: Build and publish DMG
+    runs-on: macos-26
+    env:
+      HAS_SIGNING: ${{ secrets.DEVELOPER_ID_P12 != '' && secrets.NOTARY_KEY_P8 != '' }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # full history, for the commit-count build number
+
+      - name: Check the tag matches VERSION
+        run: |
+          version=$(tr -d '[:space:]' < VERSION)
+          if [ "${GITHUB_REF_NAME}" != "v$version" ]; then
+            echo "Tag ${GITHUB_REF_NAME} does not match VERSION ($version)." >&2
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "STENO_BUILD=$(git rev-list --count HEAD)" >> "$GITHUB_ENV"
+
+      - name: Select the newest installed Xcode
+        run: |
+          latest=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
+          echo "Using $latest"
+          sudo xcode-select -s "$latest/Contents/Developer"
+          echo "DEVELOPER_DIR=$latest/Contents/Developer" >> "$GITHUB_ENV"
+
+      - name: Test
+        run: Scripts/swift.sh test
+
+      - name: Import the Developer ID certificate
+        if: env.HAS_SIGNING == 'true'
+        env:
+          P12: ${{ secrets.DEVELOPER_ID_P12 }}
+          P12_PASSWORD: ${{ secrets.DEVELOPER_ID_P12_PASSWORD }}
+        run: |
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          kc_password=$(uuidgen)
+          echo "$P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$kc_password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$kc_password" "$keychain"
+          security import "$RUNNER_TEMP/cert.p12" -k "$keychain" -P "$P12_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -k "$kc_password" "$keychain" >/dev/null
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          rm "$RUNNER_TEMP/cert.p12"
+          identity=$(security find-identity -v -p codesigning "$keychain" | grep -o '"Developer ID Application[^"]*"' | head -1 | tr -d '"')
+          [ -n "$identity" ] || { echo "No Developer ID Application identity in the .p12." >&2; exit 1; }
+          echo "STENO_SIGNING_IDENTITY=$identity" >> "$GITHUB_ENV"
+
+      - name: Build the app bundle
+        run: Scripts/bundle.sh dist
+
+      - name: Build the disk image
+        run: Scripts/make-dmg.sh dist/Steno.app "dist/Steno-$VERSION.dmg"
+
+      - name: Notarize and staple
+        if: env.HAS_SIGNING == 'true'
+        env:
+          KEY_P8: ${{ secrets.NOTARY_KEY_P8 }}
+          KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
+        run: |
+          echo "$KEY_P8" | base64 --decode > "$RUNNER_TEMP/notary.p8"
+          xcrun notarytool submit "dist/Steno-$VERSION.dmg" \
+            --key "$RUNNER_TEMP/notary.p8" --key-id "$KEY_ID" --issuer "$ISSUER_ID" --wait
+          xcrun stapler staple "dist/Steno-$VERSION.dmg"
+          spctl --assess --type open --context context:primary-signature --verbose "dist/Steno-$VERSION.dmg"
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd dist
+          shasum -a 256 "Steno-$VERSION.dmg" > "Steno-$VERSION.dmg.sha256"
+          gh release create "$GITHUB_REF_NAME" "Steno-$VERSION.dmg" "Steno-$VERSION.dmg.sha256" \
+            --title "Steno $VERSION" --generate-notes --verify-tag
+
+      - name: Remove the signing keychain
+        if: always() && env.HAS_SIGNING == 'true'
+        run: security delete-keychain "$RUNNER_TEMP/signing.keychain-db" || true

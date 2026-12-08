@@ -130,7 +130,7 @@ struct SummarizationSettingsModelTests {
     func notesVaultSetAndClear() {
         let (model, url, _) = makeModel()
         #expect(model.notesVaultPath == nil)
-        #expect(model.notesDestinationDescription == "Steno's folder")
+        #expect(model.notesDestinationDescription.hasSuffix(".steno/summaries"))
 
         model.setNotesVault("  /Users/me/Vault  ")
         #expect(model.notesVaultPath == "/Users/me/Vault")
@@ -139,7 +139,7 @@ struct SummarizationSettingsModelTests {
 
         model.setNotesVault(nil)
         #expect(model.notesVaultPath == nil)
-        #expect(model.notesDestinationDescription == "Steno's folder")
+        #expect(model.notesDestinationDescription.hasSuffix(".steno/summaries"))
         #expect(SummarizationSettings.load(from: url).notesVaultPath == nil)
     }
 

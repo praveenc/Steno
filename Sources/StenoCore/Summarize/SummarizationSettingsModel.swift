@@ -126,11 +126,11 @@ final class SummarizationSettingsModel {
     /// in Steno's own folder.
     var notesVaultPath: String? { settings.notesVaultPath }
 
-    /// A human label for where notes are stored: the vault path, or a plain name
-    /// for Steno's own folder.
+    /// A human label for where notes are stored: the vault path, or the folder
+    /// summarization writes to (home shown as `~`), so first run names a real place.
     var notesDestinationDescription: String {
         if let vault = settings.notesVaultPath, !vault.isEmpty { return vault }
-        return "Steno's folder"
+        return (SummarizationCoordinator.resolveNotesDirectory(settings).path as NSString).abbreviatingWithTildeInPath
     }
 
     /// Store notes in an Obsidian vault (Steno writes into its `Steno`

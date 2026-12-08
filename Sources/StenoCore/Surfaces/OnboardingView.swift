@@ -358,8 +358,13 @@ private struct VaultStep: View {
             HStack(spacing: 10) {
                 Button("Choose Vault\u{2026}") { summarization.chooseNotesVault() }
                     .buttonStyle(.borderedProminent)
-                Button("Keep in Steno's folder") { summarization.setNotesVault(nil) }
-                    .disabled(summarization.notesVaultPath == nil)
+                // A disabled button read as broken; show the active choice instead.
+                if summarization.notesVaultPath == nil {
+                    Label("Using Steno's folder", systemImage: "checkmark.circle.fill")
+                        .foregroundStyle(.secondary)
+                } else {
+                    Button("Use Steno's Folder Instead") { summarization.setNotesVault(nil) }
+                }
             }
             Text("Inside a vault, notes go in a Steno subfolder as YYYY-MM-DD Title.md with frontmatter. You can change this later in Settings.")
                 .font(.callout)

@@ -81,14 +81,25 @@ struct SessionCoordinator {
         self.connectedResetMinPrior = connectedResetMinPrior
     }
 
+    /// True after a manual Stop while the stopped meeting is still tracked: its
+    /// polls report `idle` until it ends or a different meeting starts.
+    private(set) var ignoringStopped = false
+
     /// Clear any in-flight session without changing the configured timeouts.
-    /// Used when the session is finalized out of band (a manual Stop) so the
-    /// next observed meeting starts a fresh session rather than continuing the
-    /// one that already ended.
+    /// Used when watching is turned off, so turning it back on starts a fresh
+    /// session rather than continuing the one that already ended.
     mutating func reset() {
         current = nil
         lastActive = nil
         lastConnectedElapsed = nil
+        ignoringStopped = false
+    }
+
+    /// A manual Stop: keep tracking the current meeting so its later polls are
+    /// recognized as the same meeting, but report them as `idle`. Resetting
+    /// instead made the next poll start a new transcript for the same meeting.
+    mutating func ignoreCurrent() {
+        ignoringStopped = current != nil
     }
 
     enum Outcome: Equatable {
@@ -102,6 +113,26 @@ struct SessionCoordinator {
     mutating func advance(
         _ observation: MeetingObservation?,
         sourceProcessRunning: Bool = false,
+        now: Date
+    ) -> Outcome {
+        let outcome = track(observation, sourceProcessRunning: sourceProcessRunning, now: now)
+        guard ignoringStopped else { return outcome }
+        switch outcome {
+        case .continued, .idle:
+            return .idle
+        case .switched(_, let started), .started(let started):
+            ignoringStopped = false
+            return .started(started)
+        case .ended:
+            // Nothing is open to finalize: the Stop already did that.
+            ignoringStopped = false
+            return .idle
+        }
+    }
+
+    private mutating func track(
+        _ observation: MeetingObservation?,
+        sourceProcessRunning: Bool,
         now: Date
     ) -> Outcome {
         guard let obs = observation else {

@@ -131,6 +131,9 @@ final class CaptureEngine {
         // open so the status cannot read "Recording" with nothing watching and
         // a later start cannot continue a stale transcript.
         finishCurrentSession()
+        // Unlike a Stop, turning watching off forgets the meeting, so turning
+        // it back on records the same meeting afresh.
+        coordinator.reset()
     }
 
     /// Ask for Accessibility access. macOS shows its prompt only when Steno has
@@ -162,11 +165,13 @@ final class CaptureEngine {
     /// without stopping the watcher. Lets the user close out a session that the
     /// process-running grace is still holding open after a meeting ended, while
     /// Steno keeps watching for the next one. Finalizing here summarizes and
-    /// reveals the transcript exactly like a natural end.
+    /// reveals the transcript exactly like a natural end. A meeting still live
+    /// is then ignored until it ends or a different meeting starts, so the
+    /// next poll does not open a new transcript for it.
     func finishCurrentSession() {
         guard activeSession != nil || coordinator.current != nil else { return }
         finalize()
-        coordinator.reset()
+        coordinator.ignoreCurrent()
         phase = .idle
     }
 

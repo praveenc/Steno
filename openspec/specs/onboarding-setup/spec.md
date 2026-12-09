@@ -4,7 +4,9 @@
 The onboarding-setup capability defines the guided setup flow Steno shows on first launch.
 It walks the user through granting Accessibility access, choosing a summarization provider, and choosing where notes are stored, then records completion so the flow does not return on later launches.
 It also covers re-entering setup on demand and the flow's progress, transitions, and accessible states.
+
 ## Requirements
+
 ### Requirement: First-run setup presentation
 Steno SHALL present a guided setup flow the first time it launches and SHALL NOT present it on later launches once the user finishes it. Completion state SHALL persist across launches in a settings file and SHALL default to not completed.
 
@@ -119,3 +121,19 @@ Permission, configured, warning, and completion states SHALL use both an icon an
 - **WHEN** setup shows missing or granted permission, provider configuration, notes destination, or completion
 - **THEN** the state is understandable from its text and icon without depending only on color
 
+### Requirement: Model choice in the setup wizard
+The setup flow's summaries step SHALL let the user choose the model for the selected provider, with the same controls and the same persisted settings as the Settings surface.
+For Amazon Bedrock it SHALL also show the AWS profile picker and the sign-in status.
+For OpenRouter it SHALL also show the "Free models only" toggle.
+
+#### Scenario: Choosing a model in setup persists
+- **WHEN** the user picks a listed model in the summaries step
+- **THEN** that model is recorded in the settings file and Settings shows the same model
+
+#### Scenario: OpenRouter free filter in setup
+- **WHEN** the user selects OpenRouter in the summaries step
+- **THEN** the step shows the "Free models only" toggle and the model picker
+
+#### Scenario: Bedrock profile in setup
+- **WHEN** Amazon Bedrock is selected in the summaries step
+- **THEN** the step shows the AWS profile picker and its sign-in status above the model picker

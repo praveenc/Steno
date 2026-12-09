@@ -5,6 +5,27 @@ Keep a Changelog, and this project aims to follow Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-08
+
+### Added
+
+- The setup wizard's summaries step offers the model choice: the AWS profile and
+  sign-in status for Bedrock, "Free models only" for OpenRouter, the model picker,
+  and the Custom model field. Settings and the wizard share one view.
+
+### Changed
+
+- Specs are shortened so `openspec validate --specs --strict` passes. No behavior changes.
+- CI skips the build when a change touches only docs, specs, or agent config.
+
+### Fixed
+
+- Stop Recording during a live meeting no longer starts a new transcript on the
+  next poll. Steno ignores the stopped meeting until it ends; a different meeting
+  records at once.
+- Settings explains a stale Screen Recording grant: quit and reopen Steno, or
+  remove Steno from the list in System Settings and add it again.
+
 ## [0.2.0] - 2026-12-07
 
 ### Added

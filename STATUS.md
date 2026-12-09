@@ -5,11 +5,8 @@ For behavior see `openspec/specs/`; for history see `openspec/changes/archive/` 
 
 ## Active change
 
-`fix-stop-ignores-live-meeting` (branch `fix/stop-ignores-live-meeting`): Stop Recording ends the transcript, and Steno then ignores that same meeting until it ends (gone past the grace window) or a different meeting starts.
-Tasks done; validates strictly; covered by tests only. Waiting on the owner's live check: press Stop during a live meeting, expect no new transcript for it, and expect the next meeting to record. Archive after that check.
-
-0.2.0 is merged to `main` (PR #1) and the `add-openrouter-provider` change is archived (by hand: the `openspec` CLI is not installed on this Mac, so `openspec validate --strict` has not run on it).
-Next: push the `v0.2.0` tag; the Release workflow builds and publishes the DMG.
+None. 0.3.0 is prepared on `chore/release-0.3.0` (VERSION, CHANGELOG, both changes archived); after it merges, tag `v0.3.0` on `main`.
+Owner live checks still open for 0.3.0: press Stop during a live meeting (expect no new transcript, next meeting records); run the setup wizard once with OpenRouter and Bedrock.
 
 Waiting on live checks:
 
@@ -37,6 +34,8 @@ Deferred by the owner: capturing a meeting with captions off (audio transcriptio
 
 Each entry is archived under `openspec/changes/archive/<date>-<name>/`.
 
+- 2026-12-08 `fix-stop-ignores-live-meeting`: Stop ignores the stopped meeting until it ends.
+- 2026-12-08 `add-wizard-model-choice`: model choice in the setup wizard, shared with Settings.
 - 2026-12-07 `add-openrouter-provider`: OpenRouter provider with a free-models filter, per-provider Keychain keys, and the setup notes-step fix (0.2.0).
 - 2026-12-04 `sync-menu-bar-states`: the app-shell menu bar requirement names the No captions state.
 - 2026-12-04 `settings-feedback-and-summarizer-line`: a "Saved" mark in Settings, the summarizer named in Settings and the capture popover, and the watching dot's halo kept inside the capsule.

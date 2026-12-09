@@ -404,6 +404,113 @@ struct CaptureEngineTests {
         #expect(eng.activeSession?.title == "Design")
     }
 
+    // 2026-12-04 audit: Stop during a live meeting reset the coordinator, and
+    // the next poll opened a new transcript for the same meeting. The menu bar
+    // panel and the capture detail view both call finishCurrentSession(), so
+    // these tests cover both Stop controls.
+    private func spiedEngine(_ queue: [MeetingObservation?], dir: URL) -> (CaptureEngine, SpyNotifier) {
+        let spy = SpyNotifier()
+        let eng = CaptureEngine(
+            source: FakeMeetingSource(queue),
+            store: TranscriptStore(directory: dir),
+            authorizer: AlwaysTrustedAuthorizer(),
+            notifier: spy,
+            graceWindow: 90,
+            calendar: .current
+        )
+        return (eng, spy)
+    }
+
+    private func transcriptCount(_ dir: URL) throws -> Int {
+        try FileManager.default.contentsOfDirectory(atPath: dir.path).filter { $0.hasSuffix(".txt") }.count
+    }
+
+    @Test("Stop during a live meeting starts no new transcript on later polls")
+    func stopIgnoresLiveMeeting() throws {
+        let dir = tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let (eng, spy) = spiedEngine([
+            makeObs(id: "m-1", title: "Standup", text: "A\nB"),
+            makeObs(id: "m-1", title: "Standup", text: "B\nC"),
+            makeObs(id: "m-1", title: "Standup", text: "C\nD"),
+            makeObs(id: "m-1", title: "Standup", text: "D\nE")
+        ], dir: dir)
+        let base = Date(timeIntervalSinceReferenceDate: 5_000_000)
+
+        eng.tick(now: base)
+        eng.finishCurrentSession()
+        for i in 1...3 {
+            eng.tick(now: base.addingTimeInterval(Double(i) * 2))
+            #expect(eng.phase == .idle)
+            #expect(eng.activeSession == nil)
+            #expect(eng.recordingURL == nil)
+        }
+        #expect(spy.started == ["Standup"])
+        #expect(spy.saved.count == 1)
+        #expect(try transcriptCount(dir) == 1)
+    }
+
+    @Test("The stopped meeting ending clears the ignore")
+    func stoppedMeetingEndClearsIgnore() {
+        let dir = tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let (eng, spy) = spiedEngine([
+            makeObs(id: "m-1", title: "Standup", text: "A"),
+            makeObs(id: "m-1", title: "Standup", text: "B"),   // ignored
+            nil,                                               // gone past grace: ended
+            makeObs(id: "m-1", title: "Standup", text: "C")    // records again
+        ], dir: dir)
+        let base = Date(timeIntervalSinceReferenceDate: 5_000_000)
+
+        eng.tick(now: base)
+        eng.finishCurrentSession()
+        eng.tick(now: base.addingTimeInterval(2))
+        #expect(eng.phase == .idle)
+        eng.tick(now: base.addingTimeInterval(200))
+        eng.tick(now: base.addingTimeInterval(300))
+        #expect(eng.phase == .capturing)
+        #expect(spy.started == ["Standup", "Standup"])
+    }
+
+    @Test("A different meeting after Stop records at once")
+    func differentMeetingAfterStopRecords() {
+        let dir = tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let (eng, spy) = spiedEngine([
+            makeObs(id: "m-1", title: "Standup", text: "A"),
+            makeObs(id: "m-1", title: "Standup", text: "B"),   // ignored
+            makeObs(id: "m-2", title: "Design", text: "C")
+        ], dir: dir)
+        let base = Date(timeIntervalSinceReferenceDate: 5_000_000)
+
+        eng.tick(now: base)
+        eng.finishCurrentSession()
+        eng.tick(now: base.addingTimeInterval(2))
+        eng.tick(now: base.addingTimeInterval(4))
+        #expect(eng.phase == .capturing)
+        #expect(eng.activeSession?.meetingId == "m-2")
+        #expect(eng.capturedLineCount == 1)
+        #expect(spy.started == ["Standup", "Design"])
+        #expect(spy.saved.count == 1)   // Design is still open
+    }
+
+    @Test("Turning watching off does not ignore the meeting")
+    func stopPollingDoesNotIgnore() {
+        let dir = tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let (eng, spy) = spiedEngine([
+            makeObs(id: "m-1", title: "Standup", text: "A"),
+            makeObs(id: "m-1", title: "Standup", text: "B")
+        ], dir: dir)
+        let base = Date(timeIntervalSinceReferenceDate: 5_000_000)
+
+        eng.tick(now: base)
+        eng.stopPolling()
+        eng.tick(now: base.addingTimeInterval(2))
+        #expect(eng.phase == .capturing)
+        #expect(spy.started == ["Standup", "Standup"])
+    }
+
     @Test("Notifies on recording start and once on transcript save")
     func notifiesLifecycle() {
         let dir = tempDir()

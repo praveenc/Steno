@@ -5,7 +5,10 @@ For behavior see `openspec/specs/`; for history see `openspec/changes/archive/` 
 
 ## Active change
 
-None. 0.2.0 is merged to `main` (PR #1) and the `add-openrouter-provider` change is archived (by hand: the `openspec` CLI is not installed on this Mac, so `openspec validate --strict` has not run on it).
+`fix-stop-ignores-live-meeting` (branch `fix/stop-ignores-live-meeting`): Stop Recording ends the transcript, and Steno then ignores that same meeting until it ends (gone past the grace window) or a different meeting starts.
+Tasks done; validates strictly; covered by tests only. Waiting on the owner's live check: press Stop during a live meeting, expect no new transcript for it, and expect the next meeting to record. Archive after that check.
+
+0.2.0 is merged to `main` (PR #1) and the `add-openrouter-provider` change is archived (by hand: the `openspec` CLI is not installed on this Mac, so `openspec validate --strict` has not run on it).
 Next: push the `v0.2.0` tag; the Release workflow builds and publishes the DMG.
 
 Waiting on live checks:
@@ -24,7 +27,6 @@ Deferred by the owner: capturing a meeting with captions off (audio transcriptio
 
 ## Open follow-ups
 
-- 2026-12-04 audit, last item: Stop Recording while the meeting is still live opens a new transcript on the next poll (`finishCurrentSession` calls `coordinator.reset()`); owner decision pending.
 - The next WebEx call is the first live run of the screen-text caption reader (`fix-webex-caption-capture`); no WebEx transcript since 2026-11-20.
   The checks and the `Last caption OCR:` diagnostic are in its archived `tasks.md` (6.7).
 - Zoom "Time remaining" reset rule (audit item B8): blocked on live timer readings; proposal and design in `docs/zoom-time-remaining/`.

@@ -33,7 +33,9 @@ Steno SHALL detect an active meeting in Zoom, Cisco WebEx, or Slack by inspectin
 - **THEN** Steno reports that no meeting is active and does not create a session
 
 ### Requirement: Meeting identity and title
-For an active meeting, Steno SHALL derive a stable meeting identifier and a human-readable display title from the meeting application's Accessibility tree, preferring a meaningful subject over generic user-interface labels. A per-platform fallback label that names only the platform (for example a bare "Webex Meeting") SHALL be treated as a generic label, not a meaningful subject, and SHALL NOT be persisted as the display title. A window title that names the meeting application's own chrome rather than the meeting (for example WebEx's "Webex multitasking floating window", or a bare "Webex") SHALL likewise be treated as generic, so it can neither become the display title nor act as a session-split signal when the application moves the meeting between its windows. A label that names a screen-share view rather than the meeting (for example Zoom's "Kyla Wisniewski's screen, selected" share tab, selected or not, including a name Zoom has truncated) SHALL likewise be treated as generic, so a screen share can neither title a meeting nor split it. When the application exposes more than one in-meeting window, Steno SHALL prefer a window whose title is a meaningful subject. A session that began under the safe default title SHALL adopt the first meaningful subject the meeting later exposes, without being split.
+For an active meeting, Steno SHALL derive a stable meeting identifier and a human-readable display title from the meeting application's Accessibility tree, preferring a meaningful subject over generic user-interface labels.
+When the application exposes more than one in-meeting window, Steno SHALL prefer a window whose title is a meaningful subject.
+A session that began under the safe default title SHALL adopt the first meaningful subject the meeting later exposes, without being split.
 
 #### Scenario: Meaningful title available
 - **WHEN** the meeting exposes a meaningful subject in its Accessibility tree
@@ -43,14 +45,6 @@ For an active meeting, Steno SHALL derive a stable meeting identifier and a huma
 - **WHEN** the only title the Accessibility tree exposes is a generic user-interface string
 - **THEN** Steno uses a safe default title rather than persisting the generic label
 
-#### Scenario: A platform-only fallback label is treated as generic
-- **WHEN** a reader can find no meaningful window title and falls back to a label that names only the platform, such as "Webex Meeting"
-- **THEN** Steno uses the safe default title rather than persisting the platform-only label, so the label cannot stand in as a real subject or act as a meeting's only session-split signal
-
-#### Scenario: The meeting moving between windows does not split it
-- **WHEN** a WebEx meeting alternates between its main window, titled with the meeting subject, and its multitasking floating window, while the call continues
-- **THEN** Steno keeps one session and one transcript for the whole call
-
 #### Scenario: The subject window is preferred
 - **WHEN** WebEx exposes both a chrome-titled in-meeting window and a window titled with the meeting subject
 - **THEN** Steno reads the title, and searches for captions first, in the subject window
@@ -58,6 +52,27 @@ For an active meeting, Steno SHALL derive a stable meeting identifier and a huma
 #### Scenario: A fallback-titled session adopts the real title
 - **WHEN** a session began while only a generic title was available and the meeting later exposes a meaningful subject
 - **THEN** the same session continues and its transcript is recorded under that subject
+
+### Requirement: Platform and chrome labels are generic
+A per-platform fallback label that names only the platform SHALL be treated as a generic label, not a meaningful subject, and SHALL NOT be persisted as the display title.
+A window title that names the meeting application's own chrome rather than the meeting SHALL likewise be treated as generic.
+A chrome window title SHALL neither become the display title nor act as a session-split signal when the application moves the meeting between its windows.
+
+#### Scenario: A platform-only fallback label is treated as generic
+- **WHEN** a reader can find no meaningful window title and falls back to a label that names only the platform, such as a bare "Webex Meeting"
+- **THEN** Steno uses the safe default title rather than persisting the platform-only label, so the label cannot stand in as a real subject or act as a meeting's only session-split signal
+
+#### Scenario: A chrome window title is generic
+- **WHEN** the only window title a reader finds names the application's chrome, such as WebEx's "Webex multitasking floating window" or a bare "Webex"
+- **THEN** Steno uses the safe default title rather than persisting the chrome title
+
+#### Scenario: The meeting moving between windows does not split it
+- **WHEN** a WebEx meeting alternates between its main window, titled with the meeting subject, and its multitasking floating window, while the call continues
+- **THEN** Steno keeps one session and one transcript for the whole call
+
+### Requirement: Screen-share view labels are generic
+A label that names a screen-share view rather than the meeting SHALL be treated as generic, whether the share tab is selected or not, and including a name Zoom has truncated.
+A screen-share view label SHALL neither title a meeting nor split it.
 
 #### Scenario: A screen-share view label is generic
 - **WHEN** the only title a reader finds is a Zoom screen-share view label such as "Kyla Wisniewski's screen, selected" or "Rodolfo Rodriguez...'s screen"
@@ -72,8 +87,9 @@ For an active meeting, Steno SHALL derive a stable meeting identifier and a huma
 - **THEN** the same session continues and its transcript is recorded under the topic
 
 ### Requirement: Live transcript capture
-While a meeting is active and Accessibility permission is granted, Steno SHALL read the meeting's live caption or transcript text from the Accessibility tree on a debounced interval and SHALL append only newly appeared text to the current session, without duplicating text already captured. Meeting-information rows the application shows in the same window (for example "Access Code: ...", "Host: ...", "Meeting number: ...") SHALL NOT be read as caption text. Messages in the meeting's chat panel SHALL NOT be read as caption text. When WebEx shows captions with no caption text exposed through Accessibility (WebEx 46.9, recognized by its button-only caption-controls window), Steno SHALL read the captions from the on-screen text of the bottom strip of the meeting window, only after the structured Accessibility caption readers have found nothing, only from that window, and only with the macOS Screen Recording permission, which Steno SHALL request at most once per launch; while that controls window is present, Steno SHALL NOT read free-form "Name: text" values from the Accessibility tree as captions. Without that permission Steno SHALL capture nothing from that window and SHALL otherwise behave as if the fallback did not exist. The screen-text fallback SHALL keep its speaker spellings and its last result per meeting, SHALL NOT add to a meeting text it read before that meeting began, and SHALL read the strip on every poll while no earlier read is still running, with at most one read running at a time.
-Each poll SHALL read each Accessibility value of the meeting application at most once, SHALL NOT read beneath the application's menu bars except for a diagnostic dump, and SHALL NOT descend into an element listed as its own child or window.
+While a meeting is active and Accessibility permission is granted, Steno SHALL read the meeting's live caption or transcript text from the Accessibility tree on a debounced interval and SHALL append only newly appeared text to the current session, without duplicating text already captured.
+Meeting-information rows the application shows in the same window SHALL NOT be read as caption text.
+Messages in the meeting's chat panel SHALL NOT be read as caption text.
 
 #### Scenario: New caption line appears
 - **WHEN** a new line of caption text appears in the meeting application
@@ -92,7 +108,7 @@ Each poll SHALL read each Accessibility value of the meeting application at most
 - **THEN** Steno appends nothing to the current session
 
 #### Scenario: A meeting-information row is not a caption
-- **WHEN** the meeting window shows a row such as "Access Code: 24820641177" and no caption text
+- **WHEN** the meeting window shows a row such as "Access Code: 24820641177", "Host: ...", or "Meeting number: ..." and no caption text
 - **THEN** Steno captures no line from that row
 
 #### Scenario: A chat message is not a caption
@@ -103,9 +119,33 @@ Each poll SHALL read each Accessibility value of the meeting application at most
 - **WHEN** a WebEx chat message cell's description ends "Press Enter to navigate to the action buttons" (WebEx 46.10, 2026-11-20) rather than "Press Enter key to navigate to the action buttons"
 - **THEN** Steno captures no line from it
 
+### Requirement: WebEx screen-text caption fallback
+When WebEx shows captions with no caption text exposed through Accessibility (WebEx 46.9, recognized by its button-only caption-controls window), Steno SHALL read the captions from the on-screen text of the bottom strip of the meeting window.
+Steno SHALL use this screen-text fallback only after the structured Accessibility caption readers have found nothing, and only from that window.
+
 #### Scenario: WebEx captions with no Accessibility text are read from the screen
 - **WHEN** WebEx shows its button-only caption-controls window, no structured Accessibility caption reader finds text, and Screen Recording is granted
 - **THEN** Steno recognizes the "Name: text" lines in the bottom strip of the meeting window and appends them to the session, collapsing a line that grows across reads into one line, including when the speaker's name is truncated differently between reads
+
+### Requirement: No free-form captions beside the WebEx caption controls
+While the WebEx caption-controls window is present, Steno SHALL NOT read free-form "Name: text" values from the Accessibility tree as captions.
+
+#### Scenario: A free-form value is not a caption
+- **WHEN** the caption-controls window is present and the Accessibility tree holds a free-form "Name: text" value
+- **THEN** Steno captures no line from that value
+
+### Requirement: Screen-text fallback permission
+The screen-text fallback SHALL read only with the macOS Screen Recording permission, which Steno SHALL request at most once per launch.
+Without that permission Steno SHALL capture nothing from that window and SHALL otherwise behave as if the fallback did not exist.
+
+#### Scenario: The screen-text fallback without Screen Recording
+- **WHEN** the caption-controls window is present and Screen Recording is not granted
+- **THEN** Steno asks for the permission at most once per launch and captures nothing, not even a chat notification
+
+### Requirement: Screen-text fallback state and pacing
+The screen-text fallback SHALL keep its speaker spellings and its last result per meeting.
+The screen-text fallback SHALL NOT add to a meeting text it read before that meeting began.
+The screen-text fallback SHALL read the strip on every poll while no earlier read is still running, with at most one read running at a time.
 
 #### Scenario: One speaker keeps one name across screen-text misreads
 - **WHEN** screen-text reads of one person's growing caption spell the truncated name differently, for example "Ben Schiborr(He...", "Ben Schiborr (He..", or with a Cyrillic "Н" for "H"
@@ -119,9 +159,10 @@ Each poll SHALL read each Accessibility value of the meeting application at most
 - **WHEN** the screen-text fallback is in use and polls arrive about every 1.5 seconds, each up to 0.2 seconds early or late, and each read finishes before the next poll
 - **THEN** every poll starts a screen read, and no two reads run at once
 
-#### Scenario: The screen-text fallback without Screen Recording
-- **WHEN** the caption-controls window is present and Screen Recording is not granted
-- **THEN** Steno asks for the permission at most once per launch and captures nothing, not even a chat notification
+### Requirement: Bounded Accessibility reads per poll
+Each poll SHALL read each Accessibility value of the meeting application at most once.
+A poll SHALL NOT read beneath the application's menu bars except for a diagnostic dump.
+A poll SHALL NOT descend into an element listed as its own child or window.
 
 #### Scenario: A poll reads each value once
 - **WHEN** the readers of one poll walk the same meeting application tree several times
@@ -136,11 +177,8 @@ Each poll SHALL read each Accessibility value of the meeting application at most
 - **THEN** the readers walk the root once and the poll costs what it costs unlocked
 
 ### Requirement: Capture session lifecycle
-Steno SHALL begin a capture session when a meeting becomes active and SHALL end it when the meeting ends, the meeting application exits, or a new meeting is detected. A leave-then-rejoin of the same meeting within a configurable grace window SHALL continue the same session rather than starting a new one.
-
-A new meeting SHALL be detected by any of: the meeting platform changing; the meeting identity changing to a different non-empty identifier; the meeting title changing from one non-empty title to a different non-empty title; or, for a platform that exposes an elapsed-since-join timer, that timer resetting, which is inferred when the timer drops by at least a threshold amount (60 seconds) from a substantial prior value (not on any smaller decrease, and regardless of the exact new value, since a new meeting's first readable timer value is often tens of seconds to a couple of minutes rather than near zero), so that parse jitter or an early-meeting dip does not split a single meeting while a genuine new join still does. These signals SHALL split two back-to-back meetings into separate transcripts even when the meeting identifier is empty, without splitting a single continuous meeting. A platform that exposes only a title (no stable identifier and no elapsed timer) relies on the title-change signal alone, so two back-to-back meetings on that platform that share a title are not split.
-
-For a platform that reports whether its capture process is still running, a meeting SHALL be considered active while that platform's own process runs even when the meeting window and captions are momentarily out of reach (for example a popped-out floating video window during a screen share or minimize), held on a longer process-running grace, so that a single meeting is not split when the main meeting window is temporarily unreachable. Only the process of the platform that produced the active session SHALL hold it; another platform's idle application SHALL NOT keep a finished session open. The process-running grace SHALL be at least as long as the configured ordinary grace window, so a screen share can never end a meeting sooner than a closed application would. A platform that does not report a running capture process is held on the ordinary grace window instead.
+Steno SHALL begin a capture session when a meeting becomes active and SHALL end it when the meeting ends, the meeting application exits, or a new meeting is detected.
+A leave-then-rejoin of the same meeting within a configurable grace window SHALL continue the same session rather than starting a new one.
 
 #### Scenario: Meeting ends
 - **WHEN** an active meeting ends or its application exits
@@ -150,9 +188,9 @@ For a platform that reports whether its capture process is still running, a meet
 - **WHEN** the user leaves the meeting and rejoins the same meeting within the grace window
 - **THEN** Steno continues capturing into the same session and the same file
 
-#### Scenario: A meeting stays active while the video is floating during a screen share
-- **WHEN** the platform reports its capture process is still running while the meeting video pops out to a floating window during a screen share or minimize, so the main meeting window and captions are out of reach
-- **THEN** Steno keeps the session active and does not split the transcript, resuming caption capture when the full window returns
+### Requirement: New meeting detection
+A new meeting SHALL be detected by any of: the meeting platform changing; the meeting identity changing to a different non-empty identifier; the meeting title changing from one non-empty title to a different non-empty title; or, for a platform that exposes an elapsed-since-join timer, that timer resetting.
+These signals SHALL split two back-to-back meetings into separate transcripts even when the meeting identifier is empty, without splitting a single continuous meeting.
 
 #### Scenario: A different meeting starts
 - **WHEN** a meeting with a different non-empty identifier becomes active
@@ -161,6 +199,20 @@ For a platform that reports whether its capture process is still running, a meet
 #### Scenario: A meeting on a different platform starts
 - **WHEN** an active session's platform is one meeting application and the next observation comes from a different meeting application, even with an empty identifier and the same or a generic title
 - **THEN** Steno ends the previous session and begins a new one, so the second platform's captions never land in the first platform's transcript
+
+#### Scenario: Back-to-back meetings split by a title change
+- **WHEN** the active meeting's non-empty title changes to a different non-empty title
+- **THEN** Steno ends the previous session and begins a new one
+
+#### Scenario: A title-only platform does not split two same-titled meetings
+- **WHEN** a platform that exposes only a title (no stable identifier and no elapsed timer) runs two back-to-back meetings that carry the same non-empty title, within the grace window
+- **THEN** Steno cannot detect a new meeting from the title alone and continues one session, because that platform relies on the title-change signal alone
+
+### Requirement: Elapsed timer reset detection
+A reset of the elapsed-since-join timer SHALL be inferred when the timer drops by at least a threshold amount (60 seconds) from a substantial prior value.
+A smaller decrease SHALL NOT be inferred as a reset.
+The inference SHALL hold regardless of the exact new value, since a new meeting's first readable timer value is often tens of seconds to a couple of minutes rather than near zero.
+Parse jitter or an early-meeting dip SHALL NOT split a single meeting, while a genuine new join still does.
 
 #### Scenario: Back-to-back meetings with empty identifiers split by the connected-time reset
 - **WHEN** one meeting ends and another begins within the grace window, both with an empty identifier, and the platform's elapsed-since-join timer drops by a large amount from a substantial prior value on the new join
@@ -174,14 +226,6 @@ For a platform that reports whether its capture process is still running, a meet
 - **WHEN** the new meeting's first readable elapsed-since-join value is tens of seconds to a couple of minutes (because of join latency, timer render delay, or a screen share hiding the timer), following a substantial prior value
 - **THEN** Steno detects the large drop and splits the transcript
 
-#### Scenario: Back-to-back meetings split by a title change
-- **WHEN** the active meeting's non-empty title changes to a different non-empty title
-- **THEN** Steno ends the previous session and begins a new one
-
-#### Scenario: A title-only platform does not split two same-titled meetings
-- **WHEN** a platform that exposes no stable identifier and no elapsed timer runs two back-to-back meetings that carry the same non-empty title, within the grace window
-- **THEN** Steno cannot detect a new meeting from the title alone and continues one session, because the title-change signal is the only one available to that platform
-
 #### Scenario: A single meeting is not split by normal timer advancement
 - **WHEN** an active meeting continues and its elapsed-since-join timer increases across polls
 - **THEN** Steno continues the same session and does not split the transcript
@@ -189,6 +233,19 @@ For a platform that reports whether its capture process is still running, a meet
 #### Scenario: A mid-meeting reconnect does not split the session
 - **WHEN** the meeting reconnects mid-session and the elapsed-since-join timer keeps counting from the original join rather than dropping
 - **THEN** Steno continues the same session and does not split the transcript
+
+### Requirement: Process-running grace
+For a platform that reports whether its capture process is still running, a meeting SHALL be considered active while that platform's own process runs, even when the meeting window and captions are momentarily out of reach, held on a longer process-running grace.
+This SHALL keep a single meeting from splitting while its main meeting window is temporarily unreachable.
+A platform that does not report a running capture process SHALL be held on the ordinary grace window instead.
+
+#### Scenario: A meeting stays active while the video is floating during a screen share
+- **WHEN** the platform reports its capture process is still running while the meeting video pops out to a floating window during a screen share or minimize, so the main meeting window and captions are out of reach
+- **THEN** Steno keeps the session active and does not split the transcript, resuming caption capture when the full window returns
+
+### Requirement: Process-running grace limits
+Only the process of the platform that produced the active session SHALL hold it; another platform's idle application SHALL NOT keep a finished session open.
+The process-running grace SHALL be at least as long as the configured ordinary grace window, so a screen share can never end a meeting sooner than a closed application would.
 
 #### Scenario: Another platform's idle application does not hold a finished session
 - **WHEN** a session on a platform that does not report a running process (or whose process has exited) loses its meeting, while a different platform's application is open with no meeting
@@ -199,7 +256,7 @@ For a platform that reports whether its capture process is still running, a meet
 - **THEN** Steno holds the session for at least the configured grace window
 
 ### Requirement: Transcript file output
-Each capture session SHALL be written to a single plain-text file in a dedicated capture directory, named with the platform, the meeting identifier, and the session start timestamp, so a later processing stage can find and consume it. Updates to the transcript file SHALL be atomic: the file path SHALL always resolve to a complete transcript, either the previous full state or the new full state, and SHALL NOT be observable in a partially written state, so an interrupted write never corrupts the transcript.
+Each capture session SHALL be written to a single plain-text file in a dedicated capture directory, named with the platform, the meeting identifier, and the session start timestamp, so a later processing stage can find and consume it.
 
 #### Scenario: Session start creates one file
 - **WHEN** a capture session begins
@@ -208,6 +265,10 @@ Each capture session SHALL be written to a single plain-text file in a dedicated
 #### Scenario: Lines append in order
 - **WHEN** the session is active and new transcript text is captured
 - **THEN** Steno appends that text to the session's single file in the order it was captured
+
+### Requirement: Atomic transcript updates
+Updates to the transcript file SHALL be atomic: the file path SHALL always resolve to a complete transcript, either the previous full state or the new full state.
+The transcript file SHALL NOT be observable in a partially written state, so an interrupted write never corrupts the transcript.
 
 #### Scenario: An update to shorter content leaves no stale remainder
 - **WHEN** the deduplicated transcript is rewritten to content shorter than what is already on disk
@@ -237,7 +298,8 @@ Steno SHALL begin watching for meetings automatically when it launches, without 
 - **THEN** Steno keeps watching and continues to capture and summarize meetings
 
 ### Requirement: Configurable grace window
-The leave and rejoin grace window SHALL default to 15 seconds and SHALL be configurable by the user from Settings within a bounded range of 15 to 180 seconds, in 15 second steps. A change to the grace window SHALL apply to the running capture without requiring a relaunch and SHALL persist across launches. A stored value written before the 15 second floor existed that equals the old 30 second floor SHALL load as 15 seconds, once. Whenever loading changes a stored value (that move, clamping, or rounding to a step), Steno SHALL write the settings file at launch, so the file always says what Steno uses; a settings file that already matches, or one that does not exist, SHALL NOT be written.
+The leave and rejoin grace window SHALL default to 15 seconds and SHALL be configurable by the user from Settings within a bounded range of 15 to 180 seconds, in 15 second steps.
+A change to the grace window SHALL apply to the running capture without requiring a relaunch and SHALL persist across launches.
 
 #### Scenario: Default grace window
 - **WHEN** Steno runs without a stored grace window preference
@@ -255,6 +317,11 @@ The leave and rejoin grace window SHALL default to 15 seconds and SHALL be confi
 - **WHEN** the user presses the Settings stepper's down arrow from any value
 - **THEN** the wait moves down in 15 second steps and stops at 15 seconds
 
+### Requirement: Grace window settings normalization
+A stored value written before the 15 second floor existed that equals the old 30 second floor SHALL load as 15 seconds, once.
+Whenever loading changes a stored value (that move, clamping, or rounding to a step), Steno SHALL write the settings file at launch, so the file always says what Steno uses.
+A settings file that already matches, or one that does not exist, SHALL NOT be written.
+
 #### Scenario: The old floor moves to the new one
 - **WHEN** Steno loads a settings file written before this change that stores a 30 second wait
 - **THEN** it uses 15 seconds, and a 30 second wait the user chooses afterwards is kept
@@ -264,11 +331,17 @@ The leave and rejoin grace window SHALL default to 15 seconds and SHALL be confi
 - **THEN** the file holds the value Settings shows and the engine uses before the user changes anything
 
 ### Requirement: Automatic watching and resume
-Steno SHALL watch for meetings without a manual start control. When Accessibility permission is granted and automatic watching is enabled, Steno SHALL be watching. When permission is not granted at launch, Steno SHALL resume watching automatically once permission transitions to granted, without a relaunch and without a manual action. Enabling the automatic-watching setting while the app is running SHALL start watching, and disabling it SHALL stop watching and SHALL finalize any active capture session, so the status never reports a recording while nothing is being watched and a later start never continues a stale transcript.
+Steno SHALL watch for meetings without a manual start control.
+When Accessibility permission is granted and automatic watching is enabled, Steno SHALL be watching.
+When permission is not granted at launch, Steno SHALL resume watching automatically once permission transitions to granted, without a relaunch and without a manual action.
 
 #### Scenario: Permission granted after launch
 - **WHEN** Steno launched without Accessibility permission and the user later grants it
 - **THEN** Steno resumes watching automatically without the user starting capture manually
+
+### Requirement: Toggling automatic watching while running
+Enabling the automatic-watching setting while the app is running SHALL start watching.
+Disabling it SHALL stop watching and SHALL finalize any active capture session, so the status never reports a recording while nothing is being watched and a later start never continues a stale transcript.
 
 #### Scenario: Enabling watching while running
 - **WHEN** automatic watching is off and the user turns it on in Settings
@@ -283,7 +356,10 @@ Steno SHALL watch for meetings without a manual start control. When Accessibilit
 - **THEN** Steno finalizes the transcript, writes its sidecar, publishes the saved transcript, and reports an idle status; turning watching back on begins a fresh session
 
 ### Requirement: Persistent capture status indicator
-Steno SHALL present a capture status capsule in the center of the main window's toolbar on every page. The capsule SHALL show whether Steno is watching, not watching, recording, recording a meeting that has no captions, or needs Accessibility permission, each with a symbol and a text label, and SHALL show a live indicator while watching or recording. The live indicator's halo SHALL be drawn from the clock around a dot that never moves and SHALL stay inside the capsule, including as the capsule first appears. While recording it SHALL show the active meeting's title and a running elapsed time. Clicking the capsule SHALL open a detail view exposing the platform and captured line count while recording, a Stop Recording control that ends the session like a natural meeting end, the last saved transcript with Summarize and Reveal actions, and, when permission is missing, an explanation that points to the banner's grant control. The detail view SHALL NOT be a second place that asks for the permission, and the indicator SHALL NOT offer a manual start control. When a meeting has been live for 15 seconds without a single caption line, the capsule SHALL show a No captions state naming the platform whose captions to turn on, and Steno SHALL post one notification for that meeting; the state SHALL clear when a caption arrives and SHALL reset for the next meeting.
+Steno SHALL present a capture status capsule in the center of the main window's toolbar on every page.
+The capsule SHALL show whether Steno is watching, not watching, recording, recording a meeting that has no captions, or needs Accessibility permission, each with a symbol and a text label.
+The capsule SHALL show a live indicator while watching or recording.
+While recording it SHALL show the active meeting's title and a running elapsed time.
 
 #### Scenario: Recording in progress
 - **WHEN** a capture session is active
@@ -293,13 +369,22 @@ Steno SHALL present a capture status capsule in the center of the main window's 
 - **WHEN** Steno is watching and no meeting is active
 - **THEN** the toolbar capsule shows a watching state with a live indicator
 
+#### Scenario: Status reachable from a non-Notes surface
+- **WHEN** the user is on the Settings page
+- **THEN** the toolbar shows the same capture status capsule, and opening it presents the same detail view as on the Notes surface
+
+### Requirement: Capture status detail view
+Clicking the capsule SHALL open a detail view exposing the platform and captured line count while recording, a Stop Recording control that ends the session like a natural meeting end, the last saved transcript with Summarize and Reveal actions, and, when permission is missing, an explanation that points to the banner's grant control.
+The detail view SHALL NOT be a second place that asks for the permission, and the indicator SHALL NOT offer a manual start control.
+
 #### Scenario: Permission missing
 - **WHEN** Accessibility permission is not granted
 - **THEN** the capsule shows a needs-permission state, and its detail view explains the permission and points to the banner above the meeting list rather than offering its own grant control
 
-#### Scenario: Status reachable from a non-Notes surface
-- **WHEN** the user is on the Settings page
-- **THEN** the toolbar shows the same capture status capsule, and opening it presents the same detail view as on the Notes surface
+### Requirement: No captions warning
+When a meeting has been live for 15 seconds without a single caption line, the capsule SHALL show a No captions state naming the platform whose captions to turn on.
+Steno SHALL post one notification for that meeting.
+The No captions state SHALL clear when a caption arrives and SHALL reset for the next meeting.
 
 #### Scenario: A meeting with captions off says so
 - **WHEN** a Slack huddle, Zoom meeting, or WebEx call has been live for 15 seconds and no caption line has been read
@@ -309,18 +394,17 @@ Steno SHALL present a capture status capsule in the center of the main window's 
 - **WHEN** the first caption line arrives in a meeting showing No captions
 - **THEN** the capsule shows the recording state, and no further notification is posted for that meeting
 
+### Requirement: Stable live indicator
+The live indicator's halo SHALL be drawn from the clock around a dot that never moves.
+The halo SHALL stay inside the capsule, including as the capsule first appears.
+
 #### Scenario: The watching dot stays in place
 - **WHEN** the main window opens and the capsule shows Watching for meetings
 - **THEN** the dot appears in its place inside the capsule and only its halo pulses
 
 ### Requirement: Deterministic caption extraction contract
-The per-platform Accessibility readers SHALL derive their captions, meeting-active
-signal, title, meeting identifier, and (where the platform exposes one) elapsed-since-join
-timer as a deterministic function of the Accessibility node tree they are given,
-independent of any live process. Each reader SHALL be exercisable against an in-memory
-node tree so its output for a known meeting UI layout is verifiable without a running
-meeting. Refactoring the readers to read through this seam SHALL NOT change what is
-captured at runtime.
+The per-platform Accessibility readers SHALL derive their captions, meeting-active signal, title, meeting identifier, and (where the platform exposes one) elapsed-since-join timer as a deterministic function of the Accessibility node tree they are given, independent of any live process.
+Each reader SHALL be exercisable against an in-memory node tree so its output for a known meeting UI layout is verifiable without a running meeting.
 
 #### Scenario: Zoom caption table is read into ordered speaker and text lines
 - **WHEN** a reader is given a node tree containing Zoom's closed-caption `AXTable` with
@@ -415,6 +499,13 @@ captured at runtime.
 - **WHEN** the only matching window is a post-call or browser state (for example a Slack
   "Huddle ended" or "Huddles" window)
 - **THEN** the reader does not report an active meeting for it
+
+### Requirement: Reader seam preserves runtime capture
+Refactoring the readers to read through the node-tree seam SHALL NOT change what is captured at runtime.
+
+#### Scenario: Live capture through the seam
+- **WHEN** a reader reads a live meeting application through the node-tree seam
+- **THEN** it captures the same captions, title, identifier, and elapsed time it captured before reading through the seam
 
 ### Requirement: Finalize on quit
 Steno SHALL finalize any active capture session before the process exits, whether the user quits from the menu bar item, the application menu, or the Dock, so that the transcript sidecar is written, the saved-transcript notification is posted, and the automatic summary is queued exactly as they would be at a normal meeting end.

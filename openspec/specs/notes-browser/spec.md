@@ -56,13 +56,24 @@ Quick Look SHALL be reachable from a transcript button on each row, the Space ke
 
 ### Requirement: Summarization status and progress in Notes
 The Notes surface SHALL show an indeterminate progress indicator and a "Summarizing" label on the row being summarized while that summarization runs.
-A failed summarization SHALL show a banner above the list with the failure reason, and a summarization that cannot run because no provider is configured SHALL show a banner saying a provider key or sign-in is needed, with a control that opens the AI Provider section of the in-window Settings page.
-The user SHALL be able to dismiss either banner; a later failure SHALL show again.
 A successful run SHALL update the meeting's row to its summary-ready state, and no status bar SHALL be left on screen after a run finishes.
 
 #### Scenario: Progress while summarizing
 - **WHEN** a summarization is running
 - **THEN** the row being summarized shows a running indicator and a "Summarizing" label
+
+#### Scenario: Success is visible with a way to open the summary
+- **WHEN** a summarization finishes and writes a summary
+- **THEN** the meeting's row shows its summary-ready control, which opens the summary
+
+#### Scenario: A finished run leaves no status bar
+- **WHEN** a summarization finishes, is skipped, or its banner is dismissed
+- **THEN** no summarization status bar remains above the list
+
+### Requirement: Summarization banners in Notes
+A failed summarization SHALL show a banner above the list with the failure reason.
+A summarization that cannot run because no provider is configured SHALL show a banner saying a provider key or sign-in is needed, with a control that opens the AI Provider section of the in-window Settings page.
+The user SHALL be able to dismiss either banner; a later failure SHALL show again.
 
 #### Scenario: Failure is visible
 - **WHEN** a summarization fails
@@ -75,14 +86,6 @@ A successful run SHALL update the meeting's row to its summary-ready state, and 
 #### Scenario: Open Settings from the provider banner
 - **WHEN** the provider banner shows and the user presses Open Settings
 - **THEN** the main window shows the Settings page with the AI Provider section selected
-
-#### Scenario: Success is visible with a way to open the summary
-- **WHEN** a summarization finishes and writes a summary
-- **THEN** the meeting's row shows its summary-ready control, which opens the summary
-
-#### Scenario: A finished run leaves no status bar
-- **WHEN** a summarization finishes, is skipped, or its banner is dismissed
-- **THEN** no summarization status bar remains above the list
 
 ### Requirement: Group meetings by week
 The Notes surface SHALL group listed meetings into sections by calendar week, ordered newest week first, keeping meetings most recent first within a week. Each section header SHALL show a relative label for the current week ("This Week") and the previous week ("Last Week"), a date range for older weeks, and the week number as a secondary detail.
@@ -146,15 +149,8 @@ When a meeting has a summary, the Notes surface SHALL display the summary's gene
 - **THEN** the row falls back to the file-derived title rather than showing a generic label
 
 ### Requirement: Obsidian-native note format
-Steno SHALL write each meeting note as a Markdown file named
-`YYYY-MM-DD <Title>.md` with a YAML frontmatter block recording the meeting
-title, date, platform, the source transcript filename, and the people who took
-part, followed by the rendered summary body. The people field SHALL be omitted
-when no participants are known, and exactly one note SHALL be kept per transcript.
-A note SHALL never overwrite a note that belongs to a different transcript: when the
-preferred filename and its time-suffixed form are both taken by other transcripts'
-notes, Steno SHALL keep probing (a numeric suffix) until a free path is found. Note
-writes SHALL be atomic, so a reader never observes a partially written note.
+Steno SHALL write each meeting note as a Markdown file named `YYYY-MM-DD <Title>.md` with a YAML frontmatter block recording the meeting title, date, platform, the source transcript filename, and the people who took part, followed by the rendered summary body.
+The people field SHALL be omitted when no participants are known, and exactly one note SHALL be kept per transcript.
 
 #### Scenario: Note is written with frontmatter
 - **WHEN** a summary is written for a transcript
@@ -164,6 +160,14 @@ writes SHALL be atomic, so a reader never observes a partially written note.
 - **WHEN** a summary has no participants
 - **THEN** the note frontmatter has no people field
 
+#### Scenario: One note per transcript on re-summarize
+- **WHEN** a transcript is re-summarized and its title changes
+- **THEN** the earlier note file for that transcript is replaced rather than left as a duplicate
+
+### Requirement: Safe note writes
+A note SHALL never overwrite a note that belongs to a different transcript: when the preferred filename and its time-suffixed form are both taken by other transcripts' notes, Steno SHALL keep probing (a numeric suffix) until a free path is found.
+Note writes SHALL be atomic, so a reader never observes a partially written note.
+
 #### Scenario: Same-day title collision is disambiguated
 - **WHEN** two different meetings on the same day would produce the same note filename
 - **THEN** the second note is given a time suffix so both notes are kept
@@ -171,10 +175,6 @@ writes SHALL be atomic, so a reader never observes a partially written note.
 #### Scenario: A third same-title note in the same minute is still kept
 - **WHEN** a third different transcript would produce a filename whose base and time-suffixed forms are both already taken by other transcripts' notes
 - **THEN** the third note is written to a further-disambiguated path and neither existing note is overwritten
-
-#### Scenario: One note per transcript on re-summarize
-- **WHEN** a transcript is re-summarized and its title changes
-- **THEN** the earlier note file for that transcript is replaced rather than left as a duplicate
 
 ### Requirement: Find a note by its transcript source
 Steno SHALL determine whether a transcript has a note, and locate that note, by
@@ -212,7 +212,8 @@ notes written and read afterward.
 - **THEN** notes written and read afterward use the new location
 
 ### Requirement: Filter meetings by time window
-The Library sidebar items SHALL be the time-window filter: All Meetings, This Week, and This Month, defaulting to All Meetings on the first launch and restoring the last selection on relaunch. The filter SHALL narrow the listed meetings to those whose start time falls in the selected window before the weekly grouping and any search are applied. When a window other than All Meetings hides every meeting and no search is active, the Notes surface SHALL show a distinct empty state that names the window and points at All Meetings rather than a blank list.
+The Library sidebar items SHALL be the time-window filter: All Meetings, This Week, and This Month, defaulting to All Meetings on the first launch and restoring the last selection on relaunch.
+The filter SHALL narrow the listed meetings to those whose start time falls in the selected window before the weekly grouping and any search are applied.
 
 #### Scenario: This Week narrows the list
 - **WHEN** the user selects This Week
@@ -226,14 +227,15 @@ The Library sidebar items SHALL be the time-window filter: All Meetings, This We
 - **WHEN** the user selects All Meetings
 - **THEN** every recorded meeting is listed, as before
 
+### Requirement: Empty time window state
+When a window other than All Meetings hides every meeting and no search is active, the Notes surface SHALL show a distinct empty state that names the window and points at All Meetings rather than a blank list.
+
 #### Scenario: A window that hides everything shows a labeled empty state
 - **WHEN** the selected window hides every meeting and no search is active
 - **THEN** the Notes surface shows an empty state that names the window and points at All Meetings, rather than a blank list
 
 ### Requirement: Show meeting counts
 The Notes surface SHALL show the number of meetings currently shown, after the Library item, any search, and the no-summary filter are applied, in the window subtitle, and SHALL show the number of meetings in each weekly section on that section's header.
-A stats strip pinned above the list SHALL show, for the meetings in the selected Library item and search, how many there are, their total and average known length, and how many have no summary.
-Meetings with no known length SHALL count toward the meeting total but not toward the time figures, and the average SHALL read None when no meeting has a known length.
 
 #### Scenario: The stat line reflects the shown meetings
 - **WHEN** the Notes surface lists meetings under the current Library item and search
@@ -243,31 +245,32 @@ Meetings with no known length SHALL count toward the meeting total but not towar
 - **WHEN** a weekly section lists one or more meetings
 - **THEN** that section's header shows how many meetings it contains
 
+### Requirement: Notes stats strip
+A stats strip pinned above the list SHALL show, for the meetings in the selected Library item and search, how many there are, their total and average known length, and how many have no summary.
+Meetings with no known length SHALL count toward the meeting total but not toward the time figures, and the average SHALL read None when no meeting has a known length.
+
 #### Scenario: The stats strip summarizes the selection
 - **WHEN** the Notes surface lists meetings
 - **THEN** the stats strip shows their count, total known length, average known length, and the number with no summary
 
 ### Requirement: Efficient meeting context derivation
-Deriving a listed meeting's context (its title, platform, date, and duration) for the
-Notes list SHALL NOT require reading the transcript body when the value was persisted at
-capture time. The meeting duration SHALL be persisted alongside the transcript when the
-session is finalized, and the Notes list SHALL use that persisted duration rather than
-recomputing it from the transcript body on every refresh. When no persisted duration is
-available (a transcript captured before this behavior, or one whose sidecar lacks it),
-Steno SHALL fall back to deriving the duration from the transcript, so no meeting loses
-its duration.
+Deriving a listed meeting's context (its title, platform, date, and duration) for the Notes list SHALL NOT require reading the transcript body when the value was persisted at capture time.
+The meeting duration SHALL be persisted alongside the transcript when the session is finalized, and the Notes list SHALL use that persisted duration rather than recomputing it from the transcript body on every refresh.
 
 #### Scenario: Duration comes from the persisted value
 - **WHEN** a meeting captured with a persisted duration is listed and the list refreshes
 - **THEN** its duration is read from the persisted value without reading the transcript body
 
-#### Scenario: Fallback for a transcript without a persisted duration
-- **WHEN** a listed meeting has no persisted duration
-- **THEN** Steno derives the duration from the transcript as before, so the meeting still shows its length when one can be determined
-
 #### Scenario: Persisted duration matches the captured span
 - **WHEN** a session with timestamped captions is finalized
 - **THEN** the persisted duration equals the span from the first to the last caption timestamp
+
+### Requirement: Duration fallback without a persisted value
+When no persisted duration is available (a transcript captured before this behavior, or one whose sidecar lacks it), Steno SHALL fall back to deriving the duration from the transcript, so no meeting loses its duration.
+
+#### Scenario: Fallback for a transcript without a persisted duration
+- **WHEN** a listed meeting has no persisted duration
+- **THEN** Steno derives the duration from the transcript as before, so the meeting still shows its length when one can be determined
 
 ### Requirement: Meeting-first row hierarchy
 Each populated Notes row SHALL make the meeting title the strongest text, present platform, date, time, and duration as secondary metadata, and communicate summary availability with an icon or label rather than a color-only dot.
@@ -283,9 +286,7 @@ Long titles SHALL yield space before fixed metadata and essential actions overla
 
 ### Requirement: Contextual meeting actions
 Each meeting row SHALL show one trailing control for its current summary state, a Summary control that opens the note when one exists or a Summarize control when not, plus a transcript preview button; the row SHALL show no overflow menu button.
-The meeting Steno is recording SHALL instead show a Recording label in place of the summary control, and SHALL offer no summarize or re-summarize action from its row, its context menu, Return, a double-click, or an accessibility action, while its transcript preview and reveal stay available.
 Return and a double-click on the selected row SHALL run the same primary action as the trailing control.
-The row's native context menu SHALL offer every action: open the summary or summarize, re-summarize when a summary exists, Quick Look the transcript, and reveal the transcript in the Finder; the same actions SHALL be available as accessibility actions.
 
 #### Scenario: Meeting has no summary
 - **WHEN** an unsummarized meeting row is shown
@@ -299,9 +300,17 @@ The row's native context menu SHALL offer every action: open the summary or summ
 - **WHEN** a row is selected and the user presses Return or double-clicks it
 - **THEN** the summary opens when one exists, otherwise the meeting is summarized
 
+### Requirement: Row context menu and accessibility actions
+The row's native context menu SHALL offer every action: open the summary or summarize, re-summarize when a summary exists, Quick Look the transcript, and reveal the transcript in the Finder.
+The same actions SHALL be available as accessibility actions.
+
 #### Scenario: User does not use a pointer
 - **WHEN** the user navigates a meeting row by keyboard or VoiceOver
 - **THEN** every action available to a pointer user remains discoverable and operable
+
+### Requirement: Recording row actions
+The meeting Steno is recording SHALL show a Recording label in place of the summary control.
+The recording row SHALL offer no summarize or re-summarize action from its row, its context menu, Return, a double-click, or an accessibility action, while its transcript preview and reveal stay available.
 
 #### Scenario: The meeting being recorded is labeled, not summarizable
 - **WHEN** the list shows the transcript of the meeting Steno is recording
@@ -383,9 +392,6 @@ The Notes list SHALL evaluate its weekly grouping, filtering, and counts once pe
 ### Requirement: Filter meetings with no summary
 The stats strip's Meetings and No summary figures SHALL be one choice of which meetings the list shows: Meetings lists every meeting and No summary narrows the list to meetings with no summary, after the Library item and search are applied, dropping week sections left empty.
 The chosen figure SHALL appear selected, and clicking either figure SHALL show its meetings; clicking the chosen one SHALL leave the list as it is.
-Choosing a Library item SHALL show every meeting in it.
-While No summary is chosen, the window subtitle SHALL say the count is of meetings with no summary.
-The stats strip figures SHALL keep counting the full selection while the filter is on, so they do not change when it toggles.
 
 #### Scenario: Turning on the filter
 - **WHEN** the user clicks the No summary figure
@@ -394,6 +400,11 @@ The stats strip figures SHALL keep counting the full selection while the filter 
 #### Scenario: Turning off the filter
 - **WHEN** No summary is chosen and the user clicks the Meetings figure
 - **THEN** every meeting in the Library item and search is listed again, and Meetings appears selected
+
+### Requirement: No-summary filter reset and counts
+Choosing a Library item SHALL show every meeting in it.
+While No summary is chosen, the window subtitle SHALL say the count is of meetings with no summary.
+The stats strip figures SHALL keep counting the full selection while the filter is on, so they do not change when it toggles.
 
 #### Scenario: A Library choice shows every meeting
 - **WHEN** No summary is chosen and the user chooses All Meetings, This Week, or This Month in the sidebar

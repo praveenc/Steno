@@ -263,7 +263,7 @@ private struct StatusCard: View {
 }
 
 /// The summaries step: how summaries are produced, which provider makes them,
-/// and the provider key. Its own view so the `@Bindable` model is a stored
+/// the provider key, and the model. Its own view so the `@Bindable` model is a stored
 /// property rather than rebuilt inside a computed property on every evaluation.
 private struct SummariesStep: View {
     @Bindable var summarization: SummarizationSettingsModel
@@ -295,6 +295,11 @@ private struct SummariesStep: View {
                 }
                 .labelsHidden()
                 keySection
+            }
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Model").font(.headline)
+                ModelChoiceRows(summarization: summarization)
             }
         }
     }

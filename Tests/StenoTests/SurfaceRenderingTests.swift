@@ -239,7 +239,7 @@ struct SurfaceRenderingTests {
         // The row is the whole of the new behavior; render each state alone so
         // a missing branch cannot hide behind the rest of the form.
         expectRenders(ScreenRecordingRow(granted: true, openSettings: {}), width: 320, height: 40, "granted")
-        expectRenders(ScreenRecordingRow(granted: false, openSettings: {}), width: 420, height: 40, "not granted")
+        expectRenders(ScreenRecordingRow(granted: false, openSettings: {}), width: 420, height: 90, "not granted")
     }
 
     @Test("The guided setup renders at every step")

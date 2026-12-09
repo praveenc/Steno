@@ -82,10 +82,17 @@ struct ScreenRecordingRow: View {
             Label("Granted", systemImage: "checkmark.circle.fill")
                 .foregroundStyle(.green)
         } else {
-            HStack {
-                Label("Not granted", systemImage: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.orange)
-                Button("Open System Settings", action: openSettings)
+            VStack(alignment: .trailing, spacing: 4) {
+                HStack {
+                    Label("Not granted", systemImage: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.orange)
+                    Button("Open System Settings", action: openSettings)
+                }
+                Text(PermissionText.screenRecordingStaleHint)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.trailing)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
     }

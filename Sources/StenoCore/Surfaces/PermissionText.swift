@@ -19,6 +19,11 @@ enum PermissionText {
     }
 
     /// The Capture section footer in Settings.
+    /// Shown under "Not granted". macOS answers for the running app only and
+    /// keys the grant on the signature, so a grant made while Steno runs, or one
+    /// left from an earlier build, still reads as not granted.
+    static let screenRecordingStaleHint = "Already on in System Settings? Quit and reopen Steno. If it still shows here, remove Steno from the list and add it again."
+
     static func captureFooter(adHoc: Bool) -> String {
         let base = "Watching from launch means an active meeting is never missed. Steno reads captions, so turn them on in each meeting; if a meeting has none, the status says so. The wait keeps a quick reconnect in one transcript. WebEx captions are read from the meeting window, which needs Screen Recording"
         return adHoc ? "\(base); rebuilding this ad-hoc signed Steno drops it." : "\(base)."

@@ -6,7 +6,8 @@ It covers choosing the provider, model, and AWS profile, choosing the summarizat
 It also defines what Settings shows about the active configuration and key source, and how the Settings page is composed.
 ## Requirements
 ### Requirement: Provider key entry and secure storage
-The Settings surface SHALL let the user enter or paste a provider key and store it in the macOS Keychain, and SHALL NOT write the key to the plaintext settings file. When a key is saved, the persisted settings key reference SHALL point at the Keychain item. The key field SHALL be offered only for providers that authenticate with a bearer or API key; while Amazon Bedrock (SigV4) or the local kiro-cli provider is selected, no key field SHALL be shown, because neither uses one and a pasted secret would otherwise be misread as a profile name.
+The Settings surface SHALL let the user enter or paste a provider key and store it in the macOS Keychain, and SHALL NOT write the key to the plaintext settings file.
+When a key is saved, the persisted settings key reference SHALL point at the Keychain item.
 
 #### Scenario: Saving a key stores it in the Keychain
 - **WHEN** the user enters a provider key in Settings and saves it
@@ -16,12 +17,16 @@ The Settings surface SHALL let the user enter or paste a provider key and store 
 - **WHEN** a key has been saved to the Keychain and a summarization runs
 - **THEN** the pipeline resolves the key from the Keychain and authenticates with it
 
+### Requirement: Key field only for key-based providers
+The key field SHALL be offered only for providers that authenticate with a bearer or API key.
+While Amazon Bedrock (SigV4) or the local kiro-cli provider is selected, no key field SHALL be shown, because neither uses one and a pasted secret would otherwise be misread as a profile name.
+
 #### Scenario: No key field under Amazon Bedrock
 - **WHEN** Amazon Bedrock (SigV4) is the selected provider
 - **THEN** Settings and guided setup show the AWS profile source and no key entry field
 
 ### Requirement: Removing a stored key
-The Settings surface SHALL let the user remove a Keychain-stored key, after which the app SHALL revert the key reference to the active provider's default: the `ANTHROPIC_API_KEY` environment variable for Anthropic, and the remembered AWS profile for Amazon Bedrock. The reference SHALL change only after the Keychain deletion succeeds; when the deletion fails, the reference and the stored key SHALL be left as they were and the failure SHALL be reported, so the UI never claims a key is gone while it is still stored.
+The Settings surface SHALL let the user remove a Keychain-stored key, after which the app SHALL revert the key reference to the active provider's default: the `ANTHROPIC_API_KEY` environment variable for Anthropic, and the remembered AWS profile for Amazon Bedrock.
 
 #### Scenario: Removing a stored key clears it and reverts the reference
 - **WHEN** the user removes the stored key in Settings while Amazon Bedrock is selected
@@ -30,6 +35,10 @@ The Settings surface SHALL let the user remove a Keychain-stored key, after whic
 #### Scenario: Removing a stored key under Anthropic reverts to the environment variable
 - **WHEN** the user removes the stored key in Settings while Anthropic is selected
 - **THEN** the Keychain item is deleted and the settings key reference reverts to the `ANTHROPIC_API_KEY` environment variable, so Settings shows either that variable or no key configured
+
+### Requirement: Key removal only after deletion succeeds
+The key reference SHALL change only after the Keychain deletion succeeds.
+When the deletion fails, the reference and the stored key SHALL be left as they were and the failure SHALL be reported, so the UI never claims a key is gone while it is still stored.
 
 #### Scenario: A failed deletion leaves the key referenced
 - **WHEN** the Keychain refuses to delete the stored key
@@ -55,7 +64,9 @@ The Settings surface SHALL show which key source is active (Keychain, a named en
 - **THEN** Settings indicates no key is configured
 
 ### Requirement: Summarization controls
-The Settings surface SHALL let the user choose how summaries are produced through a single control offering three modes: off (never summarize), manual (summarize only on demand from the meeting list), and automatic (summarize every meeting when it ends). The choice SHALL persist to the settings file as the underlying enablement and automatic-on-end values. In manual mode Steno SHALL NOT summarize any meeting without a user action, including at launch. In off mode every Summarize control (the meeting row's Summarize button and context menu item, Re-summarize, the row's accessibility actions, the capture popover's Summarize, and the menu bar's Summarize Last Transcript) SHALL be disabled or withheld, with help text saying summaries are off in Settings, while opening an existing summary SHALL keep working. When loading changes a stored value (such as moving a provider's previous default model to the current one), Steno SHALL write the settings file at launch, so the file says what Steno uses; a file that does not decode SHALL be left as it is, since loading it turns summarization off and keeps it for inspection.
+The Settings surface SHALL let the user choose how summaries are produced through a single control offering three modes: off (never summarize), manual (summarize only on demand from the meeting list), and automatic (summarize every meeting when it ends).
+The choice SHALL persist to the settings file as the underlying enablement and automatic-on-end values.
+In manual mode Steno SHALL NOT summarize any meeting without a user action, including at launch.
 
 #### Scenario: Toggling enablement persists
 - **WHEN** the user toggles summarization off and the settings are reloaded
@@ -69,10 +80,6 @@ The Settings surface SHALL let the user choose how summaries are produced throug
 - **WHEN** the user selects the off mode and the settings are reloaded
 - **THEN** summarization is recorded as disabled
 
-#### Scenario: Off mode disables the Summarize controls
-- **WHEN** summarization is off
-- **THEN** every Summarize and Re-summarize control is disabled with help text saying summaries are off, and Open Summary still opens an existing note
-
 #### Scenario: Manual mode summarizes on demand only
 - **WHEN** the user selects the manual mode and the settings are reloaded
 - **THEN** summarization is recorded as enabled and automatic summarization on session end is recorded as disabled
@@ -84,6 +91,18 @@ The Settings surface SHALL let the user choose how summaries are produced throug
 #### Scenario: Automatic mode summarizes on session end
 - **WHEN** the user selects the automatic mode and the settings are reloaded
 - **THEN** summarization is recorded as enabled and automatic summarization on session end is recorded as enabled
+
+### Requirement: Off mode withholds Summarize controls
+In off mode every Summarize control (the meeting row's Summarize button and context menu item, Re-summarize, the row's accessibility actions, the capture popover's Summarize, and the menu bar's Summarize Last Transcript) SHALL be disabled or withheld, with help text saying summaries are off in Settings.
+Opening an existing summary SHALL keep working in off mode.
+
+#### Scenario: Off mode disables the Summarize controls
+- **WHEN** summarization is off
+- **THEN** every Summarize and Re-summarize control is disabled with help text saying summaries are off, and Open Summary still opens an existing note
+
+### Requirement: Summarization settings write-back at launch
+When loading changes a stored value (such as moving a provider's previous default model to the current one), Steno SHALL write the settings file at launch, so the file says what Steno uses.
+A file that does not decode SHALL be left as it is, since loading it turns summarization off and keeps it for inspection.
 
 #### Scenario: A migrated model is written back
 - **WHEN** Steno launches with a settings file whose model is a provider's previous default
@@ -134,31 +153,39 @@ The name SHALL be the provider picker's label for the selected family: Amazon Be
 
 ### Requirement: Provider selection
 The Settings surface SHALL let the user select the summarization provider among Amazon Bedrock (signed with SigV4), Anthropic (authenticated with an API key against the Anthropic Messages API), OpenRouter (authenticated with an API key), and the local kiro-cli login, with Amazon Bedrock as the default.
-Selecting a provider SHALL set its family, endpoint, authentication scheme, default model, and key reference together and persist them, so no provider is ever left with another provider's endpoint or credential pointer.
-Selecting Anthropic SHALL set the Anthropic Messages family, the `https://api.anthropic.com/v1` endpoint, the `x-api-key` authentication scheme, and a default Claude model, and SHALL point the key reference at the stored Keychain key when one is present and otherwise at the `ANTHROPIC_API_KEY` environment variable.
-Selecting the kiro-cli provider SHALL require no key or credential entry.
-The picker SHALL report the configured provider when it is Amazon Bedrock, Anthropic, OpenRouter, or kiro-cli; any other configured family SHALL read as Amazon Bedrock so the picker always shows a valid selection.
 The selection SHALL persist to the settings file and take effect on the next summarization.
 
 #### Scenario: Amazon Bedrock is the default provider
 - **WHEN** the user has never changed the provider
 - **THEN** Settings shows Amazon Bedrock (SigV4) as the active provider
 
-#### Scenario: Selecting kiro-cli requires no key
-- **WHEN** the user selects the local kiro-cli provider
-- **THEN** the selection persists and Settings requires no key entry for it
-
 #### Scenario: Selecting Bedrock restores the SigV4 default
 - **WHEN** the user selects Amazon Bedrock after having selected kiro-cli
 - **THEN** the settings return to the SigV4 Bedrock runtime provider and its default endpoint and model
 
-#### Scenario: Selecting Anthropic configures the Messages API with an API key
-- **WHEN** the user selects Anthropic
-- **THEN** the settings hold the Anthropic Messages family, the `https://api.anthropic.com/v1` endpoint, the `x-api-key` authentication scheme, the default Claude model, and a key reference to the Keychain key if one is stored or otherwise to the `ANTHROPIC_API_KEY` environment variable, and the selection survives a reload
+### Requirement: Provider selection sets the whole configuration
+Selecting a provider SHALL set its family, endpoint, authentication scheme, default model, and key reference together and persist them, so no provider is ever left with another provider's endpoint or credential pointer.
+Selecting the kiro-cli provider SHALL require no key or credential entry.
+
+#### Scenario: Selecting kiro-cli requires no key
+- **WHEN** the user selects the local kiro-cli provider
+- **THEN** the selection persists and Settings requires no key entry for it
+
+### Requirement: Provider picker reads back the configured provider
+The picker SHALL report the configured provider when it is Amazon Bedrock, Anthropic, OpenRouter, or kiro-cli.
+Any other configured family SHALL read as Amazon Bedrock so the picker always shows a valid selection.
 
 #### Scenario: Anthropic reads back as the selected provider
 - **WHEN** the settings hold the Anthropic Messages family
 - **THEN** the picker shows Anthropic as the selected provider rather than Amazon Bedrock
+
+### Requirement: Anthropic provider selection
+Selecting Anthropic SHALL set the Anthropic Messages family, the `https://api.anthropic.com/v1` endpoint, the `x-api-key` authentication scheme, and a default Claude model.
+Selecting Anthropic SHALL point the key reference at the stored Keychain key when one is present and otherwise at the `ANTHROPIC_API_KEY` environment variable.
+
+#### Scenario: Selecting Anthropic configures the Messages API with an API key
+- **WHEN** the user selects Anthropic
+- **THEN** the settings hold the Anthropic Messages family, the `https://api.anthropic.com/v1` endpoint, the `x-api-key` authentication scheme, the default Claude model, and a key reference to the Keychain key if one is stored or otherwise to the `ANTHROPIC_API_KEY` environment variable, and the selection survives a reload
 
 #### Scenario: A saved key is used by the Anthropic provider
 - **WHEN** Anthropic is selected, a key has been saved to the Keychain, and a summarization runs
@@ -169,9 +196,9 @@ The selection SHALL persist to the settings file and take effect on the next sum
 - **THEN** the previously set AWS profile is restored
 
 ### Requirement: Editable model identifier
-The Settings surface SHALL let the user edit the model identifier for the active provider and persist it on commit. An empty submission SHALL be ignored, leaving the current model unchanged. Selecting a different provider SHALL reset the model to the newly selected provider's default.
-The default model SHALL be Claude Opus 5.5: `global.anthropic.claude-opus-5-5` for Amazon Bedrock and `claude-opus-5.5` for kiro-cli.
-A stored model that is still one of that provider's earlier defaults (`global.anthropic.claude-sonnet-4-6` or `global.anthropic.claude-opus-4-6` for Bedrock, `claude-sonnet-4.6` or `claude-opus-4.6` for kiro-cli) SHALL load as the current default, and any other stored model MUST load unchanged.
+The Settings surface SHALL let the user edit the model identifier for the active provider and persist it on commit.
+An empty submission SHALL be ignored, leaving the current model unchanged.
+Selecting a different provider SHALL reset the model to the newly selected provider's default.
 The model picker SHALL always list the model the settings hold, even when the provider's list does not include it.
 
 #### Scenario: Editing the model persists it
@@ -182,6 +209,15 @@ The model picker SHALL always list the model the settings hold, even when the pr
 - **WHEN** the user clears the model field and commits
 - **THEN** the model identifier is left unchanged
 
+#### Scenario: The selected model is always listed
+- **WHEN** the settings hold a model the provider's list does not include
+- **THEN** the picker lists that model as well as the provider's models
+
+### Requirement: Default model and earlier-default migration
+The default model SHALL be Claude Opus 5.5: `global.anthropic.claude-opus-5-5` for Amazon Bedrock and `claude-opus-5.5` for kiro-cli.
+A stored model that is still one of that provider's earlier defaults (`global.anthropic.claude-sonnet-4-6` or `global.anthropic.claude-opus-4-6` for Bedrock, `claude-sonnet-4.6` or `claude-opus-4.6` for kiro-cli) SHALL load as the current default.
+Any other stored model MUST load unchanged.
+
 #### Scenario: An untouched earlier default moves to Opus 5.5
 - **WHEN** Steno launches with a kiro-cli settings file whose model is `claude-opus-4.6`, or a Bedrock one whose model is `global.anthropic.claude-opus-4-6`
 - **THEN** the model becomes `claude-opus-5.5` or `global.anthropic.claude-opus-5-5`, and the file is written with it
@@ -190,14 +226,9 @@ The model picker SHALL always list the model the settings hold, even when the pr
 - **WHEN** Steno launches with a settings file whose model is one the user chose, such as `claude-opus-4.7`
 - **THEN** the model stays `claude-opus-4.7`
 
-#### Scenario: The selected model is always listed
-- **WHEN** the settings hold a model the provider's list does not include
-- **THEN** the picker lists that model as well as the provider's models
-
 ### Requirement: Editable AWS profile
-The Settings surface SHALL let the user choose the AWS profile used by the Amazon Bedrock (SigV4) provider from the profiles found in the AWS config file (`[default]` and `[profile NAME]` sections) and the AWS credentials file (`[NAME]` sections), honoring `AWS_CONFIG_FILE` and `AWS_SHARED_CREDENTIALS_FILE`, and persist the choice. The list SHALL be unique and sorted, with `default` first when present, and discovery SHALL read only section names, never a value. A configured profile that is not among them SHALL stay selected and selectable, marked as not found. The chosen profile SHALL be remembered so that selecting the local kiro-cli provider and then selecting Amazon Bedrock again restores the profile rather than resetting it to the default. An empty profile SHALL mean the default or environment-provided AWS profile. The built-in default profile SHALL be `default`, and a settings file that already names a profile SHALL keep it.
-
-The Settings surface SHALL verify the chosen profile when the AI Provider page opens with Amazon Bedrock selected and whenever the choice changes, by resolving its credentials and making one SigV4-signed STS `GetCallerIdentity` call in the Bedrock endpoint's region, without blocking the main thread. It SHALL show progress while checking, a verified mark with the account on success, and a short reason on failure that contains no secret. Only the most recent check SHALL set the shown result.
+The Settings surface SHALL let the user choose the AWS profile used by the Amazon Bedrock (SigV4) provider from the profiles found in the AWS config file (`[default]` and `[profile NAME]` sections) and the AWS credentials file (`[NAME]` sections), honoring `AWS_CONFIG_FILE` and `AWS_SHARED_CREDENTIALS_FILE`, and persist the choice.
+An empty profile SHALL mean the default or environment-provided AWS profile.
 
 #### Scenario: Profiles are listed from the config and credentials files
 - **WHEN** the AWS config file has `[default]` and `[profile dev]` and the credentials file has `[ci]`, and the user opens the profile picker
@@ -207,13 +238,14 @@ The Settings surface SHALL verify the chosen profile when the AI Provider page o
 - **WHEN** the user picks an AWS profile in Settings, and the settings are reloaded
 - **THEN** the new AWS profile is recorded and used to resolve credentials for signing
 
-#### Scenario: A verified profile shows the check
-- **WHEN** the chosen profile's credentials resolve and STS answers GetCallerIdentity
-- **THEN** Settings shows a green check, "Verified", and the account id
+#### Scenario: An empty AWS profile means the default profile
+- **WHEN** the stored AWS profile is empty
+- **THEN** credentials resolve from the default or environment-provided AWS profile
 
-#### Scenario: A failing profile shows the reason
-- **WHEN** the chosen profile has no credentials, its credential_process fails, STS rejects the credentials, or STS does not answer in time
-- **THEN** Settings shows a warning mark with a short reason, such as the STS error code
+### Requirement: AWS profile list and default
+The profile list SHALL be unique and sorted, with `default` first when present, and discovery SHALL read only section names, never a value.
+A configured profile that is not among them SHALL stay selected and selectable, marked as not found.
+The built-in default profile SHALL be `default`, and a settings file that already names a profile SHALL keep it.
 
 #### Scenario: A set but missing profile stays selectable
 - **WHEN** the settings name a profile that neither AWS file defines
@@ -223,13 +255,25 @@ The Settings surface SHALL verify the chosen profile when the AI Provider page o
 - **WHEN** no settings file exists, or the file has no AWS profile
 - **THEN** the AWS profile is `default`, while a file that names a profile, such as `001`, keeps it
 
+### Requirement: AWS profile remembered across provider switches
+The chosen profile SHALL be remembered so that selecting the local kiro-cli provider and then selecting Amazon Bedrock again restores the profile rather than resetting it to the default.
+
 #### Scenario: The AWS profile is preserved across a provider switch
 - **WHEN** the user has set an AWS profile, selects the local kiro-cli provider, and then selects Amazon Bedrock again
 - **THEN** the previously set AWS profile is restored
 
-#### Scenario: An empty AWS profile means the default profile
-- **WHEN** the stored AWS profile is empty
-- **THEN** credentials resolve from the default or environment-provided AWS profile
+### Requirement: AWS profile verification
+The Settings surface SHALL verify the chosen profile when the AI Provider page opens with Amazon Bedrock selected and whenever the choice changes, by resolving its credentials and making one SigV4-signed STS `GetCallerIdentity` call in the Bedrock endpoint's region, without blocking the main thread.
+It SHALL show progress while checking, a verified mark with the account on success, and a short reason on failure that contains no secret.
+Only the most recent check SHALL set the shown result.
+
+#### Scenario: A verified profile shows the check
+- **WHEN** the chosen profile's credentials resolve and STS answers GetCallerIdentity
+- **THEN** Settings shows a green check, "Verified", and the account id
+
+#### Scenario: A failing profile shows the reason
+- **WHEN** the chosen profile has no credentials, its credential_process fails, STS rejects the credentials, or STS does not answer in time
+- **THEN** Settings shows a warning mark with a short reason, such as the STS error code
 
 ### Requirement: Reveal summarization logs
 The Settings surface SHALL provide a control that reveals the summarization log
@@ -242,9 +286,6 @@ in Finder, so the user can inspect summarization attempts and failures.
 ### Requirement: Readable Settings composition
 Each Settings section SHALL retain its existing controls while presenting a clear page hierarchy, consistent section rhythm, and a readable maximum content width at large window sizes.
 Settings SHALL be a page in the main window's detail column with a section picker for General, AI Provider, and Advanced above one grouped form; the Library sidebar SHALL stay in place, so the window never holds a second navigation rail.
-General SHALL hold capture, the summary mode, and notes storage; AI Provider SHALL hold the provider, model, credentials, and endpoint details; Advanced SHALL hold the summarization log and the guided setup.
-Labels, values, and related actions SHALL remain aligned and visually grouped, with help text in section footers rather than in rows between controls, and Settings SHALL open with no text field focused.
-There SHALL be no Done button: selecting a Library item or pressing the sidebar's Settings button again returns to the meeting list.
 
 #### Scenario: Settings opens in a wide window
 - **WHEN** the user opens any Settings section in a wide main window
@@ -258,9 +299,21 @@ There SHALL be no Done button: selecting a Library item or pressing the sidebar'
 - **WHEN** the user selects General, AI Provider, or Advanced in the section picker
 - **THEN** the selected section is clearly indicated and its existing controls replace the form without opening another window
 
+### Requirement: Settings section contents and layout
+General SHALL hold capture, the summary mode, and notes storage; AI Provider SHALL hold the provider, model, credentials, and endpoint details; Advanced SHALL hold the summarization log and the guided setup.
+Labels, values, and related actions SHALL remain aligned and visually grouped, with help text in section footers rather than in rows between controls.
+Settings SHALL open with no text field focused.
+
+#### Scenario: Each section holds its settings
+- **WHEN** the user selects General, AI Provider, or Advanced
+- **THEN** General shows capture, the summary mode, and notes storage; AI Provider shows the provider, model, credentials, and endpoint details; Advanced shows the summarization log and the guided setup
+
 #### Scenario: Settings opens without a focused field
 - **WHEN** the Settings page appears
 - **THEN** no text field has keyboard focus or selected text
+
+### Requirement: Leaving Settings without a Done button
+There SHALL be no Done button: selecting a Library item or pressing the sidebar's Settings button again returns to the meeting list.
 
 #### Scenario: User leaves Settings
 - **WHEN** the user selects a Library item or presses the sidebar's Settings button while Settings shows
@@ -319,8 +372,6 @@ Both SHALL read the settings the summarizer uses.
 Steno SHALL persist a maximum note length, the most output tokens a provider may use for one note, with a default of 10240 tokens.
 The value MUST stay between 1024 and 65536 tokens in steps of 1024; a stored value outside that range or off a step SHALL be clamped to the nearest step in range, and a settings file without the value SHALL yield the default.
 A value changed while loading SHALL be written back to the settings file.
-Settings > AI Provider SHALL show a "Maximum note length" stepper with the value in tokens (for example "10,240 tokens") only when the configured provider family sends the limit with its request: Anthropic (API key) and Amazon Bedrock (SigV4).
-A change made with the stepper SHALL be saved at once and confirmed with the "Saved" mark.
 
 #### Scenario: Default note length
 - **WHEN** the settings file has no maximum note length
@@ -329,6 +380,10 @@ A change made with the stepper SHALL be saved at once and confirmed with the "Sa
 #### Scenario: An out-of-range value is clamped and written back
 - **WHEN** the settings file holds a maximum note length below 1024, above 65536, or off a 1024 step
 - **THEN** Steno uses the nearest in-range step and writes it back to the file
+
+### Requirement: Maximum note length stepper
+Settings > AI Provider SHALL show a "Maximum note length" stepper with the value in tokens (for example "10,240 tokens") only when the configured provider family sends the limit with its request: Anthropic (API key) and Amazon Bedrock (SigV4).
+A change made with the stepper SHALL be saved at once and confirmed with the "Saved" mark.
 
 #### Scenario: Stepping the value saves it
 - **WHEN** the user steps Maximum note length in Settings
@@ -340,22 +395,27 @@ A change made with the stepper SHALL be saved at once and confirmed with the "Sa
 
 ### Requirement: Live model discovery
 When Settings > AI Provider opens, or the provider or AWS profile changes, Steno SHALL list the models the provider offers, off the main actor, and offer them in the Model picker alongside the Custom entry.
-For kiro-cli Steno SHALL run `kiro-cli chat --list-models` and read the model id from each model row, skipping every other line.
-For Amazon Bedrock Steno SHALL call `ListInferenceProfiles` (`GET https://bedrock.<region>.amazonaws.com/inference-profiles?typeEquals=SYSTEM_DEFINED&maxResults=1000`, following `nextToken`) signed with SigV4 for the configured AWS profile, keep only active Anthropic Claude profiles, and offer one entry per model, preferring the `global.` profile, then the `us.` one.
 A list that loaded SHALL be kept for the rest of the app run for that provider and profile; a failed one MUST NOT be kept, so it is tried again.
 The Anthropic provider SHALL keep its curated list.
+
+#### Scenario: A profile change reloads the list
+- **WHEN** the user changes the AWS profile with Bedrock selected
+- **THEN** the picker shows the built-in list until the list for the new profile loads
+
+### Requirement: kiro-cli model listing
+For kiro-cli Steno SHALL run `kiro-cli chat --list-models` and read the model id from each model row, skipping every other line.
 
 #### Scenario: kiro-cli lists its models
 - **WHEN** kiro-cli is the selected provider and `kiro-cli chat --list-models` prints its model table
 - **THEN** the picker lists each model id in the order kiro-cli prints them, and no heading or notice line
 
+### Requirement: Bedrock model listing
+For Amazon Bedrock Steno SHALL call `ListInferenceProfiles` (`GET https://bedrock.<region>.amazonaws.com/inference-profiles?typeEquals=SYSTEM_DEFINED&maxResults=1000`, following `nextToken`) signed with SigV4 for the configured AWS profile.
+Steno SHALL keep only active Anthropic Claude profiles and offer one entry per model, preferring the `global.` profile, then the `us.` one.
+
 #### Scenario: Bedrock lists Claude profiles
 - **WHEN** Amazon Bedrock is the selected provider and `ListInferenceProfiles` returns profiles across pages, for several model providers and geographic prefixes
 - **THEN** the picker lists one entry per Claude model, using its `global.` profile where one exists, and no other provider's model
-
-#### Scenario: A profile change reloads the list
-- **WHEN** the user changes the AWS profile with Bedrock selected
-- **THEN** the picker shows the built-in list until the list for the new profile loads
 
 ### Requirement: Built-in model list fallback
 Steno SHALL carry a built-in model list for Amazon Bedrock and for kiro-cli, with Claude Opus 5.5 first, followed by Sonnet 5.5, Opus 5, Sonnet 5, Opus 4.8, Opus 4.7, and Sonnet 4.6.

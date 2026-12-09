@@ -234,6 +234,24 @@ struct SurfaceRenderingTests {
         }
     }
 
+    @Test("The shared model rows render for every selectable provider")
+    func modelChoiceRowsRenderPerProvider() {
+        // Settings and the setup wizard both show these rows, so each provider
+        // branch (AWS profile, free filter, plain picker) must render alone.
+        let summarization = SummarizationSettingsModel(
+            settingsURL: nil, secrets: FakeSecrets(), environment: [:], profileVerifier: .offline(), modelDiscovery: .offline
+        )
+        for family in ProviderFamily.selectable {
+            summarization.selectProvider(family)
+            expectRenders(
+                Form { ModelChoiceRows(summarization: summarization) }.formStyle(.grouped),
+                width: 640,
+                height: 320,
+                "model rows for \(family.displayName)"
+            )
+        }
+    }
+
     @Test("The Screen Recording row shows its action only when not granted")
     func screenRecordingRowStates() {
         // The row is the whole of the new behavior; render each state alone so

@@ -151,3 +151,115 @@ extension SummarizationSettingsModel {
         }
     }
 }
+
+/// The model rows shared by Settings and the setup wizard: the AWS profile and
+/// sign-in status for Bedrock, the free filter for OpenRouter, the model picker
+/// with its list error, and the Custom field. It loads the provider's model list.
+struct ModelChoiceRows: View {
+    @Bindable var summarization: SummarizationSettingsModel
+    @State private var modelDraft: String = ""
+    @State private var modelIsCustom = false
+
+    var body: some View {
+        Group {
+            if summarization.selectedProvider == .bedrockRuntimeSigV4 {
+                Picker("AWS profile", selection: summarization.awsProfileBinding) {
+                    ForEach(summarization.awsProfileOptions) { option in
+                        Text(option.label).tag(option.name)
+                    }
+                }
+                LabeledContent("Sign-in") {
+                    AWSProfileStatusRow(status: summarization.awsProfileStatus)
+                }
+                // Runs when the row appears (Settings opens on this page or
+                // Bedrock is chosen) and again for each new profile.
+                .task(id: summarization.awsProfileName) {
+                    summarization.refreshAWSProfiles()
+                    await summarization.verifyAWSProfile()
+                }
+            }
+            if summarization.selectedProvider == .openRouter {
+                Toggle("Free models only", isOn: $summarization.openRouterFreeOnly)
+            }
+            Picker("Model", selection: modelSelectionBinding) {
+                ForEach(pickerState.options) { option in
+                    Text(option.label).tag(option.id)
+                }
+                Divider()
+                Text("Custom\u{2026}").tag(ModelPickerState.customTag)
+            }
+            if let modelListFailure = summarization.modelListFailure {
+                Text("Couldn\u{2019}t load models: \(modelListFailure)")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
+            }
+            if showsCustomModelField {
+                LabeledContent("Model ID") {
+                    TextField("Model ID", text: $modelDraft)
+                        .labelsHidden()
+                        .multilineTextAlignment(.trailing)
+                        .font(.system(.body, design: .monospaced))
+                        .onSubmit { commitModel() }
+                }
+                Text("Press Return to apply a typed model ID.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .onAppear { seedProviderDrafts() }
+        .onChange(of: summarization.selectedProvider) { seedProviderDrafts() }
+        .task(id: summarization.modelDiscoveryKey) { await summarization.refreshModels() }
+    }
+
+    /// Seed the editable draft fields from the current settings. Called on
+    /// appear and whenever the selected provider changes, so a provider switch
+    /// that resets the model is reflected in the field.
+    private func seedProviderDrafts() {
+        modelDraft = summarization.modelIdentifier
+        modelIsCustom = false
+    }
+
+    /// Commit the model draft, then re-seed so an ignored empty submission
+    /// snaps the field back to the current model.
+    private func commitModel() {
+        summarization.setModel(modelDraft)
+        modelDraft = summarization.modelIdentifier
+    }
+
+    /// The picker's rules live in `ModelPickerState`, so this view only reflects
+    /// them and carries out the resolved action. The model the settings hold is
+    /// always listed, even when the provider's list does not include it.
+    private var pickerState: ModelPickerState {
+        ModelPickerState(
+            options: ModelCatalog.including(
+                summarization.modelIdentifier,
+                in: summarization.modelOptions,
+                family: summarization.selectedProvider
+            ),
+            activeModel: summarization.modelIdentifier,
+            userChoseCustom: modelIsCustom
+        )
+    }
+
+    /// Whether the model field shows as free-text custom entry.
+    private var showsCustomModelField: Bool { pickerState.showsCustomField }
+
+    /// Binds the model picker. Selecting a listed model commits it immediately;
+    /// selecting Custom reveals the text field without changing the model.
+    private var modelSelectionBinding: Binding<String> {
+        Binding(
+            get: { pickerState.selectionTag },
+            set: { newValue in
+                switch ModelPickerState.selection(for: newValue) {
+                case .revealCustomField:
+                    modelIsCustom = true
+                case .commit(let model):
+                    modelIsCustom = false
+                    summarization.setModel(model)
+                    modelDraft = model
+                }
+            }
+        )
+    }
+}
